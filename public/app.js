@@ -364,14 +364,32 @@ function renderOverview() {
   if (!rep) return;
 
   const pf = rep.portfolio;
+  const pfDailyEl = $('#pf-daily');
+  if (pfDailyEl) {
+    pfDailyEl.textContent = `${fmtSigned(pf.avgDailyProfitPct ?? 0, '%', 2)}/d`;
+    pfDailyEl.className = `kpi-value ${(pf.avgDailyProfitPct ?? 0) >= 1.0 ? 'text-pos' : 'text-neg'}`;
+  }
+  const pfDailyNoteEl = $('#pf-daily-note');
+  if (pfDailyNoteEl) {
+    pfDailyNoteEl.textContent = `${fmtSigned(pf.avgDailyProfitDollars ?? 0, '', 0).replace(/^\+/, '+$')}/day • Base 0%: ${fmtSigned(pf.fixedBaseDailyProfitPct ?? 0, '%', 2)}/d`;
+  }
+  const pfOosEl = $('#pf-oos');
+  if (pfOosEl) {
+    pfOosEl.textContent = fmtSigned(pf.oosReturnPct ?? 0, '%', 1);
+    pfOosEl.className = `kpi-value ${(pf.oosNetPips ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  }
+  const pfOosNoteEl = $('#pf-oos-note');
+  if (pfOosNoteEl) {
+    pfOosNoteEl.textContent = `${fmtSigned(pf.oosNetPips ?? 0, 'p', 0)} (${(pf.oosTrades ?? 0).toLocaleString()}t held-out)`;
+  }
   $('#pf-trades').textContent = pf.trades.toLocaleString();
   const pfPipsEl = $('#pf-pips');
-  pfPipsEl.textContent = fmtSigned(pf.netPips, 'p', 1);
-  pfPipsEl.className = `kpi-value ${pf.netPips >= 0 ? 'text-pos' : 'text-neg'}`;
+  pfPipsEl.textContent = `Net: ${fmtSigned(pf.netPips, 'p', 0)} (Base DD ${Number(pf.fixedBaseMaxDdPct ?? pf.maxDdPct).toFixed(1)}%)`;
+  pfPipsEl.className = `kpi-note ${pf.netPips >= 0 ? 'text-pos' : 'text-neg'}`;
   $('#pf-pf').textContent = pf.profitFactor.toFixed(2);
   $('#pf-wr').textContent = `${pf.winRate.toFixed(1)}%`;
   const pfRetEl = $('#pf-ret');
-  pfRetEl.textContent = fmtSigned(pf.netReturnPct, '%', 2);
+  pfRetEl.textContent = fmtSigned(pf.netReturnPct, '%', 1);
   pfRetEl.className = `kpi-value ${pf.netReturnPct >= 0 ? 'text-pos' : 'text-neg'}`;
   $('#pf-eq').textContent = fmtMoney(pf.finalBalance);
   $('#pf-dd').textContent = `${pf.maxDdPct.toFixed(2)}%`;
@@ -472,7 +490,7 @@ function renderSelectedPairDetails(modeNames = ['CalmSnap', 'ImpulseBO', 'Hybrid
   // Baseline comparison table
   const bBody = $('#baseline-tbody');
   const rows = [
-    { name: `★ Apex MTF Scalper v4 (${state.selectedSym})`, m: info.full, isApex: true },
+    { name: `★ Apex MTF Scalper v5 (${state.selectedSym})`, m: info.full, isApex: true },
     { name: info.baselines.ema_m1.name, m: info.baselines.ema_m1, isApex: false },
     { name: info.baselines.rsi_m1.name, m: info.baselines.rsi_m1, isApex: false },
     { name: info.baselines.m1_m15.name, m: info.baselines.m1_m15, isApex: false },
@@ -515,8 +533,8 @@ function renderMainChart() {
   const dark = getEffectiveDark();
   const mode = state.chartMode;
   $('#equity-chart-title').textContent =
-    mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v4 vs Baselines`
-      : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.riskPct}%/Slot)`
+    mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v5 vs Baselines`
+      : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.riskPct}%/Slot, ${info.preset.reinvestPct ?? 20}% Reinv)`
         : `${state.selectedSym} Historical Drawdown (%)`;
 
   const apexColor = dark ? '#58a6ff' : '#0f52ba';
@@ -528,20 +546,20 @@ function renderMainChart() {
   let yUnit = mode === 'pips' ? 'p' : mode === 'eq' ? '$' : '%';
   if (mode === 'dd') {
     series = [{
-      name: `Apex MTF v4 ${state.selectedSym} DD%`,
+      name: `Apex MTF v5 ${state.selectedSym} DD%`,
       color: dark ? '#f87171' : '#b91c1c',
       width: 2.2,
       points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: -pt.dd })),
     }];
   } else if (mode === 'eq') {
     series = [
-      { name: `Apex MTF v4 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
+      { name: `Apex MTF v5 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       { name: 'M1 EMA(9/21)', color: b1Color, width: 1.4, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       { name: 'M1 RSI(14)', color: b2Color, width: 1.4, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
     ];
   } else {
     series = [
-      { name: `Apex MTF v4 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
+      { name: `Apex MTF v5 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1 EMA(9/21)', color: b1Color, width: 1.3, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1 RSI(14)', color: b2Color, width: 1.3, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1+M15 Only', color: b3Color, width: 1.3, dash: [2, 4], points: info.baselines.m1_m15.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
@@ -605,6 +623,7 @@ function populateLabFromOptimal(sym) {
     cooldownBars: p.cooldownBars,
     maxM1RangePips: p.maxM1RangePips,
     rangeStretchAtrM15: p.rangeStretchAtrM15,
+    rangeTrendGuard: p.rangeTrendGuard ?? 1,
   };
   $('#lab-symbol').value = sym;
   $('#lab-gold-wrap').hidden = sym !== 'XAUUSD';
@@ -614,13 +633,15 @@ function populateLabFromOptimal(sym) {
   $('#lab-tp').value = p.tpPips;
   $('#lab-sl').value = p.slPips;
   $('#lab-risk').value = p.riskPct;
+  $('#lab-reinvest').value = p.reinvestPct ?? 20;
   $('#lab-daily-loss').value = p.maxDailyLossPct;
+  $('#lab-daily-target').value = p.dailyProfitTargetPct ?? 0;
   $('#lab-be').checked = Boolean(p.useBreakEven);
   $('#lab-be-trig').value = p.beTriggerPips;
   $('#lab-be-lock').value = p.beLockPips;
   $('#lab-mode').value = String(p.entryMode);
-  $('#lab-max-pos').value = p.maxPositions ?? 3;
-  $('#lab-slot-dist').value = p.minSlotDistPips ?? 0;
+  $('#lab-max-pos').value = p.maxPositions ?? 2;
+  $('#lab-slot-dist').value = p.minSlotDistPips ?? 3.5;
   $('#lab-spacing').value = p.minEntrySpacingBars ?? 5;
   $('#lab-range-er').value = p.rangeMaxErM15 ?? 0.24;
   $('#lab-eval-m1').checked = Boolean(p.evalEveryM1);
@@ -629,6 +650,7 @@ function populateLabFromOptimal(sym) {
   $('#lab-max-atr').value = p.maxAtrM3Pips;
   $('#lab-max-atr-bps').value = p.maxAtrM3Bps ?? 0;
   $('#lab-stretch').value = p.stretchAtrM15;
+  $('#lab-max-stretch').value = p.maxStretchAtrM15 ?? 3.2;
   $('#lab-rsi3').value = p.oversoldRsiM3;
   $('#lab-max-er').value = p.maxErM15;
   $('#lab-donchian').value = p.donchianBarsM3;
@@ -649,7 +671,9 @@ function readLabPayload() {
     spreadPips: Number($('#lab-spread').value),
     slippagePips: Number($('#lab-slip').value),
     riskPct: Number($('#lab-risk').value),
+    reinvestPct: Number($('#lab-reinvest').value),
     maxDailyLossPct: Number($('#lab-daily-loss').value),
+    dailyProfitTargetPct: Number($('#lab-daily-target').value),
     useBreakEven: $('#lab-be').checked ? 1 : 0,
     beTriggerPips: Number($('#lab-be-trig').value),
     beLockPips: Number($('#lab-be-lock').value),
@@ -665,6 +689,7 @@ function readLabPayload() {
     maxAtrM3Pips: Number($('#lab-max-atr').value),
     maxAtrM3Bps: Number($('#lab-max-atr-bps').value),
     stretchAtrM15: stretch,
+    maxStretchAtrM15: Number($('#lab-max-stretch').value),
     oversoldRsiM3: Number($('#lab-rsi3').value),
     maxErM15: Number($('#lab-max-er').value),
     donchianBarsM3: Number($('#lab-donchian').value),
@@ -689,7 +714,9 @@ function renderLabResult(res) {
   const pEl = $('#lk-pips');
   pEl.textContent = fmtSigned(m.netPips, 'p', 1);
   pEl.className = `kpi-value ${m.netPips >= 0 ? 'text-pos' : 'text-neg'}`;
-  $('#lk-ret').textContent = fmtSigned(m.netReturnPct, '%', 2);
+  $('#lk-ret').textContent = fmtSigned(m.netReturnPct, '%', 1);
+  const lkDaily = $('#lk-daily');
+  if (lkDaily) lkDaily.textContent = `${fmtSigned(m.dailyReturnOnBasePct ?? 0, '%', 3)}/d`;
   $('#lk-dd').textContent = `${m.maxDdPct.toFixed(2)}%`;
   $('#lk-mc95').textContent = `${mc.ddP95}%`;
 
@@ -726,7 +753,7 @@ function initLab() {
       $('#lab-max-atr').value = 85.0;
       if (state.labHiddenPreset) {
         state.labHiddenPreset.minAtrM3Pips = 10.0;
-        state.labHiddenPreset.maxM1RangePips = 170.0;
+        state.labHiddenPreset.maxM1RangePips = 160.0;
       }
     } else {
       $('#lab-spread').value = 1.4;
@@ -734,13 +761,13 @@ function initLab() {
       $('#lab-max-atr').value = 8.5;
       if (state.labHiddenPreset) {
         state.labHiddenPreset.minAtrM3Pips = 1.0;
-        state.labHiddenPreset.maxM1RangePips = 17.0;
+        state.labHiddenPreset.maxM1RangePips = 16.0;
       }
     }
   });
   $('#lab-load-optimal').addEventListener('click', () => {
     populateLabFromOptimal($('#lab-symbol').value);
-    announce('Loaded walk-forward v4 optimal parameters.');
+    announce('Loaded walk-forward v5 optimal parameters.');
   });
 
   $('#lab-form').addEventListener('submit', async (e) => {

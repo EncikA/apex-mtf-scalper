@@ -393,6 +393,11 @@ function runBacktest(symbol, rawParams = {}) {
     rangeStretchAtrM15: clampNum(rawParams.rangeStretchAtrM15, 1.9, 0, 10),
     maxAtrM3Bps: clampNum(rawParams.maxAtrM3Bps, 0.0, 0, 100),
 
+    maxStretchAtrM15: clampNum(rawParams.maxStretchAtrM15, 3.2, 0, 20),
+    rangeTrendGuard: rawParams.rangeTrendGuard === undefined ? 1 : (rawParams.rangeTrendGuard === true || Number(rawParams.rangeTrendGuard) === 1 ? 1 : 0),
+    reinvestPct: clampNum(rawParams.reinvestPct, 20.0, 0, 100),
+    dailyProfitTargetPct: clampNum(rawParams.dailyProfitTargetPct, 0.0, 0, 50),
+
     strategyType: Math.round(clampNum(rawParams.strategyType, 0, 0, 3)),
 
     startUtc: parseDateToUtcSec(rawParams.startUtc || rawParams.startDate, false),
@@ -613,6 +618,7 @@ function runBacktest(symbol, rawParams = {}) {
       if (i - lastEntryI < p.minEntrySpacingBars) continue;
       if (openCount === 0 && p.cooldownBars > 0 && i - lastExitI < p.cooldownBars) continue;
       if (p.maxDailyLossPct > 0 && dayStartBal > 0 && dayClosedPnl <= -dayStartBal * (p.maxDailyLossPct / 100.0)) continue;
+      if (p.dailyProfitTargetPct > 0 && dayStartBal > 0 && dayClosedPnl >= dayStartBal * (p.dailyProfitTargetPct / 100.0)) continue;
     } else {
       if (i - lastExitI < 1) continue;
     }
@@ -686,12 +692,13 @@ function runBacktest(symbol, rawParams = {}) {
       const m1Bull = c1 > o1 && r1 >= r2 && (!p.requireM1MicroBreak || c1 > m1.h[i - 2]);
       const m1Bear = c1 < o1 && r1 <= r2 && (!p.requireM1MicroBreak || c1 < m1.l[i - 2]);
 
-      // 1. CalmSnap (Macro-Aligned Elastic Value Snapback)
+      // 1. CalmSnap (Macro-Aligned Elastic Value Snapback with Waterfall Stretch Cap)
       if ((p.entryMode === 0 || p.entryMode === 2 || p.entryMode === 3 || p.entryMode === 4) && m15Atr > 0) {
         if (m15Er <= p.maxErM15) {
           if (m30Ef > m30Es && m30Slope >= p.minSlopeM30Pips &&
               m15Ef >= m15Es - p.m15TrendTolAtr * m15Atr &&
               m3C < m15Ef - p.stretchAtrM15 * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
               m3Rsi <= p.oversoldRsiM3 &&
               m3C > m3O && m1Bull) {
             sig = 1;
@@ -699,6 +706,7 @@ function runBacktest(symbol, rawParams = {}) {
           } else if (m30Ef < m30Es && m30Slope <= -p.minSlopeM30Pips &&
                      m15Ef <= m15Es + p.m15TrendTolAtr * m15Atr &&
                      m3C > m15Ef + p.stretchAtrM15 * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
                      m3Rsi >= 100.0 - p.oversoldRsiM3 &&
                      m3C < m3O && m1Bear) {
             sig = -1;
@@ -738,15 +746,19 @@ function runBacktest(symbol, rawParams = {}) {
         }
       }
 
-      // 3. RangeRevert (Low-ER Quiet-Session Equilibrium Reversion)
+      // 3. Trend-Guarded RangeRevert (Low-ER Quiet-Session Equilibrium Reversion)
       if (sig === 0 && (p.entryMode === 3 || p.entryMode === 4) && m15Atr > 0) {
         if (m15Er <= p.rangeMaxErM15) {
-          if (m3C < m15Ef - p.rangeStretchAtrM15 * m15Atr &&
+          if ((!p.rangeTrendGuard || (m30Ef >= m30Es - 0.25 * m15Atr && m30Slope >= -0.30)) &&
+              m3C < m15Ef - p.rangeStretchAtrM15 * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
               m3Rsi <= p.oversoldRsiM3 &&
               m3C > m3O && m1Bull) {
             sig = 1;
             setupKind = 2;
-          } else if (m3C > m15Ef + p.rangeStretchAtrM15 * m15Atr &&
+          } else if ((!p.rangeTrendGuard || (m30Ef <= m30Es + 0.25 * m15Atr && m30Slope <= 0.30)) &&
+                     m3C > m15Ef + p.rangeStretchAtrM15 * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
                      m3Rsi >= 100.0 - p.oversoldRsiM3 &&
                      m3C < m3O && m1Bear) {
             sig = -1;
@@ -782,7 +794,16 @@ function runBacktest(symbol, rawParams = {}) {
         slot.entryI = i;
         slot.entryT = t;
         slot.entryPrice = fillPrice;
-        slot.riskDollars = balance * (p.riskPct / 100.0);
+        if (p.strategyType === 0) {
+          let sizingBal = balance;
+          if (p.reinvestPct < 99.999 && balance > p.initialBalance) {
+            const effReinv = p.reinvestPct < 0 ? 0 : p.reinvestPct;
+            sizingBal = p.initialBalance + (effReinv / 100.0) * (balance - p.initialBalance);
+          }
+          slot.riskDollars = sizingBal * (p.riskPct / 100.0);
+        } else {
+          slot.riskDollars = balance * (p.riskPct / 100.0);
+        }
         lastEntryI = i;
 
         if (sig === 1) {
@@ -929,6 +950,9 @@ function runBacktest(symbol, rawParams = {}) {
       maxConsecLosses,
       avgHoldMins: trades > 0 ? Number((sumHoldBars / trades).toFixed(1)) : 0,
       activeHours,
+      tradingDays: dailyCount,
+      dailyReturnOnBasePct: dailyCount > 0 ? Number(((((balance - p.initialBalance) / p.initialBalance) * 100.0) / dailyCount).toFixed(3)) : 0,
+      avgDailyEquityPct: dailyCount > 0 ? Number(((dailyRetSum / dailyCount) * 100.0).toFixed(3)) : 0,
       byYear: byYearOut,
     },
     analytics: {

@@ -22,13 +22,14 @@ for (const [sym, info] of Object.entries(report.symbols)) {
   const matchTrades = c.trades === n.trades;
   const matchWins = c.wins === n.wins;
   const matchPips = Math.abs(c.netPips - n.netPips) <= 0.2;
-  const ok = matchTrades && matchWins && matchPips;
+  const matchBal = Math.abs(c.finalBalance - n.finalBalance) <= 0.10;
+  const ok = matchTrades && matchWins && matchPips && matchBal;
   if (!ok) allOk = false;
 
   console.log(
     `[${ok ? 'PASS' : 'DIFF'}] ${sym} (${res.latencyMs}ms): ` +
-    `C=${c.trades}t/${c.wins}w/${c.netPips}p/PF=${c.profitFactor} vs ` +
-    `JS=${n.trades}t/${n.wins}w/${n.netPips}p/PF=${n.profitFactor}`
+    `C=${c.trades}t/${c.wins}w/${c.netPips}p/PF=${c.profitFactor}/$${c.finalBalance} vs ` +
+    `JS=${n.trades}t/${n.wins}w/${n.netPips}p/PF=${n.profitFactor}/$${n.finalBalance}`
   );
 }
 

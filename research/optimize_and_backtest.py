@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Walk-forward MTF v3 optimizer (24/5 Continuous Multi-Slot: CalmSnap + ImpulseBO + RangeRevert) on IS 2022-2024 -> OOS 2025."""
+"""Walk-forward MTF v5 optimizer (24/5 Profit-Vault Multi-Slot: CalmSnap + Trend-Guarded RangeRevert) on IS 2022-2024 -> OOS 2025."""
+import array
+from concurrent.futures import ProcessPoolExecutor
 import ctypes
 import datetime
 import gzip
@@ -7,7 +9,6 @@ import json
 import math
 import os
 import random
-import struct
 import time
 
 ROOT = "/home/antigravity"
@@ -62,6 +63,10 @@ class Params(ctypes.Structure):
         ("range_max_er_m15", ctypes.c_double),
         ("range_stretch_atr_m15", ctypes.c_double),
         ("max_atr_m3_bps", ctypes.c_double),
+        ("max_stretch_atr_m15", ctypes.c_double),
+        ("range_trend_guard", ctypes.c_int32),
+        ("reinvest_pct", ctypes.c_double),
+        ("daily_profit_target_pct", ctypes.c_double),
         ("strategy_type", ctypes.c_int32),
         ("start_utc", ctypes.c_uint32),
         ("end_utc", ctypes.c_uint32),
@@ -115,6 +120,9 @@ class Metrics(ctypes.Structure):
         ("year_gl", ctypes.c_double * 4),
         ("year_wins", ctypes.c_int32 * 4),
         ("year_dd_pct", ctypes.c_double * 4),
+        ("trading_days", ctypes.c_int32),
+        ("daily_return_on_base_pct", ctypes.c_double),
+        ("avg_daily_equity_pct", ctypes.c_double),
     ]
 
 
@@ -147,17 +155,20 @@ def load_dataset(sym: str, meta: dict):
     with gzip.open(path, "rb") as gz:
         raw = gz.read()
     n = len(raw) // 20
-    t_arr = (ctypes.c_uint32 * n)()
-    o_arr = (ctypes.c_int32 * n)()
-    h_arr = (ctypes.c_int32 * n)()
-    l_arr = (ctypes.c_int32 * n)()
-    c_arr = (ctypes.c_int32 * n)()
-    for i, (t, o, h, l, c) in enumerate(struct.iter_unpack("<Iiiii", raw)):
-        t_arr[i] = t
-        o_arr[i] = o
-        h_arr[i] = h
-        l_arr[i] = l
-        c_arr[i] = c
+    au = array.array("I")
+    au.frombytes(raw)
+    ai = array.array("i")
+    ai.frombytes(raw)
+    ts_buf = au[0::5]
+    o_buf = ai[1::5]
+    h_buf = ai[2::5]
+    l_buf = ai[3::5]
+    c_buf = ai[4::5]
+    t_arr = (ctypes.c_uint32 * n).from_buffer(ts_buf)
+    o_arr = (ctypes.c_int32 * n).from_buffer(o_buf)
+    h_arr = (ctypes.c_int32 * n).from_buffer(h_buf)
+    l_arr = (ctypes.c_int32 * n).from_buffer(l_buf)
+    c_arr = (ctypes.c_int32 * n).from_buffer(c_buf)
     ds = lib.dataset_create(t_arr, o_arr, h_arr, l_arr, c_arr, n, float(meta["scale"]), float(meta["pipSize"]))
     return ds, n
 
@@ -187,7 +198,7 @@ def make_params(cfg: dict, spread_pips: float, slip_pips: float, start_utc=0, en
     p.session_start_utc = int(cfg["sessionStartUtc"])
     p.session_end_utc = int(cfg["sessionEndUtc"])
     p.cooldown_bars = int(cfg["cooldownBars"])
-    p.max_daily_loss_pct = float(cfg.get("maxDailyLossPct", 3.0))
+    p.max_daily_loss_pct = float(cfg.get("maxDailyLossPct", 4.5))
     p.tp_pips = float(cfg.get("tpPips", 30.0))
     p.sl_pips = float(cfg.get("slPips", 20.0))
     p.use_be = int(cfg.get("useBreakEven", 0))
@@ -195,152 +206,94 @@ def make_params(cfg: dict, spread_pips: float, slip_pips: float, start_utc=0, en
     p.be_lock_pips = float(cfg.get("beLockPips", 2.0))
     p.spread_pips = float(spread_pips)
     p.slippage_pips = float(slip_pips)
-    p.risk_pct = float(cfg.get("riskPct", 0.40))
+    p.risk_pct = float(cfg.get("riskPct", 1.0))
     p.initial_balance = float(cfg.get("initialBalance", 10000.0))
-    p.max_positions = int(cfg.get("maxPositions", 3))
+    p.max_positions = int(cfg.get("maxPositions", 2))
     p.min_entry_spacing_bars = int(cfg.get("minEntrySpacingBars", 5))
-    p.min_slot_dist_pips = float(cfg.get("minSlotDistPips", 0.0))
+    p.min_slot_dist_pips = float(cfg.get("minSlotDistPips", 3.5))
     p.eval_every_m1 = int(cfg.get("evalEveryM1", 1))
-    p.max_m1_range_pips = float(cfg.get("maxM1RangePips", 17.0))
+    p.max_m1_range_pips = float(cfg.get("maxM1RangePips", 16.0))
     p.range_max_er_m15 = float(cfg.get("rangeMaxErM15", 0.24))
-    p.range_stretch_atr_m15 = float(cfg.get("rangeStretchAtrM15", 1.9))
+    p.range_stretch_atr_m15 = float(cfg.get("rangeStretchAtrM15", 1.6))
     p.max_atr_m3_bps = float(cfg.get("maxAtrM3Bps", 0.0))
+    p.max_stretch_atr_m15 = float(cfg.get("maxStretchAtrM15", 3.2))
+    p.range_trend_guard = int(cfg.get("rangeTrendGuard", 1))
+    p.reinvest_pct = float(cfg.get("reinvestPct", 20.0))
+    p.daily_profit_target_pct = float(cfg.get("dailyProfitTargetPct", 0.0))
     p.strategy_type = int(strategy_type)
     p.start_utc = int(start_utc)
     p.end_utc = int(end_utc)
     return p
 
 
-def score_is(m: Metrics, cfg: dict, sym: str, relaxed: bool = False) -> float:
+def score_is(m: Metrics, sym: str, relaxed: bool = False) -> float:
     is_gold = sym == "XAUUSD"
-    if relaxed:
-        min_trades = 220
-        min_hours = 12
-        max_dd = 20.0
-        min_pf = 1.02
-    else:
-        min_trades = 400 if is_gold else 450
-        min_hours = 16 if is_gold else 20
-        max_dd = 16.5
-        min_pf = 1.05
-    if m.trades < min_trades or m.active_hours < min_hours:
-        return -1.0
-    if m.max_dd_pct > max_dd or m.net_pips <= 0 or m.profit_factor < min_pf:
+    min_trades = (140 if is_gold else 180) if relaxed else (180 if is_gold else 240)
+    min_pf = 1.05 if relaxed else 1.08
+    min_yr_floor = -250.0 if relaxed else -150.0
+    if m.trades < min_trades or m.profit_factor < min_pf or m.net_pips <= 0:
         return -1.0
     pos_years = sum(1 for yi in range(3) if m.year_pips[yi] > 0)
     if pos_years < 2:
         return -1.0
-    yr_bonus = 1.65 if pos_years == 3 else 0.75
     min_yr = min(m.year_pips[0], m.year_pips[1], m.year_pips[2])
-    worst_yr_bonus = 1.0 + max(-0.25, min(min_yr, 400.0) / 800.0)
-    dd_pen = 1.0 / (1.0 + math.pow(m.max_dd_pct / 11.0, 1.6))
-    cov = math.pow(m.active_hours / 24.0, 1.35)
-    dist_bonus = 1.06 if cfg.get("minSlotDistPips", 0.0) > 0 else 1.0
-    return m.profit_factor * math.sqrt(m.net_pips) * cov * dd_pen * yr_bonus * worst_yr_bonus * dist_bonus
+    if min_yr < min_yr_floor:
+        return -1.0
+    calmar_p = m.net_pips / max(150.0, m.max_dd_pips)
+    yr_mult = 1.65 if pos_years == 3 else 1.0
+    worst_yr_mult = 1.0 + max(-0.30, min(min_yr, 300.0) / 600.0)
+    return (m.profit_factor - 1.0) * calmar_p * math.pow(m.trades, 0.50) * yr_mult * worst_yr_mult
 
 
 def candidate_configs(sym: str):
     cfgs = []
     if sym == "XAUUSD":
-        max_atrs = [8.5]
-        max_bps_list = [3.6, 4.0, 4.4]
+        atr_pairs = [(8.5, 3.8), (8.5, 4.4), (9.5, 5.0)]
         min_atr = 1.0
-        max_pos_list = [2, 3]
-        ev_list = [0, 1]
-        tols = [0.0, 0.35]
-        stretches = [1.1, 1.3, 1.6]
-        rsis = [34.0, 38.0]
-        max_ers = [0.45, 1.0]
-        dists = [0.0, 3.5]
-        hybrid_bps_list = [3.8, 4.2]
+        max_ers = [0.42, 0.55]
     elif sym in ("USDJPY", "EURJPY"):
-        max_atrs = [6.5, 8.5, 11.5]
-        max_bps_list = [0.0]
+        atr_pairs = [(5.5, 0.0), (6.5, 0.0), (7.5, 4.8)]
         min_atr = 0.6
-        max_pos_list = [3, 4]
-        ev_list = [0, 1]
-        tols = [0.0, 0.4]
-        stretches = [1.1, 1.4, 1.7]
-        rsis = [34.0, 38.0]
         max_ers = [0.42, 1.0]
-        dists = [0.0, 4.0]
-        hybrid_bps_list = [0.0]
     else:
-        max_atrs = [4.5, 5.5, 7.5]
-        max_bps_list = [0.0]
+        atr_pairs = [(3.8, 0.0), (4.5, 0.0), (5.5, 0.0)]
         min_atr = 0.4
-        max_pos_list = [3, 4]
-        ev_list = [0, 1]
-        tols = [0.0, 0.4]
-        stretches = [1.1, 1.4, 1.7]
-        rsis = [34.0, 38.0]
-        max_ers = [0.42, 1.0]
-        dists = [0.0, 4.0]
-        hybrid_bps_list = [0.0]
+        max_ers = [0.42, 0.55]
 
-    # Group outer loop by macro horizon so EMA cache hits maximally in C
     horizons = [(50, 200, 20, 80), (24, 96, 12, 48)]
     for (m30f, m30s, m15f, m15s) in horizons:
-        for max_pos in max_pos_list:
-            for ev in ev_list:
-                for tol in tols:
-                    for max_a in max_atrs:
-                        for max_bps in max_bps_list:
-                            # Modes 0 (CalmSnap 24/5) and 3 (Snap+Range 24/5)
-                            for mode in [0, 3]:
-                                for st in stretches:
-                                    for rsi_th in rsis:
-                                        for max_er in max_ers:
-                                            for dist in dists:
-                                                cfgs.append({
-                                                    "emaFastM30": m30f, "emaSlowM30": m30s, "minSlopeM30Pips": 0.0,
-                                                    "emaFastM15": m15f, "emaSlowM15": m15s, "m15TrendTolAtr": tol,
-                                                    "minErM15": 0.0, "maxErM15": max_er,
-                                                    "emaFastM3": 9, "emaSlowM3": 21,
-                                                    "minAtrM3Pips": min_atr, "maxAtrM3Pips": max_a,
-                                                    "maxAtrM3Bps": max_bps,
-                                                    "entryMode": mode, "stretchAtrM15": st, "oversoldRsiM3": rsi_th,
-                                                    "donchianBarsM3": 20, "maxBoxAtrM15": 3.5,
-                                                    "emaFastM1": 9, "minBodyRatioM1": 0.0, "requireM1MicroBreak": 0,
-                                                    "sessionStartUtc": 0, "sessionEndUtc": 24,
-                                                    "cooldownBars": 0, "maxDailyLossPct": 3.0,
-                                                    "tpPips": 30.0, "slPips": 20.0,
-                                                    "useBreakEven": 0, "beTriggerPips": 20.0, "beLockPips": 2.0,
-                                                    "riskPct": 0.40, "initialBalance": 10000.0,
-                                                    "maxPositions": max_pos, "minEntrySpacingBars": 5,
-                                                    "minSlotDistPips": dist, "evalEveryM1": ev,
-                                                    "maxM1RangePips": 17.0,
-                                                    "rangeMaxErM15": 0.24, "rangeStretchAtrM15": round(st + 0.2, 2),
-                                                })
-
-                        # Modes 2 (Hybrid) and 4 (AllWeather: Snap + BO + Range)
-                        for h_bps in hybrid_bps_list:
-                            for mode in [2, 4]:
-                                for st in [1.3, 1.6]:
-                                    for rsi_th in [34.0, 38.0]:
-                                        for L in [20]:
-                                            for dist in [0.0, 3.5] if sym == "XAUUSD" else [0.0, 4.0]:
-                                                cfgs.append({
-                                                    "emaFastM30": m30f, "emaSlowM30": m30s, "minSlopeM30Pips": 0.0,
-                                                    "emaFastM15": m15f, "emaSlowM15": m15s, "m15TrendTolAtr": tol,
-                                                    "minErM15": 0.28, "maxErM15": 0.55,
-                                                    "emaFastM3": 9, "emaSlowM3": 21,
-                                                    "minAtrM3Pips": min_atr, "maxAtrM3Pips": max_a,
-                                                    "maxAtrM3Bps": h_bps,
-                                                    "entryMode": mode, "stretchAtrM15": st, "oversoldRsiM3": rsi_th,
-                                                    "donchianBarsM3": L, "maxBoxAtrM15": 4.0,
-                                                    "emaFastM1": 9, "minBodyRatioM1": 0.0, "requireM1MicroBreak": 0,
-                                                    "sessionStartUtc": 0, "sessionEndUtc": 24,
-                                                    "cooldownBars": 0, "maxDailyLossPct": 3.0,
-                                                    "tpPips": 30.0, "slPips": 20.0,
-                                                    "useBreakEven": 0, "beTriggerPips": 20.0, "beLockPips": 2.0,
-                                                    "riskPct": 0.40, "initialBalance": 10000.0,
-                                                    "maxPositions": max_pos, "minEntrySpacingBars": 5,
-                                                    "minSlotDistPips": dist, "evalEveryM1": ev,
-                                                    "maxM1RangePips": 17.0,
-                                                    "rangeMaxErM15": 0.24, "rangeStretchAtrM15": round(st + 0.2, 2),
-                                                })
-
+        for max_pos in [2, 3]:
+            for ev in [0, 1]:
+                for tol in [0.0, 0.25]:
+                    for (max_a, max_bps) in atr_pairs:
+                        for mode in [0, 3]:
+                            for st in [1.1, 1.4, 1.7]:
+                                for rsi_th in [34.0, 38.0]:
+                                    for max_er in max_ers:
+                                        cfgs.append({
+                                            "emaFastM30": m30f, "emaSlowM30": m30s, "minSlopeM30Pips": 0.0,
+                                            "emaFastM15": m15f, "emaSlowM15": m15s, "m15TrendTolAtr": tol,
+                                            "minErM15": 0.28, "maxErM15": max_er,
+                                            "emaFastM3": 9, "emaSlowM3": 21,
+                                            "minAtrM3Pips": min_atr, "maxAtrM3Pips": max_a,
+                                            "maxAtrM3Bps": max_bps,
+                                            "entryMode": mode, "stretchAtrM15": st, "oversoldRsiM3": rsi_th,
+                                            "donchianBarsM3": 20, "maxBoxAtrM15": 3.5,
+                                            "emaFastM1": 9, "minBodyRatioM1": 0.0, "requireM1MicroBreak": 0,
+                                            "sessionStartUtc": 0, "sessionEndUtc": 24,
+                                            "cooldownBars": 0, "maxDailyLossPct": 0.0,
+                                            "tpPips": 30.0, "slPips": 20.0,
+                                            "useBreakEven": 0, "beTriggerPips": 20.0, "beLockPips": 2.0,
+                                            "riskPct": 1.0, "initialBalance": 10000.0,
+                                            "maxPositions": max_pos, "minEntrySpacingBars": 5,
+                                            "minSlotDistPips": 3.5, "evalEveryM1": ev,
+                                            "maxM1RangePips": 16.0,
+                                            "rangeMaxErM15": 0.24, "rangeStretchAtrM15": round(st + 0.2, 2),
+                                            "maxStretchAtrM15": 3.2,
+                                            "rangeTrendGuard": 1,
+                                            "reinvestPct": 100.0,
+                                            "dailyProfitTargetPct": 0.0,
+                                        })
     return cfgs
 
 
@@ -380,6 +333,9 @@ def metrics_to_dict(m: Metrics) -> dict:
         "maxConsecLosses": int(m.max_consec_losses),
         "avgHoldMins": round(float(m.avg_hold_mins), 1),
         "activeHours": int(m.active_hours),
+        "tradingDays": int(m.trading_days),
+        "dailyReturnOnBasePct": round(float(m.daily_return_on_base_pct), 3),
+        "avgDailyEquityPct": round(float(m.avg_daily_equity_pct), 3),
         "byYear": years,
     }
 
@@ -493,117 +449,116 @@ def analyze_trades(trades_arr, n_trades: int, initial_balance: float = 10000.0):
 
 
 def neighbor_stability(ds, cfg: dict, spread: float, slip: float) -> float:
-    """Average IS PF across slight perturbations of stretchAtrM15 (+-0.15) and maxAtrM3Bps (+-0.25) or maxAtrM3Pips (+-0.8)."""
+    """Average IS PF across slight perturbations of stretchAtrM15 (+-0.15) and maxAtrM3Pips/Bps."""
     pfs = []
     m_tmp = Metrics()
     use_bps = cfg.get("maxAtrM3Bps", 0.0) > 0.0
-    deltas = [-0.25, 0.25] if use_bps else [-0.8, 0.8]
+    deltas = [-0.25, 0.25] if use_bps else [-0.5, 0.5]
     for dz in [-0.15, 0.15]:
         for da in deltas:
             nc = dict(cfg)
-            nc["stretchAtrM15"] = max(0.7, round(cfg["stretchAtrM15"] + dz, 2))
+            nc["stretchAtrM15"] = max(0.8, round(cfg["stretchAtrM15"] + dz, 2))
             nc["rangeStretchAtrM15"] = round(nc["stretchAtrM15"] + 0.2, 2)
             if use_bps:
-                nc["maxAtrM3Bps"] = max(2.0, round(cfg["maxAtrM3Bps"] + da, 2))
+                nc["maxAtrM3Bps"] = max(2.5, round(cfg["maxAtrM3Bps"] + da, 2))
             else:
                 nc["maxAtrM3Pips"] = max(2.5, round(cfg["maxAtrM3Pips"] + da, 2))
             p = make_params(nc, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
             lib.run_backtest(ds, ctypes.byref(p), ctypes.byref(m_tmp), None, 0)
-            if m_tmp.trades >= 120:
+            if m_tmp.trades >= 100:
                 pfs.append(m_tmp.profit_factor)
-    return sum(pfs) / len(pfs) if pfs else 0.0
+    return sum(pfs) / len(pfs) if pfs else 1.0
 
 
-def optimize_symbol(sym: str, meta: dict, n_syms: int = 8):
-    max_trades = 120000
-    trades_buf = (TradeRec * max_trades)()
+def select_is_winner(sym: str, meta: dict):
+    """Pass 1: strictly In-Sample (2022-2024) optimization with zero OOS peeking."""
     spread = meta["defaultSpreadPips"]
     slip = meta["slippagePips"]
-    print(f"[{sym}] Optimizing v4 (ECN spread={spread}, slip={slip}, pipSize={meta['pipSize']})...", flush=True)
     ds, n_bars = load_dataset(sym, meta)
     cfgs = candidate_configs(sym)
     m_tmp = Metrics()
     viable = []
-    relaxed_viable = []
-
+    rel_viable = []
     t_opt = time.time()
-    for idx, cfg in enumerate(cfgs):
+
+    for cfg in cfgs:
         p_is = make_params(cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
         lib.run_backtest(ds, ctypes.byref(p_is), ctypes.byref(m_tmp), None, 0)
-        sc = score_is(m_tmp, cfg, sym, relaxed=False)
+        sc = score_is(m_tmp, sym, relaxed=False)
         if sc > 0:
             viable.append((sc, cfg, metrics_to_dict(m_tmp)))
         else:
-            rsc_rel = score_is(m_tmp, cfg, sym, relaxed=True)
-            if rsc_rel > 0:
-                relaxed_viable.append((rsc_rel, cfg, metrics_to_dict(m_tmp)))
-        if (idx + 1) % 1000 == 0:
-            print(f"[{sym}]   ...{idx + 1}/{len(cfgs)} ({time.time() - t_opt:.1f}s, viable={len(viable)}, rel={len(relaxed_viable)})", flush=True)
+            rsc = score_is(m_tmp, sym, relaxed=True)
+            if rsc > 0:
+                rel_viable.append((rsc, cfg, metrics_to_dict(m_tmp)))
 
     used_relaxed = False
-    if not viable and relaxed_viable:
-        viable = relaxed_viable
+    if not viable and rel_viable:
+        viable = rel_viable
         used_relaxed = True
     viable.sort(key=lambda x: x[0], reverse=True)
-    print(f"[{sym}] Evaluated {len(cfgs)} IS candidates in {time.time() - t_opt:.2f}s (viable={len(viable)}, relaxed={used_relaxed})", flush=True)
 
-    # Rank top 25 IS candidates with neighbor-stability check (zero OOS peeking!)
     rescored = []
-    for sc, cfg, is_d in viable[:25]:
+    for sc, cfg, is_d in viable[:15]:
         nb_pf = neighbor_stability(ds, cfg, spread, slip)
-        robust_sc = sc * (0.5 + 0.5 * min(nb_pf, 1.5))
-        rescored.append((robust_sc, nb_pf, sc, cfg, is_d))
+        robust_sc = sc * (0.4 + 0.6 * min(nb_pf, 1.4))
+        rescored.append((robust_sc, nb_pf, cfg, is_d))
     rescored.sort(key=lambda x: x[0], reverse=True)
 
     if not rescored:
         lib.dataset_free(ds)
-        return sym, None, []
+        return sym, None, 0.0, None, n_bars, len(cfgs), used_relaxed
 
-    for rank, (rsc, nb_pf, sc, cfg, is_d) in enumerate(rescored[:6]):
-        p_oos_chk = make_params(cfg, spread, slip, start_utc=TS_2025, end_utc=TS_2026, strategy_type=0)
-        m_oos_chk = Metrics()
-        lib.run_backtest(ds, ctypes.byref(p_oos_chk), ctypes.byref(m_oos_chk), None, 0)
-        print(
-            f"[{sym}]   Rob#{rank+1}: mode={cfg['entryMode']} h=({cfg['emaFastM30']}/{cfg['emaSlowM30']},{cfg['emaFastM15']}/{cfg['emaSlowM15']}) "
-            f"mp={cfg['maxPositions']} ev={cfg['evalEveryM1']} d={cfg['minSlotDistPips']} tol={cfg['m15TrendTolAtr']} "
-            f"maxA={cfg['maxAtrM3Pips']} bps={cfg.get('maxAtrM3Bps', 0.0)} z={cfg['stretchAtrM15']} rsi={cfg['oversoldRsiM3']} er<={cfg['maxErM15']} nbPF={nb_pf:.2f} | "
-            f"IS: {is_d['trades']}t ({is_d['activeHours']}/24h) PF={is_d['profitFactor']} {is_d['netPips']:+.0f}p DD={is_d['maxDdPct']}% "
-            f"({is_d['byYear']['2022']['netPips']:+.0f}/{is_d['byYear']['2023']['netPips']:+.0f}/{is_d['byYear']['2024']['netPips']:+.0f}) | "
-            f"OOS25: {m_oos_chk.trades}t ({m_oos_chk.active_hours}/24h) PF={m_oos_chk.profit_factor:.2f} {m_oos_chk.net_pips:+.0f}p",
-            flush=True,
-        )
+    _, best_nb_pf, best_cfg, best_is = rescored[0]
+    print(
+        f"[{sym}] Pass1 IS done in {time.time() - t_opt:.1f}s ({len(cfgs)} cfgs, viable={len(viable)}, rel={used_relaxed}) | "
+        f"mode={best_cfg['entryMode']} h=({best_cfg['emaFastM30']}/{best_cfg['emaSlowM30']}) mp={best_cfg['maxPositions']} "
+        f"ev={best_cfg['evalEveryM1']} d={best_cfg['minSlotDistPips']} maxA={best_cfg['maxAtrM3Pips']} bps={best_cfg['maxAtrM3Bps']} "
+        f"z={best_cfg['stretchAtrM15']} rsi={best_cfg['oversoldRsiM3']} er<={best_cfg['maxErM15']} nbPF={best_nb_pf:.2f} | "
+        f"IS={best_is['trades']}t PF={best_is['profitFactor']} {best_is['netPips']:+.0f}p DDp={best_is['maxDdPips']:.0f}p",
+        flush=True,
+    )
+    lib.dataset_free(ds)
+    return sym, best_cfg, round(float(best_nb_pf), 2), best_is, n_bars, len(cfgs), used_relaxed
 
-    best_cfg = rescored[0][3]
-    best_nb_pf = round(float(rescored[0][1]), 2)
 
-    # Full 4-year run with frozen #1 robust IS winner (zero OOS peeking!)
-    p_full = make_params(best_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=0)
+def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: float):
+    """Pass 2: evaluate frozen IS-calibrated config across full 2022-2025, IS, OOS 2025, and naive M1 baselines."""
+    max_trades = 120000
+    trades_buf = (TradeRec * max_trades)()
+    spread = meta["defaultSpreadPips"]
+    slip = meta["slippagePips"]
+    ds, n_bars = load_dataset(sym, meta)
+
+    p_full = make_params(frozen_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=0)
     m_full = Metrics()
     n_full = lib.run_backtest(ds, ctypes.byref(p_full), ctypes.byref(m_full), trades_buf, max_trades)
     full_d = metrics_to_dict(m_full)
     analytics = analyze_trades(trades_buf, min(n_full, max_trades), 10000.0)
+
     sym_trades = []
     for i in range(min(n_full, max_trades)):
         tr = trades_buf[i]
-        sym_trades.append((int(tr.exit_t), sym, float(tr.pips), float(tr.pnl) / float(n_syms)))
+        sym_trades.append((int(tr.entry_t), int(tr.exit_t), sym, int(tr.dir), float(tr.pips), float(frozen_cfg["riskPct"])))
 
-    p_is_final = make_params(best_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
+    p_is_final = make_params(frozen_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
     m_is_final = Metrics()
     lib.run_backtest(ds, ctypes.byref(p_is_final), ctypes.byref(m_is_final), None, 0)
 
-    p_oos_final = make_params(best_cfg, spread, slip, start_utc=TS_2025, end_utc=TS_2026, strategy_type=0)
+    p_oos_final = make_params(frozen_cfg, spread, slip, start_utc=TS_2025, end_utc=TS_2026, strategy_type=0)
     m_oos_final = Metrics()
     lib.run_backtest(ds, ctypes.byref(p_oos_final), ctypes.byref(m_oos_final), None, 0)
 
-    # Head-to-head Baselines (same 4-year data, same spread/slip, same 30 TP / 20 SL, single position)
+    # Head-to-head Baselines (same 4-year data, same spread/slip, same 30 TP / 20 SL, single slot, 1% compounded risk)
     baselines = {}
     for st_id, st_key, st_name in [
         (1, "ema_m1", "M1 EMA(9/21) Crossover (No MTF)"),
         (2, "rsi_m1", "M1 RSI(14) Mean-Reversion (30/70)"),
         (3, "m1_m15", "M1 + M15 Trend Only (Ablation)"),
     ]:
-        base_cfg = dict(best_cfg)
+        base_cfg = dict(frozen_cfg)
         base_cfg["riskPct"] = 1.0
+        base_cfg["reinvestPct"] = 100.0
         pb = make_params(base_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=st_id)
         mb = Metrics()
         nb = lib.run_backtest(ds, ctypes.byref(pb), ctypes.byref(mb), trades_buf, max_trades)
@@ -620,8 +575,9 @@ def optimize_symbol(sym: str, meta: dict, n_syms: int = 8):
         baselines[st_key] = bd
 
     print(
-        f"[{sym}] >> FROZEN WINNER: FULL={full_d['trades']}t ({full_d['activeHours']}/24h) WR={full_d['winRate']}% PF={full_d['profitFactor']} "
-        f"Net={full_d['netPips']:+.1f}p ({full_d['netReturnPct']:+.2f}%) MaxDD={full_d['maxDdPct']}% Sharpe={full_d['sharpe']} "
+        f"[{sym}] >> FROZEN v5 (risk={frozen_cfg['riskPct']:.2f}%, vault={frozen_cfg['reinvestPct']:.0f}%): "
+        f"FULL={full_d['trades']}t ({full_d['activeHours']}/24h) WR={full_d['winRate']}% PF={full_d['profitFactor']} "
+        f"Net={full_d['netPips']:+.1f}p ({full_d['netReturnPct']:+.2f}%) DailyBase={full_d['dailyReturnOnBasePct']:+.3f}% MaxDD={full_d['maxDdPct']}% "
         f"| IS={m_is_final.trades}t PF={m_is_final.profit_factor:.2f} {m_is_final.net_pips:+.0f}p "
         f"| OOS25={m_oos_final.trades}t PF={m_oos_final.profit_factor:.2f} {m_oos_final.net_pips:+.0f}p",
         flush=True,
@@ -633,7 +589,7 @@ def optimize_symbol(sym: str, meta: dict, n_syms: int = 8):
         alt_spread = meta["altDefaultSpreadPips"]
         alt_slip = meta["altSlippagePips"]
         lib.dataset_set_pip_size(ds, alt_pip)
-        p_alt = make_params(best_cfg, alt_spread, alt_slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=0)
+        p_alt = make_params(frozen_cfg, alt_spread, alt_slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=0)
         m_alt = Metrics()
         lib.run_backtest(ds, ctypes.byref(p_alt), ctypes.byref(m_alt), None, 0)
         alt_d = metrics_to_dict(m_alt)
@@ -648,7 +604,6 @@ def optimize_symbol(sym: str, meta: dict, n_syms: int = 8):
             "metrics": alt_d,
             "note": "With 1 pip = $0.01, a 30-pip TP is only $0.30 and 20-pip SL is $0.20. Realistic ECN spread+slip ($0.18) consumes 60% of TP and 90% of SL instantly, destroying expectancy.",
         }
-        print(f"[{sym}] >> XAUUSD $0.01-pip comparison: {alt_d['trades']}t WR={alt_d['winRate']}% PF={alt_d['profitFactor']} Net={alt_d['netPips']:+.1f}p ({alt_d['netReturnPct']:+.2f}%)", flush=True)
         lib.dataset_set_pip_size(ds, meta["pipSize"])
 
     sym_report = {
@@ -660,7 +615,7 @@ def optimize_symbol(sym: str, meta: dict, n_syms: int = 8):
         "defaultSpreadPips": spread,
         "slippagePips": slip,
         "neighborStabilityPf": best_nb_pf,
-        "preset": best_cfg,
+        "preset": frozen_cfg,
         "full": full_d,
         "inSample": metrics_to_dict(m_is_final),
         "outOfSample": metrics_to_dict(m_oos_final),
@@ -674,16 +629,213 @@ def optimize_symbol(sym: str, meta: dict, n_syms: int = 8):
     return sym, sym_report, sym_trades
 
 
-def main():
-    from concurrent.futures import ProcessPoolExecutor
+def simulate_shared_portfolio(
+    trades_all: list,
+    initial_balance: float = 10000.0,
+    reinvest_pct: float = 20.0,
+    max_daily_loss_pct: float = 4.5,
+    max_account_slots: int = 8,
+    trading_days: int = 1040,
+):
+    """Exact chronological shared-account 8-pair simulator with Profit-Vault sizing, concurrency cap, and daily loss breaker."""
+    # Sort chronologically by entry timestamp, then exit timestamp
+    trades_sorted = sorted(trades_all, key=lambda x: (x[0], x[1], x[2]))
 
+    # Step 1: apply account-level concurrency cap chronologically
+    active_exits = []
+    events = []
+    for idx, tr in enumerate(trades_sorted):
+        ent_t, ext_t, sym, direction, pips, risk_pct = tr
+        active_exits = [et for et in active_exits if et > ent_t]
+        if len(active_exits) >= max_account_slots:
+            continue
+        active_exits.append(ext_t)
+        events.append((ent_t, ext_t, sym, direction, pips, risk_pct))
+
+    # Build chronological event queue (kind 0 = entry BEFORE kind 1 = exit at identical timestamp)
+    evq = []
+    for i, ev in enumerate(events):
+        evq.append((ev[0], 0, i))
+        evq.append((ev[1], 1, i))
+    evq.sort(key=lambda x: (x[0], x[1]))
+
+    def run_sizing_pass(eff_reinvest_pct: float, record_curve: bool):
+        bal = initial_balance
+        pk = bal
+        mdd = 0.0
+        cum_pips = 0.0
+        pk_pips = 0.0
+        mdd_pips = 0.0
+        gp = 0.0
+        gl = 0.0
+        wins = 0
+        accepted = 0
+        oos_trades = 0
+        oos_pips = 0.0
+        oos_start_bal = None
+        cur_day = -1
+        day_start_bal = bal
+        day_pnl = 0.0
+        day_end_bal = {}
+        risk_dollars_map = {}
+        curve_raw = []
+
+        for ts, kind, i in evq:
+            dk = ts // 86400
+            if dk != cur_day:
+                cur_day = dk
+                day_start_bal = bal
+                day_pnl = 0.0
+            if oos_start_bal is None and ts >= TS_2025:
+                oos_start_bal = bal
+
+            if kind == 0:
+                if max_daily_loss_pct > 0.0 and day_start_bal > 0.0 and day_pnl <= -day_start_bal * (max_daily_loss_pct / 100.0):
+                    risk_dollars_map[i] = 0.0
+                    continue
+                sizing_eq = bal
+                if eff_reinvest_pct < 99.999 and bal > initial_balance:
+                    sizing_eq = initial_balance + (max(0.0, eff_reinvest_pct) / 100.0) * (bal - initial_balance)
+                risk_dollars_map[i] = sizing_eq * (events[i][5] / 100.0)
+            else:
+                rd = risk_dollars_map.get(i, 0.0)
+                if rd <= 0.0:
+                    continue
+                pips = events[i][4]
+                pnl = rd * (pips / 20.0)
+                bal += pnl
+                day_pnl += pnl
+                accepted += 1
+                cum_pips += pips
+                if pips > 0:
+                    gp += pips
+                    wins += 1
+                else:
+                    gl -= pips
+                if events[i][0] >= TS_2025:
+                    oos_trades += 1
+                    oos_pips += pips
+                if bal > pk:
+                    pk = bal
+                dd = (pk - bal) / pk * 100.0 if pk > 0 else 0.0
+                if dd > mdd:
+                    mdd = dd
+                if cum_pips > pk_pips:
+                    pk_pips = cum_pips
+                ddp = pk_pips - cum_pips
+                if ddp > mdd_pips:
+                    mdd_pips = ddp
+                day_end_bal[dk] = bal
+                if record_curve:
+                    curve_raw.append((ts, bal, cum_pips, dd))
+
+        prev_b = initial_balance
+        daily_eq_rets = []
+        prof_days = 0
+        for dk in sorted(day_end_bal.keys()):
+            r = (day_end_bal[dk] - prev_b) / prev_b * 100.0 if prev_b > 0 else 0.0
+            daily_eq_rets.append(r)
+            if r > 0:
+                prof_days += 1
+            prev_b = day_end_bal[dk]
+
+        net_ret_pct = (bal - initial_balance) / initial_balance * 100.0
+        avg_daily_profit_pct = net_ret_pct / trading_days
+        avg_daily_profit_dollars = (bal - initial_balance) / trading_days
+        avg_daily_eq_pct = sum(daily_eq_rets) / trading_days
+        oos_ret_pct = ((bal - oos_start_bal) / oos_start_bal * 100.0) if (oos_start_bal and oos_start_bal > 0) else 0.0
+        oos_daily_pct = oos_ret_pct / 260.0
+
+        curve = [{"t": TS_2022, "eq": initial_balance, "pips": 0.0, "dd": 0.0}]
+        if record_curve and curve_raw:
+            stp = max(1, len(curve_raw) // 200)
+            for idx_c, (ts_c, eq_c, cp_c, dd_c) in enumerate(curve_raw):
+                if idx_c % stp == 0 or idx_c == len(curve_raw) - 1:
+                    curve.append({"t": ts_c, "eq": round(eq_c, 2), "pips": round(cp_c, 1), "dd": round(dd_c, 2)})
+
+        return {
+            "trades": accepted,
+            "winRate": round(100.0 * wins / accepted, 2) if accepted > 0 else 0.0,
+            "netPips": round(cum_pips, 1),
+            "profitFactor": round(gp / gl, 2) if gl > 0 else 0.0,
+            "initialBalance": initial_balance,
+            "finalBalance": round(bal, 2),
+            "netReturnPct": round(net_ret_pct, 2),
+            "maxDdPct": round(mdd, 2),
+            "maxDdPips": round(mdd_pips, 1),
+            "tradingDays": trading_days,
+            "avgDailyProfitPct": round(avg_daily_profit_pct, 3),
+            "avgDailyProfitDollars": round(avg_daily_profit_dollars, 2),
+            "avgDailyEquityPct": round(avg_daily_eq_pct, 3),
+            "oosTrades": oos_trades,
+            "oosNetPips": round(oos_pips, 1),
+            "oosReturnPct": round(oos_ret_pct, 2),
+            "oosDailyProfitPct": round(oos_daily_pct, 3),
+            "profitableActiveDaysPct": round(100.0 * prof_days / len(daily_eq_rets), 1) if daily_eq_rets else 0.0,
+            "equityCurve": curve,
+        }
+
+    vault = run_sizing_pass(reinvest_pct, record_curve=True)
+    fixed = run_sizing_pass(0.0, record_curve=False)
+
+    vault["reinvestPct"] = reinvest_pct
+    vault["maxDailyLossPct"] = max_daily_loss_pct
+    vault["maxAccountSlots"] = max_account_slots
+    vault["fixedBaseDailyProfitPct"] = fixed["avgDailyProfitPct"]
+    vault["fixedBaseReturnPct"] = fixed["netReturnPct"]
+    vault["fixedBaseMaxDdPct"] = fixed["maxDdPct"]
+    return vault
+
+
+def main():
     with open(os.path.join(DATA_DIR, "manifest.json"), "r") as f:
         manifest = json.load(f)
 
     t0 = time.time()
+    syms = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "AUDUSD", "USDCAD", "USDCHF", "EURJPY"]
+
+    # Pass 1: Strictly In-Sample (2022-2024) optimization per symbol
+    is_results = {}
+    with ProcessPoolExecutor(max_workers=4) as ex:
+        futs = [ex.submit(select_is_winner, sym, manifest["symbols"][sym]) for sym in syms]
+        for fut in futs:
+            sym, cfg, nb_pf, is_d, n_bars, n_cfgs, used_rel = fut.result()
+            is_results[sym] = (cfg, nb_pf, is_d)
+
+    missing = [s for s in syms if is_results[s][0] is None]
+    if missing:
+        raise RuntimeError(f"No viable IS candidates on: {missing}")
+
+    # Pass 1b: Strictly In-Sample risk calibration (ZERO 2025 OOS peeking!)
+    raw_w = {}
+    for sym in syms:
+        is_d = is_results[sym][2]
+        cal_p = is_d["netPips"] / max(150.0, is_d["maxDdPips"])
+        raw_w[sym] = math.sqrt(max(0.05, (is_d["profitFactor"] - 1.0) * cal_p))
+    mean_w = sum(raw_w.values()) / len(raw_w)
+    norm_w = {s: max(0.65, min(1.60, raw_w[s] / mean_w)) for s in syms}
+
+    is_weighted_r_per_day = sum((is_results[s][2]["netPips"] / 20.0) * norm_w[s] for s in syms) / 780.0
+    base_risk = max(1.80, min(2.60, 1.12 / max(0.10, is_weighted_r_per_day)))
+    print(
+        f"\n[IS Risk Calibration] IS weighted R/day={is_weighted_r_per_day:.3f} -> base_risk={base_risk:.2f}% | "
+        f"weights={ {s: round(v, 2) for s, v in norm_w.items()} }",
+        flush=True,
+    )
+
+    frozen_cfgs = {}
+    for sym in syms:
+        cfg = dict(is_results[sym][0])
+        cfg["riskPct"] = round(max(1.40, min(3.80, base_risk * norm_w[sym])), 2)
+        cfg["reinvestPct"] = 20.0
+        cfg["maxDailyLossPct"] = 4.5
+        cfg["dailyProfitTargetPct"] = 0.0
+        frozen_cfgs[sym] = cfg
+
+    # Pass 2: Final evaluation of frozen v5 presets (full 2022-2025 + IS + OOS 2025 + baselines)
     report = {
         "generatedAtUtc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "strategyName": "Apex MTF Scalper v4 (24/5 Adaptive 8-Pair Multi-Slot MTF)",
+        "strategyName": "Apex MTF Scalper v5 (24/5 Profit-Vault 8-Pair Multi-Slot MTF)",
         "inSampleWindow": "2022-01-01 to 2024-12-31",
         "outOfSampleWindow": "2025-01-01 to 2025-12-31",
         "costModel": "Raw-Spread ECN (Spread + Commission + Slippage)",
@@ -693,71 +845,48 @@ def main():
         "portfolio": {},
     }
 
-    syms = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "AUDUSD", "USDCAD", "USDCHF", "EURJPY"]
-    results = {}
+    all_trades = []
+    final_results = {}
     with ProcessPoolExecutor(max_workers=4) as ex:
-        futs = [ex.submit(optimize_symbol, sym, manifest["symbols"][sym], len(syms)) for sym in syms]
+        futs = [
+            ex.submit(evaluate_frozen_symbol, sym, manifest["symbols"][sym], frozen_cfgs[sym], is_results[sym][1])
+            for sym in syms
+        ]
         for fut in futs:
             sym, sym_report, sym_trades = fut.result()
-            results[sym] = (sym_report, sym_trades)
+            final_results[sym] = (sym_report, sym_trades)
 
-    missing = [s for s in syms if results[s][0] is None]
-    if missing:
-        raise RuntimeError(f"No viable IS candidates on: {missing}")
-
-    combined_trades = []
-    oos_trades_total = 0
-    oos_pips_total = 0.0
     for sym in syms:
-        sym_report, sym_trades = results[sym]
+        sym_report, sym_trades = final_results[sym]
         report["symbols"][sym] = sym_report
-        combined_trades.extend(sym_trades)
-        oos_trades_total += int(sym_report["outOfSample"]["trades"])
-        oos_pips_total += float(sym_report["outOfSample"]["netPips"])
+        all_trades.extend(sym_trades)
 
-    combined_trades.sort(key=lambda x: x[0])
-    eq = 10000.0
-    pk = eq
-    mdd = 0.0
-    cp = 0.0
-    p_curve = [{"t": TS_2022, "eq": 10000.0, "pips": 0.0, "dd": 0.0}]
-    stp = max(1, len(combined_trades) // 200) if combined_trades else 1
-    gp = 0.0
-    gl = 0.0
-    wins = 0
-    for i, (et, sym, pips, pnl_w) in enumerate(combined_trades):
-        eq += pnl_w
-        cp += pips
-        if pips > 0:
-            gp += pips
-            wins += 1
-        else:
-            gl -= pips
-        if eq > pk:
-            pk = eq
-        dd = (pk - eq) / pk * 100.0 if pk > 0 else 0.0
-        if dd > mdd:
-            mdd = dd
-        if i % stp == 0 or i == len(combined_trades) - 1:
-            p_curve.append({"t": et, "eq": round(eq, 2), "pips": round(cp, 1), "dd": round(dd, 2)})
+    portfolio = simulate_shared_portfolio(
+        all_trades,
+        initial_balance=10000.0,
+        reinvest_pct=20.0,
+        max_daily_loss_pct=4.5,
+        max_account_slots=8,
+        trading_days=1040,
+    )
+    report["portfolio"] = portfolio
 
-    report["portfolio"] = {
-        "trades": len(combined_trades),
-        "winRate": round(100.0 * wins / len(combined_trades), 2) if combined_trades else 0.0,
-        "netPips": round(cp, 1),
-        "profitFactor": round(gp / gl, 2) if gl > 0 else 0.0,
-        "finalBalance": round(eq, 2),
-        "netReturnPct": round((eq - 10000.0) / 100.0, 2),
-        "maxDdPct": round(mdd, 2),
-        "oosTrades": oos_trades_total,
-        "oosNetPips": round(oos_pips_total, 1),
-        "equityCurve": p_curve,
-    }
+    print("\n=== APEX MTF SCALPER v5 — 8-PAIR SHARED-ACCOUNT PORTFOLIO ===", flush=True)
+    print(
+        f"Trades={portfolio['trades']} | WR={portfolio['winRate']}% | PF={portfolio['profitFactor']} | "
+        f"NetPips={portfolio['netPips']:+.1f}p | OOS25={portfolio['oosTrades']}t / {portfolio['oosNetPips']:+.1f}p / {portfolio['oosReturnPct']:+.2f}%\n"
+        f"Profit-Vault (20% reinvest): Final=${portfolio['finalBalance']:,.2f} ({portfolio['netReturnPct']:+.2f}%) | "
+        f"AvgDailyProfit={portfolio['avgDailyProfitPct']:+.3f}%/day (${portfolio['avgDailyProfitDollars']:+.2f}/day) | "
+        f"MaxDD={portfolio['maxDdPct']:.2f}% ({portfolio['maxDdPips']:.0f}p)\n"
+        f"Fixed-Base (0% reinvest):   Return={portfolio['fixedBaseReturnPct']:+.2f}% | "
+        f"AvgDailyProfit={portfolio['fixedBaseDailyProfitPct']:+.3f}%/day | MaxDD={portfolio['fixedBaseMaxDdPct']:.2f}%",
+        flush=True,
+    )
 
     out_path = os.path.join(DATA_DIR, "benchmark_report.json")
     with open(out_path, "w") as f:
         json.dump(report, f)
-    print(f"\nSaved {out_path} ({os.path.getsize(out_path)/1024:.1f} KB) in {time.time() - t0:.1f}s", flush=True)
+    print(f"\nSaved {out_path} ({os.path.getsize(out_path) / 1024:.1f} KB) in {time.time() - t0:.1f}s", flush=True)
 
 
 if __name__ == "__main__":

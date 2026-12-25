@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Apex MTF Scalper v4 — 24/5 Adaptive 8-Pair Quantitative Terminal</title>
+  <title>Apex MTF Scalper v5 — 24/5 Profit-Vault 8-Pair Quantitative Terminal</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -16,13 +16,13 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">M1/3</div>
         <div>
-          <h1>Apex MTF Scalper v4</h1>
-          <p class="brand-sub">24/5 Adaptive Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 8-Pair 2022–2025 Walk-Forward</p>
+          <h1>Apex MTF Scalper v5</h1>
+          <p class="brand-sub">24/5 Profit-Vault Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 8-Pair 2022–2025 Walk-Forward</p>
         </div>
       </div>
       <div class="top-actions">
         <span class="pill pill-accent" id="data-coverage-pill">11.43M M1 Bars (2022–2025)</span>
-        <span class="pill pill-pos">24/5 &bull; TP 30p &bull; SL 20p</span>
+        <span class="pill pill-pos">&ge; 1.0%/day Target &bull; TP 30p &bull; SL 20p</span>
         <button type="button" class="btn btn-sm" id="theme-toggle" aria-pressed="false" aria-label="Toggle color theme">Theme: Auto</button>
       </div>
     </header>
@@ -38,12 +38,12 @@
       <!-- TAB 1: EXECUTIVE PERFORMANCE & WALK-FORWARD -->
       <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
         <div class="panel-inner">
-          <div class="kpi-grid" id="portfolio-kpis" aria-label="Equal-weight portfolio metrics">
-            <div class="kpi"><div class="kpi-label">Portfolio Trades</div><div class="kpi-value" id="pf-trades">—</div><div class="kpi-note">8-Pair Equal-Weight (2022–2025)</div></div>
-            <div class="kpi"><div class="kpi-label">Portfolio Net Pips</div><div class="kpi-value" id="pf-pips">—</div><div class="kpi-note">ECN Raw-Spread + Slippage</div></div>
-            <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">Win Rate: <span id="pf-wr">—</span></div></div>
+          <div class="kpi-grid" id="portfolio-kpis" aria-label="Shared-account 8-pair portfolio metrics">
+            <div class="kpi"><div class="kpi-label">Avg Daily Profit</div><div class="kpi-value text-pos" id="pf-daily">—</div><div class="kpi-note" id="pf-daily-note">Shared $10k Account (Target &ge;1%/day)</div></div>
             <div class="kpi"><div class="kpi-label">4-Year Return</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
-            <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="pf-dd">—</div><div class="kpi-note">Strictly Pessimistic SL-First</div></div>
+            <div class="kpi"><div class="kpi-label">Unseen OOS 2025</div><div class="kpi-value" id="pf-oos">—</div><div class="kpi-note" id="pf-oos-note">Strictly Held-Out Out-of-Sample</div></div>
+            <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">WR: <span id="pf-wr">—</span> &bull; <span id="pf-trades">—</span> trades</div></div>
+            <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="pf-dd">—</div><div class="kpi-note" id="pf-pips">Net Pips: —</div></div>
           </div>
 
           <div class="pair-grid" id="pair-cards" aria-label="Instrument walk-forward summary cards"></div>
@@ -204,11 +204,19 @@
                 </div>
                 <div class="field">
                   <label for="lab-risk">Risk / Slot (%)</label>
-                  <input type="number" id="lab-risk" name="riskPct" value="0.4" min="0.1" max="5" step="0.05" required>
+                  <input type="number" id="lab-risk" name="riskPct" value="2.3" min="0.1" max="5" step="0.05" required>
+                </div>
+                <div class="field">
+                  <label for="lab-reinvest">Profit Reinvest (%)</label>
+                  <input type="number" id="lab-reinvest" name="reinvestPct" value="20" min="0" max="100" step="5">
                 </div>
                 <div class="field">
                   <label for="lab-daily-loss">Daily Loss Cap (%)</label>
-                  <input type="number" id="lab-daily-loss" name="maxDailyLossPct" value="3.0" min="0" max="20" step="0.5">
+                  <input type="number" id="lab-daily-loss" name="maxDailyLossPct" value="4.5" min="0" max="20" step="0.5">
+                </div>
+                <div class="field">
+                  <label for="lab-daily-target">Daily Profit Lock (%)</label>
+                  <input type="number" id="lab-daily-target" name="dailyProfitTargetPct" value="0" min="0" max="20" step="0.5">
                 </div>
                 <div class="check-row">
                   <input type="checkbox" id="lab-be" name="useBreakEven">
@@ -225,24 +233,24 @@
               </fieldset>
 
               <fieldset>
-                <legend>v4 24/5 Adaptive Multi-Slot &amp; Signals</legend>
+                <legend>v5 24/5 Profit-Vault Multi-Slot &amp; Signals</legend>
                 <div class="field full">
                   <label for="lab-mode">Entry Archetype</label>
                   <select id="lab-mode" name="entryMode">
                     <option value="0">CalmSnap (Macro Value Snapback)</option>
                     <option value="1">ImpulseBO (Calm Donchian Breakout)</option>
                     <option value="2">Hybrid (CalmSnap + ImpulseBO)</option>
-                    <option value="3">Snap+Range — 24/5 Continuous</option>
+                    <option value="3">Snap+Range — 24/5 Trend-Guarded</option>
                     <option value="4">AllWeather 24/5 — Snap + BO + Range</option>
                   </select>
                 </div>
                 <div class="field">
                   <label for="lab-max-pos">Max Concurrent Slots</label>
-                  <input type="number" id="lab-max-pos" name="maxPositions" value="3" min="1" max="8" step="1">
+                  <input type="number" id="lab-max-pos" name="maxPositions" value="2" min="1" max="8" step="1">
                 </div>
                 <div class="field">
                   <label for="lab-slot-dist">Min Slot Dist (pips)</label>
-                  <input type="number" id="lab-slot-dist" name="minSlotDistPips" value="3.0" min="0" max="50" step="0.5">
+                  <input type="number" id="lab-slot-dist" name="minSlotDistPips" value="3.5" min="0" max="50" step="0.5">
                 </div>
                 <div class="field">
                   <label for="lab-spacing">Slot Spacing (M1 bars)</label>
@@ -266,7 +274,7 @@
                 </div>
                 <div class="field">
                   <label for="lab-max-atr">Max M3 ATR (pips)</label>
-                  <input type="number" id="lab-max-atr" name="maxAtrM3Pips" value="7.5" min="1" max="100" step="0.5">
+                  <input type="number" id="lab-max-atr" name="maxAtrM3Pips" value="4.5" min="1" max="100" step="0.5">
                 </div>
                 <div class="field">
                   <label for="lab-max-atr-bps">Adaptive Max ATR (bps)</label>
@@ -274,15 +282,19 @@
                 </div>
                 <div class="field">
                   <label for="lab-stretch">Stretch (×M15 ATR)</label>
-                  <input type="number" id="lab-stretch" name="stretchAtrM15" value="1.7" min="0.5" max="5" step="0.1">
+                  <input type="number" id="lab-stretch" name="stretchAtrM15" value="1.4" min="0.5" max="5" step="0.1">
+                </div>
+                <div class="field">
+                  <label for="lab-max-stretch">Max Stretch Cap (×ATR)</label>
+                  <input type="number" id="lab-max-stretch" name="maxStretchAtrM15" value="3.2" min="0" max="10" step="0.2">
                 </div>
                 <div class="field">
                   <label for="lab-rsi3">M3 RSI(9) Threshold</label>
-                  <input type="number" id="lab-rsi3" name="oversoldRsiM3" value="36" min="10" max="55" step="1">
+                  <input type="number" id="lab-rsi3" name="oversoldRsiM3" value="34" min="10" max="55" step="1">
                 </div>
                 <div class="field">
                   <label for="lab-max-er">Max M15 ER(10)</label>
-                  <input type="number" id="lab-max-er" name="maxErM15" value="0.55" min="0.1" max="1" step="0.05">
+                  <input type="number" id="lab-max-er" name="maxErM15" value="0.42" min="0.1" max="1" step="0.05">
                 </div>
                 <div class="field">
                   <label for="lab-donchian">M3 Donchian Bars</label>
@@ -310,7 +322,7 @@
                 <div class="kpi"><div class="kpi-label">Trades</div><div class="kpi-value" id="lk-trades">—</div><div class="kpi-note" id="lk-ls">Long / Short: —</div></div>
                 <div class="kpi"><div class="kpi-label">Win Rate</div><div class="kpi-value" id="lk-wr">—</div><div class="kpi-note">Avg Hold: <span id="lk-hold">—</span></div></div>
                 <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="lk-pf">—</div><div class="kpi-note">Expectancy: <span id="lk-exp">—</span></div></div>
-                <div class="kpi"><div class="kpi-label">Net Pips</div><div class="kpi-value" id="lk-pips">—</div><div class="kpi-note">Return: <span id="lk-ret">—</span></div></div>
+                <div class="kpi"><div class="kpi-label">Net Pips</div><div class="kpi-value" id="lk-pips">—</div><div class="kpi-note">Return: <span id="lk-ret">—</span> &bull; <span id="lk-daily">—</span></div></div>
                 <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="lk-dd">—</div><div class="kpi-note">MC 95% DD: <span id="lk-mc95">—</span></div></div>
               </div>
 
@@ -353,8 +365,8 @@
       <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.35rem;">v4 24/5 Adaptive Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
-            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Non-blocking concurrent slots keep the engine active 24/5 around the clock without martingale doubling.</p>
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v5 24/5 Profit-Vault Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
+            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Non-blocking anti-clustered slots keep the engine active 24/5 while banking 80% of gains into the Profit Vault without martingale doubling.</p>
             <div class="mtf-grid">
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 1 &bull; M30</span>
@@ -362,7 +374,7 @@
                 <ul>
                   <li>Fast/Slow EMA stack (<code>50/200</code> or <code>24/96</code> per pair walk-forward optimum)</li>
                   <li>Filters counter-trend scalps during persistent directional shifts</li>
-                  <li>Optional EMA slope floor (pips over 3 closed M30 bars)</li>
+                  <li>Trend-guards quiet-session <code>RangeRevert</code> entries against strong macro trends</li>
                 </ul>
               </div>
               <div class="mtf-step">
@@ -370,26 +382,26 @@
                 <h3>Structure &amp; Regime Router</h3>
                 <ul>
                   <li>EMA(<code>20/80</code> or <code>12/48</code>) structural alignment with ATR(14) tolerance</li>
-                  <li>Kaufman Efficiency Ratio ER(10) routes between <code>CalmSnap</code>, <code>ImpulseBO</code>, and quiet-session <code>RangeRevert</code></li>
-                  <li>Normalized volatility anchor for band stretch &amp; Donchian box sizing</li>
+                  <li>Kaufman Efficiency Ratio ER(10) routes between <code>CalmSnap</code> and trend-guarded <code>RangeRevert</code></li>
+                  <li>Normalized volatility anchor for band stretch &amp; 3.2&times; ATR waterfall crash cap</li>
                 </ul>
               </div>
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 3 &bull; M3</span>
-                <h3>Triple-Regime Setup &amp; Calm ATR</h3>
+                <h3>Setup Geometry &amp; Calm ATR</h3>
                 <ul>
-                  <li><strong>CalmSnap</strong>: macro value stretch + RSI(9) extreme + reversal candle</li>
-                  <li><strong>ImpulseBO</strong>: calm Donchian breakout; <strong>RangeRevert</strong>: low-ER quiet-hour equilibrium reversion</li>
+                  <li><strong>CalmSnap</strong>: macro value stretch (1.1–3.2&times; ATR) + RSI(9) extreme + reversal candle</li>
+                  <li><strong>RangeRevert</strong>: low-ER quiet-hour equilibrium reversion guarded against opposing M30 flow</li>
                   <li>Calm ATR(14) cap protects the 20-pip SL from single-candle news spikes</li>
                 </ul>
               </div>
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 4 &bull; M1</span>
-                <h3>24/5 Multi-Slot Precision</h3>
+                <h3>24/5 Profit-Vault Precision</h3>
                 <ul>
                   <li>Runs continuously <strong>00:00–24:00 UTC Mon–Fri</strong> (skips Fri &ge; 21:00 UTC rollover)</li>
-                  <li>Up to 3–4 equal-risk slots (fixed <code>0.40%</code>/slot, zero martingale, same-direction guard &amp; M1 spacing)</li>
-                  <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> on every ticket, M1 range shock guard, 3% daily loss breaker</li>
+                  <li>Up to 2–3 anti-clustered slots/pair (3.5p min distance, 8 max account-wide, 20% profit reinvestment)</li>
+                  <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> on every ticket, M1 shock guard, 4.5% daily loss breaker</li>
                 </ul>
               </div>
             </div>

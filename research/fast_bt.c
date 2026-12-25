@@ -88,7 +88,13 @@ typedef struct {
     double range_stretch_atr_m15;
     double max_atr_m3_bps;
 
-    /* Strategy selector: 0=Apex MTF v4, 1=Baseline EMA(9/21) M1, 2=Baseline RSI(14) M1, 3=Baseline M1+M15 */
+    /* v5 24/5 Profit-Vault, Waterfall Cap & RangeRevert Trend Guard Controls */
+    double max_stretch_atr_m15;
+    int32_t range_trend_guard;
+    double reinvest_pct;
+    double daily_profit_target_pct;
+
+    /* Strategy selector: 0=Apex MTF v5, 1=Baseline EMA(9/21) M1, 2=Baseline RSI(14) M1, 3=Baseline M1+M15 */
     int32_t strategy_type;
 
     /* Date filter (UTC epoch seconds; 0 = unfiltered) */
@@ -140,6 +146,9 @@ typedef struct {
     double year_gl[4];
     int32_t year_wins[4];
     double year_dd_pct[4];
+    int32_t trading_days;
+    double daily_return_on_base_pct;
+    double avg_daily_equity_pct;
 } Metrics;
 
 static inline void epoch_to_ymd_hw(uint32_t t, int *year, int *month, int *day, int *hour, int *wday) {
@@ -621,6 +630,8 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
             if (open_count == 0 && p->cooldown_bars > 0 && (i - last_exit_i < p->cooldown_bars)) continue;
             if (p->max_daily_loss_pct > 0.0 && day_start_bal > 0.0 &&
                 day_closed_pnl <= -day_start_bal * (p->max_daily_loss_pct / 100.0)) continue;
+            if (p->daily_profit_target_pct > 0.0 && day_start_bal > 0.0 &&
+                day_closed_pnl >= day_start_bal * (p->daily_profit_target_pct / 100.0)) continue;
         } else {
             if (i - last_exit_i < 1) continue;
         }
@@ -694,12 +705,13 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
             int m1_bull = (c1 > o1 && r1 >= r2 && (!p->require_m1_micro_break || c1 > m1->h[i - 2]));
             int m1_bear = (c1 < o1 && r1 <= r2 && (!p->require_m1_micro_break || c1 < m1->l[i - 2]));
 
-            /* 1. CalmSnap (Macro-Aligned Elastic Value Snapback) */
+            /* 1. CalmSnap (Macro-Aligned Elastic Value Snapback with Waterfall Stretch Cap) */
             if ((p->entry_mode == 0 || p->entry_mode == 2 || p->entry_mode == 3 || p->entry_mode == 4) && m15_atr > 0.0) {
                 if (m15_er <= p->max_er_m15) {
                     if (m30_ef > m30_es && m30_slope >= p->min_slope_m30_pips &&
                         m15_ef >= m15_es - p->m15_trend_tol_atr * m15_atr &&
                         m3_c < m15_ef - p->stretch_atr_m15 * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
                         m3_rsi <= p->oversold_rsi_m3 &&
                         m3_c > m3_o && m1_bull) {
                         sig = 1;
@@ -707,6 +719,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                     } else if (m30_ef < m30_es && m30_slope <= -p->min_slope_m30_pips &&
                                m15_ef <= m15_es + p->m15_trend_tol_atr * m15_atr &&
                                m3_c > m15_ef + p->stretch_atr_m15 * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
                                m3_rsi >= (100.0 - p->oversold_rsi_m3) &&
                                m3_c < m3_o && m1_bear) {
                         sig = -1;
@@ -745,15 +758,19 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 }
             }
 
-            /* 3. RangeRevert (Low-ER Quiet-Session Equilibrium Reversion) */
+            /* 3. Trend-Guarded RangeRevert (Low-ER Quiet-Session Equilibrium Reversion) */
             if (sig == 0 && (p->entry_mode == 3 || p->entry_mode == 4) && m15_atr > 0.0) {
                 if (m15_er <= p->range_max_er_m15) {
-                    if (m3_c < m15_ef - p->range_stretch_atr_m15 * m15_atr &&
+                    if ((!p->range_trend_guard || (m30_ef >= m30_es - 0.25 * m15_atr && m30_slope >= -0.30)) &&
+                        m3_c < m15_ef - p->range_stretch_atr_m15 * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
                         m3_rsi <= p->oversold_rsi_m3 &&
                         m3_c > m3_o && m1_bull) {
                         sig = 1;
                         setup_kind = 2;
-                    } else if (m3_c > m15_ef + p->range_stretch_atr_m15 * m15_atr &&
+                    } else if ((!p->range_trend_guard || (m30_ef <= m30_es + 0.25 * m15_atr && m30_slope <= 0.30)) &&
+                               m3_c > m15_ef + p->range_stretch_atr_m15 * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
                                m3_rsi >= (100.0 - p->oversold_rsi_m3) &&
                                m3_c < m3_o && m1_bear) {
                         sig = -1;
@@ -788,7 +805,16 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 slots[s].entry_i = i;
                 slots[s].entry_t = t;
                 slots[s].entry_price = fill_price;
-                slots[s].risk_dollars = balance * (p->risk_pct / 100.0);
+                if (p->strategy_type == 0) {
+                    double sizing_bal = balance;
+                    if (p->reinvest_pct < 99.999 && balance > p->initial_balance) {
+                        double eff_reinv = p->reinvest_pct < 0.0 ? 0.0 : p->reinvest_pct;
+                        sizing_bal = p->initial_balance + (eff_reinv / 100.0) * (balance - p->initial_balance);
+                    }
+                    slots[s].risk_dollars = sizing_bal * (p->risk_pct / 100.0);
+                } else {
+                    slots[s].risk_dollars = balance * (p->risk_pct / 100.0);
+                }
                 last_entry_i = i;
 
                 int exited = 0;
@@ -881,6 +907,9 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
     out_m->max_dd_pct = max_dd_pct;
     out_m->max_dd_pips = max_dd_pips;
     out_m->max_consec_losses = max_consec_losses;
+    out_m->trading_days = daily_count;
+    out_m->daily_return_on_base_pct = daily_count > 0 ? (out_m->net_return_pct / daily_count) : 0.0;
+    out_m->avg_daily_equity_pct = daily_count > 0 ? ((daily_ret_sum / daily_count) * 100.0) : 0.0;
 
     if (daily_count > 10) {
         double mean = daily_ret_sum / daily_count;

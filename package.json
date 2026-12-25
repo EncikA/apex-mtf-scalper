@@ -1,0 +1,12 @@
+{
+  "name": "apex-mtf-scalper",
+  "version": "1.0.0",
+  "description": "Apex MTF Scalper (M1/M3 + M15/M30) Cloud Backtesting Terminal & EA Suite",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Apex MTF Scalper v4 — 24/5 Adaptive 8-Pair Quantitative Terminal</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div id="sr-status" class="visually-hidden" role="status" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">M1/3</div>
+        <div>
+          <h1>Apex MTF Scalper v4</h1>
+          <p class="brand-sub">24/5 Adaptive Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 8-Pair 2022–2025 Walk-Forward</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="pill pill-accent" id="data-coverage-pill">11.43M M1 Bars (2022–2025)</span>
+        <span class="pill pill-pos">24/5 &bull; TP 30p &bull; SL 20p</span>
+        <button type="button" class="btn btn-sm" id="theme-toggle" aria-pressed="false" aria-label="Toggle color theme">Theme: Auto</button>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="Terminal views">
+        <button type="button" role="tab" id="tab-overview" aria-selected="true" focusgroupstart>Performance &amp; Walk-Forward</button>
+        <button type="button" role="tab" id="tab-lab" aria-selected="false">Live Backtest Lab</button>
+        <button type="button" role="tab" id="tab-arch" aria-selected="false">MTF Architecture &amp; Ledger</button>
+        <button type="button" role="tab" id="tab-ea" aria-selected="false">EA Downloads &amp; Code</button>
+      </div>
+
+      <!-- TAB 1: EXECUTIVE PERFORMANCE & WALK-FORWARD -->
+      <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
+        <div class="panel-inner">
+          <div class="kpi-grid" id="portfolio-kpis" aria-label="Equal-weight portfolio metrics">
+            <div class="kpi"><div class="kpi-label">Portfolio Trades</div><div class="kpi-value" id="pf-trades">—</div><div class="kpi-note">8-Pair Equal-Weight (2022–2025)</div></div>
+            <div class="kpi"><div class="kpi-label">Portfolio Net Pips</div><div class="kpi-value" id="pf-pips">—</div><div class="kpi-note">ECN Raw-Spread + Slippage</div></div>
+            <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">Win Rate: <span id="pf-wr">—</span></div></div>
+            <div class="kpi"><div class="kpi-label">4-Year Return</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
+            <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="pf-dd">—</div><div class="kpi-note">Strictly Pessimistic SL-First</div></div>
+          </div>
+
+          <div class="pair-grid" id="pair-cards" aria-label="Instrument walk-forward summary cards"></div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="equity-chart-title">Equity Curve vs Naive M1 Baselines</h2>
+                  <p class="card-sub" id="equity-chart-sub">Strict zero-lookahead 4-year comparison (2022–2024 In-Sample | 2025 Out-of-Sample)</p>
+                </div>
+                <div class="seg-group" aria-label="Chart metric mode">
+                  <button type="button" class="seg-btn" data-chart-mode="pips" aria-pressed="true">Cum. Pips</button>
+                  <button type="button" class="seg-btn" data-chart-mode="eq" aria-pressed="false">Equity ($)</button>
+                  <button type="button" class="seg-btn" data-chart-mode="dd" aria-pressed="false">Drawdown %</button>
+                </div>
+              </div>
+              <div class="chart-wrap">
+                <canvas id="main-equity-canvas" class="chart-canvas" aria-label="Cumulative performance comparison chart"></canvas>
+              </div>
+              <div class="chart-legend" id="main-chart-legend"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Walk-Forward &amp; Stress Summary</h2>
+                  <p class="card-sub" id="selected-pair-subtitle">Select an instrument card above to inspect</p>
+                </div>
+                <span class="pill" id="oos-badge">OOS 2025</span>
+              </div>
+              <div id="walkforward-split-box"></div>
+              <div style="margin-block-start: 0.9rem;">
+                <h3 class="card-title" style="font-size: 0.88rem; margin-block-end: 0.4rem;">1,000-Trial Monte Carlo Drawdown Reshuffle</h3>
+                <div id="mc-summary-grid" class="kpi-grid" style="grid-template-columns: repeat(2, 1fr);"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout" id="gold-pip-callout">
+            <strong>Gold (XAUUSD) Pip Scale Empirical Benchmark — $0.10 vs $0.01:</strong>
+            <span id="gold-pip-note">Loading empirical comparison across 1.37M XAUUSD M1 bars…</span>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Head-to-Head Baseline Comparison (Same 2022–2025 Data &amp; Spread Costs)</h2>
+                <p class="card-sub">Every strategy tested with identical 30-pip TP / 20-pip SL, Bid/Ask spread + slippage, and SL-first pessimistic fills</p>
+              </div>
+            </div>
+            <div class="table-scroll" role="region" aria-labelledby="baseline-caption" tabindex="0">
+              <table id="baseline-table">
+                <caption id="baseline-caption">Apex MTF Scalper vs Standard M1 Baselines</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Strategy</th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="baseline-table" command="--sort" aria-description="Sortable">Trades <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="baseline-table" command="--sort" aria-description="Sortable">Win Rate <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="baseline-table" command="--sort" aria-description="Sortable">Profit Factor <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="baseline-table" command="--sort" aria-description="Sortable">Net Pips <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="baseline-table" command="--sort" aria-description="Sortable">Expectancy <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="baseline-table" command="--sort" aria-description="Sortable">Return % <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="baseline-table" command="--sort" aria-description="Sortable">Max DD % <span class="sort-icon" aria-hidden="true"></span></button></th>
+                  </tr>
+                </thead>
+                <tbody id="baseline-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Monthly Net Pips Matrix (2022–2025)</h2>
+                <p class="card-sub" id="heatmap-sub">Blue/Green indicates net positive months; Red indicates net negative months</p>
+              </div>
+            </div>
+            <div class="table-scroll" role="region" aria-labelledby="heatmap-caption" tabindex="0">
+              <table class="heatmap-table" id="heatmap-table">
+                <caption id="heatmap-caption">Calendar Month Performance (Pips)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Year</th>
+                    <th scope="col">Jan</th><th scope="col">Feb</th><th scope="col">Mar</th>
+                    <th scope="col">Apr</th><th scope="col">May</th><th scope="col">Jun</th>
+                    <th scope="col">Jul</th><th scope="col">Aug</th><th scope="col">Sep</th>
+                    <th scope="col">Oct</th><th scope="col">Nov</th><th scope="col">Dec</th>
+                    <th scope="col">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="heatmap-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LIVE REMOTE BACKTEST LAB -->
+      <section role="tabpanel" id="panel-lab" aria-labelledby="tab-lab" hidden="until-found">
+        <div class="panel-inner">
+          <div class="lab-layout">
+            <form id="lab-form" class="card lab-form" aria-labelledby="lab-form-title">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                <h2 id="lab-form-title" class="card-title">Simulation Parameters</h2>
+                <button type="button" class="btn btn-sm" id="lab-load-optimal">Load Optimal</button>
+              </div>
+
+              <fieldset>
+                <legend>Market &amp; Window</legend>
+                <div class="field full">
+                  <label for="lab-symbol">Instrument</label>
+                  <select id="lab-symbol" name="symbol">
+                    <option value="EURUSD">EURUSD (FX Major • 1 pip = 0.0001)</option>
+                    <option value="GBPUSD">GBPUSD (FX Major • 1 pip = 0.0001)</option>
+                    <option value="USDJPY">USDJPY (FX Major • 1 pip = 0.01)</option>
+                    <option value="XAUUSD">XAUUSD (Gold Spot)</option>
+                    <option value="AUDUSD">AUDUSD (FX Major • 1 pip = 0.0001)</option>
+                    <option value="USDCAD">USDCAD (FX Major • 1 pip = 0.0001)</option>
+                    <option value="USDCHF">USDCHF (FX Major • 1 pip = 0.0001)</option>
+                    <option value="EURJPY">EURJPY (FX Cross • 1 pip = 0.01)</option>
+                  </select>
+                </div>
+                <div class="field full" id="lab-gold-wrap" hidden>
+                  <label for="lab-gold-pip">Gold Pip Scale</label>
+                  <select id="lab-gold-pip" name="goldPipMode">
+                    <option value="0.10">1 pip = $0.10 (TP $3.00 / SL $2.00)</option>
+                    <option value="0.01">1 pip = $0.01 (TP $0.30 / SL $0.20)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="lab-start">Start Date (UTC)</label>
+                  <input type="date" id="lab-start" name="startUtc" value="2022-01-01" min="2022-01-01" max="2025-12-30" required>
+                </div>
+                <div class="field">
+                  <label for="lab-end">End Date (UTC)</label>
+                  <input type="date" id="lab-end" name="endUtc" value="2025-12-31" min="2022-01-02" max="2025-12-31" required>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Risk &amp; TP/SL (Pips)</legend>
+                <div class="field">
+                  <label for="lab-tp">Take Profit (pips)</label>
+                  <input type="number" id="lab-tp" name="tpPips" value="30" min="2" max="300" step="0.5" required>
+                </div>
+                <div class="field">
+                  <label for="lab-sl">Stop Loss (pips)</label>
+                  <input type="number" id="lab-sl" name="slPips" value="20" min="2" max="300" step="0.5" required>
+                </div>
+                <div class="field">
+                  <label for="lab-spread">Spread (pips)</label>
+                  <input type="number" id="lab-spread" name="spreadPips" value="0.6" min="0" max="50" step="0.1" required>
+                </div>
+                <div class="field">
+                  <label for="lab-slip">Slippage (pips)</label>
+                  <input type="number" id="lab-slip" name="slippagePips" value="0.2" min="0" max="20" step="0.1" required>
+                </div>
+                <div class="field">
+                  <label for="lab-risk">Risk / Slot (%)</label>
+                  <input type="number" id="lab-risk" name="riskPct" value="0.4" min="0.1" max="5" step="0.05" required>
+                </div>
+                <div class="field">
+                  <label for="lab-daily-loss">Daily Loss Cap (%)</label>
+                  <input type="number" id="lab-daily-loss" name="maxDailyLossPct" value="3.0" min="0" max="20" step="0.5">
+                </div>
+                <div class="check-row">
+                  <input type="checkbox" id="lab-be" name="useBreakEven">
+                  <label for="lab-be">Enable Break-Even Lock</label>
+                </div>
+                <div class="field">
+                  <label for="lab-be-trig">BE Trigger (pips)</label>
+                  <input type="number" id="lab-be-trig" name="beTriggerPips" value="20" min="3" max="150" step="1">
+                </div>
+                <div class="field">
+                  <label for="lab-be-lock">BE Lock (pips)</label>
+                  <input type="number" id="lab-be-lock" name="beLockPips" value="2" min="0" max="30" step="0.5">
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>v4 24/5 Adaptive Multi-Slot &amp; Signals</legend>
+                <div class="field full">
+                  <label for="lab-mode">Entry Archetype</label>
+                  <select id="lab-mode" name="entryMode">
+                    <option value="0">CalmSnap (Macro Value Snapback)</option>
+                    <option value="1">ImpulseBO (Calm Donchian Breakout)</option>
+                    <option value="2">Hybrid (CalmSnap + ImpulseBO)</option>
+                    <option value="3">Snap+Range — 24/5 Continuous</option>
+                    <option value="4">AllWeather 24/5 — Snap + BO + Range</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="lab-max-pos">Max Concurrent Slots</label>
+                  <input type="number" id="lab-max-pos" name="maxPositions" value="3" min="1" max="8" step="1">
+                </div>
+                <div class="field">
+                  <label for="lab-slot-dist">Min Slot Dist (pips)</label>
+                  <input type="number" id="lab-slot-dist" name="minSlotDistPips" value="3.0" min="0" max="50" step="0.5">
+                </div>
+                <div class="field">
+                  <label for="lab-spacing">Slot Spacing (M1 bars)</label>
+                  <input type="number" id="lab-spacing" name="minEntrySpacingBars" value="5" min="0" max="120" step="1">
+                </div>
+                <div class="field">
+                  <label for="lab-range-er">Range Max ER(10)</label>
+                  <input type="number" id="lab-range-er" name="rangeMaxErM15" value="0.24" min="0.05" max="0.8" step="0.02">
+                </div>
+                <div class="check-row">
+                  <input type="checkbox" id="lab-eval-m1" name="evalEveryM1" checked>
+                  <label for="lab-eval-m1">Evaluate Every M1 Bar (24/5 Continuous)</label>
+                </div>
+                <div class="field">
+                  <label for="lab-sess-start">Session Start (UTC h)</label>
+                  <input type="number" id="lab-sess-start" name="sessionStartUtc" value="0" min="0" max="23" step="1">
+                </div>
+                <div class="field">
+                  <label for="lab-sess-end">Session End (UTC h)</label>
+                  <input type="number" id="lab-sess-end" name="sessionEndUtc" value="24" min="0" max="24" step="1">
+                </div>
+                <div class="field">
+                  <label for="lab-max-atr">Max M3 ATR (pips)</label>
+                  <input type="number" id="lab-max-atr" name="maxAtrM3Pips" value="7.5" min="1" max="100" step="0.5">
+                </div>
+                <div class="field">
+                  <label for="lab-max-atr-bps">Adaptive Max ATR (bps)</label>
+                  <input type="number" id="lab-max-atr-bps" name="maxAtrM3Bps" value="0" min="0" max="30" step="0.1">
+                </div>
+                <div class="field">
+                  <label for="lab-stretch">Stretch (×M15 ATR)</label>
+                  <input type="number" id="lab-stretch" name="stretchAtrM15" value="1.7" min="0.5" max="5" step="0.1">
+                </div>
+                <div class="field">
+                  <label for="lab-rsi3">M3 RSI(9) Threshold</label>
+                  <input type="number" id="lab-rsi3" name="oversoldRsiM3" value="36" min="10" max="55" step="1">
+                </div>
+                <div class="field">
+                  <label for="lab-max-er">Max M15 ER(10)</label>
+                  <input type="number" id="lab-max-er" name="maxErM15" value="0.55" min="0.1" max="1" step="0.05">
+                </div>
+                <div class="field">
+                  <label for="lab-donchian">M3 Donchian Bars</label>
+                  <input type="number" id="lab-donchian" name="donchianBarsM3" value="20" min="6" max="80" step="2">
+                </div>
+                <div class="field">
+                  <label for="lab-min-er">Min M15 ER(10)</label>
+                  <input type="number" id="lab-min-er" name="minErM15" value="0.28" min="0" max="0.9" step="0.05">
+                </div>
+              </fieldset>
+
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" id="lab-run-btn" style="flex:1;">Run Backtest</button>
+                <button type="button" class="btn" id="lab-export-set">Export .set</button>
+              </div>
+            </form>
+
+            <div style="display:flex;flex-direction:column;gap:1rem;">
+              <div class="status-bar" id="lab-status" role="status" aria-live="polite">
+                <span>Configure parameters and click <strong>Run Backtest</strong> to evaluate across full M1 tick history.</span>
+                <span class="mono" id="lab-latency">—</span>
+              </div>
+
+              <div class="kpi-grid" id="lab-kpis">
+                <div class="kpi"><div class="kpi-label">Trades</div><div class="kpi-value" id="lk-trades">—</div><div class="kpi-note" id="lk-ls">Long / Short: —</div></div>
+                <div class="kpi"><div class="kpi-label">Win Rate</div><div class="kpi-value" id="lk-wr">—</div><div class="kpi-note">Avg Hold: <span id="lk-hold">—</span></div></div>
+                <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="lk-pf">—</div><div class="kpi-note">Expectancy: <span id="lk-exp">—</span></div></div>
+                <div class="kpi"><div class="kpi-label">Net Pips</div><div class="kpi-value" id="lk-pips">—</div><div class="kpi-note">Return: <span id="lk-ret">—</span></div></div>
+                <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="lk-dd">—</div><div class="kpi-note">MC 95% DD: <span id="lk-mc95">—</span></div></div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title">Live Simulation Equity &amp; Drawdown</h2>
+                    <p class="card-sub" id="lab-chart-sub">Simulated strictly with causal closed bars and SL-first fill ordering</p>
+                  </div>
+                </div>
+                <div class="chart-wrap compact">
+                  <canvas id="lab-equity-canvas" class="chart-canvas" aria-label="Live simulation equity curve"></canvas>
+                </div>
+              </div>
+
+              <div class="card">
+                <h2 class="card-title" style="margin-block-end:0.6rem;">Year-by-Year Breakdown</h2>
+                <div class="table-scroll" role="region" aria-label="Lab yearly results" tabindex="0">
+                  <table style="min-inline-size:520px;">
+                    <thead>
+                      <tr>
+                        <th scope="col">Year</th>
+                        <th scope="col">Trades</th>
+                        <th scope="col">Win Rate</th>
+                        <th scope="col">Profit Factor</th>
+                        <th scope="col">Net Pips</th>
+                        <th scope="col">Max DD %</th>
+                      </tr>
+                    </thead>
+                    <tbody id="lab-year-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MTF ARCHITECTURE & LEDGER -->
+      <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
+        <div class="panel-inner">
+          <div class="card">
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v4 24/5 Adaptive Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
+            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Non-blocking concurrent slots keep the engine active 24/5 around the clock without martingale doubling.</p>
+            <div class="mtf-grid">
+              <div class="mtf-step">
+                <span class="pill pill-accent">Layer 1 &bull; M30</span>
+                <h3>Macro Regime Bias</h3>
+                <ul>
+                  <li>Fast/Slow EMA stack (<code>50/200</code> or <code>24/96</code> per pair walk-forward optimum)</li>
+                  <li>Filters counter-trend scalps during persistent directional shifts</li>
+                  <li>Optional EMA slope floor (pips over 3 closed M30 bars)</li>
+                </ul>
+              </div>
+              <div class="mtf-step">
+                <span class="pill pill-accent">Layer 2 &bull; M15</span>
+                <h3>Structure &amp; Regime Router</h3>
+                <ul>
+                  <li>EMA(<code>20/80</code> or <code>12/48</code>) structural alignment with ATR(14) tolerance</li>
+                  <li>Kaufman Efficiency Ratio ER(10) routes between <code>CalmSnap</code>, <code>ImpulseBO</code>, and quiet-session <code>RangeRevert</code></li>
+                  <li>Normalized volatility anchor for band stretch &amp; Donchian box sizing</li>
+                </ul>
+              </div>
+              <div class="mtf-step">
+                <span class="pill pill-accent">Layer 3 &bull; M3</span>
+                <h3>Triple-Regime Setup &amp; Calm ATR</h3>
+                <ul>
+                  <li><strong>CalmSnap</strong>: macro value stretch + RSI(9) extreme + reversal candle</li>
+                  <li><strong>ImpulseBO</strong>: calm Donchian breakout; <strong>RangeRevert</strong>: low-ER quiet-hour equilibrium reversion</li>
+                  <li>Calm ATR(14) cap protects the 20-pip SL from single-candle news spikes</li>
+                </ul>
+              </div>
+              <div class="mtf-step">
+                <span class="pill pill-accent">Layer 4 &bull; M1</span>
+                <h3>24/5 Multi-Slot Precision</h3>
+                <ul>
+                  <li>Runs continuously <strong>00:00–24:00 UTC Mon–Fri</strong> (skips Fri &ge; 21:00 UTC rollover)</li>
+                  <li>Up to 3–4 equal-risk slots (fixed <code>0.40%</code>/slot, zero martingale, same-direction guard &amp; M1 spacing)</li>
+                  <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> on every ticket, M1 range shock guard, 3% daily loss breaker</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Hourly UTC Performance Attribution</h2>
+                <p class="card-sub" id="hourly-sub">Net pips and win rate by entry hour (UTC) for selected instrument</p>
+              </div>
+            </div>
+            <div class="chart-wrap compact">
+              <canvas id="hourly-canvas" class="chart-canvas" aria-label="Hourly UTC net pips bar chart"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Recent Trade Execution Ledger</h2>
+                <p class="card-sub" id="ledger-sub">Most recent closed executions with pessimistic intra-bar resolution</p>
+              </div>
+            </div>
+            <div class="table-scroll" role="region" aria-labelledby="ledger-caption" tabindex="0">
+              <table id="ledger-table">
+                <caption id="ledger-caption">Closed Trade Log (Last 150 Trades)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col"><button type="button" commandfor="ledger-table" command="--sort" aria-description="Sortable">Entry UTC <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col">Side</th>
+                    <th scope="col">Setup</th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="ledger-table" command="--sort" aria-description="Sortable">Entry <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="ledger-table" command="--sort" aria-description="Sortable">Exit <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="ledger-table" command="--sort" aria-description="Sortable">Pips <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="ledger-table" command="--sort" aria-description="Sortable">PnL ($) <span class="sort-icon" aria-hidden="true"></span></button></th>
+                    <th scope="col">Reason</th>
+                    <th scope="col" data-type="number"><button type="button" commandfor="ledger-table" command="--sort" aria-description="Sortable">Hold (m) <span class="sort-icon" aria-hidden="true"></span></button></th>
+                  </tr>
+                </thead>
+                <tbody id="ledger-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: EA DOWNLOADS & SOURCE INSPECTOR -->
+      <section role="tabpanel" id="panel-ea" aria-labelledby="tab-ea" hidden="until-found">
+        <div class="panel-inner">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">MetaTrader 5 &amp; MetaTrader 4 Expert Advisors</h2>
+                <p class="card-sub">Zero external DLLs. Built-in symbol auto-presets (suffix-safe for ECN brokers like <code>EURUSD.ecn</code> or <code>XAUUSDm</code>).</p>
+              </div>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <a class="btn btn-primary" href="/api/ea/mq5?download=1" download="ApexMTF_Scalper.mq5">Download MT5 (.mq5)</a>
+                <a class="btn btn-primary" href="/api/ea/mq4?download=1" download="ApexMTF_Scalper.mq4">Download MT4 (.mq4)</a>
+              </div>
+            </div>
+
+            <div class="preset-grid" id="preset-downloads"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Source Code Inspector</h2>
+                <p class="card-sub">Inspect the full causal MT5 (native M3) or MT4 (real-time Synthetic M3 aggregator) implementation</p>
+              </div>
+              <div class="seg-group">
+                <button type="button" class="seg-btn" data-code-tab="mq5" aria-pressed="true">ApexMTF_Scalper.mq5</button>
+                <button type="button" class="seg-btn" data-code-tab="mq4" aria-pressed="false">ApexMTF_Scalper.mq4</button>
+              </div>
+            </div>
+            <pre class="code-viewer" id="code-viewer">Loading Expert Advisor source…</pre>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation Guide (MT5 &amp; MT4)</h2>
+            <ol style="margin:0;padding-inline-start:1.25rem;font-size:0.86rem;line-height:1.7;">
+              <li><strong>Copy EA file:</strong> Open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>. Place <code>ApexMTF_Scalper.mq5</code> in <code>MQL5/Experts/</code> (or <code>ApexMTF_Scalper.mq4</code> in <code>MQL4/Experts/</code>).</li>
+              <li><strong>Copy presets:</strong> Place downloaded <code>.set</code> files inside <code>MQL5/Presets/</code> (or <code>MQL4/Presets/</code>).</li>
+              <li><strong>Compile:</strong> Open MetaEditor (<code>F4</code>), open the EA file, and press Compile (<code>F7</code>). Verify zero errors.</li>
+              <li><strong>Attach to M1 chart:</strong> Open an <strong>M1</strong> chart for <code>EURUSD</code>, <code>GBPUSD</code>, <code>USDJPY</code>, <code>XAUUSD</code>, <code>AUDUSD</code>, <code>USDCAD</code>, <code>USDCHF</code>, or <code>EURJPY</code>, drag Apex MTF Scalper onto the chart, enable <em>Algo Trading</em>, and keep <code>InpAutoSymbolPreset = true</code> (or load the corresponding <code>.set</code> file).</li>
+              <li><strong>Gold pip scale note:</strong> Always use <code>GOLD_PIP_010</code> (<code>1 pip = $0.10</code>, so <code>30 pips = $3.00 TP</code> and <code>20 pips = $2.00 SL</code>) on Gold. Verify your broker’s server-to-GMT offset matches <code>TimeGMT()</code>.</li>
+            </ol>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer-note">
+      <strong>Risk Disclaimer:</strong> Historical walk-forward backtests (2022–2025) are provided solely for quantitative research and do not guarantee future performance. Always validate execution, spreads, slippage, and broker stop levels on a demo account before committing live capital.
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

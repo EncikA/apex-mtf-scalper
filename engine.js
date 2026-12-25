@@ -1,0 +1,945 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+
+const DATA_DIR = path.join(__dirname, 'data');
+const MANIFEST_PATH = path.join(DATA_DIR, 'manifest.json');
+
+let manifestCache = null;
+function getManifest() {
+  if (!manifestCache) {
+    manifestCache = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+  }
+  return manifestCache;
+}
+
+// ---------- Indicator Kernels (exact parity with research/fast_bt.c) ----------
+
+function calcEma(src, n, period, out) {
+  if (n <= 0 || period <= 0) return out;
+  const alpha = 2.0 / (period + 1.0);
+  let sum = 0.0;
+  const seed = period < n ? period : n;
+  for (let i = 0; i < seed; i++) {
+    sum += src[i];
+    out[i] = sum / (i + 1);
+  }
+  if (period <= n) {
+    out[period - 1] = sum / period;
+    for (let i = period; i < n; i++) {
+      out[i] = alpha * src[i] + (1.0 - alpha) * out[i - 1];
+    }
+  }
+  return out;
+}
+
+function calcRsi(close, n, period, out) {
+  out.fill(50.0);
+  if (n <= period) return out;
+  let avgG = 0.0;
+  let avgL = 0.0;
+  for (let i = 1; i <= period; i++) {
+    const d = close[i] - close[i - 1];
+    if (d > 0.0) avgG += d;
+    else avgL -= d;
+  }
+  avgG /= period;
+  avgL /= period;
+  out[period] = avgL === 0.0 ? (avgG === 0.0 ? 50.0 : 100.0) : 100.0 - 100.0 / (1.0 + avgG / avgL);
+  for (let i = period + 1; i < n; i++) {
+    const d = close[i] - close[i - 1];
+    const g = d > 0.0 ? d : 0.0;
+    const l = d < 0.0 ? -d : 0.0;
+    avgG = (avgG * (period - 1) + g) / period;
+    avgL = (avgL * (period - 1) + l) / period;
+    out[i] = avgL === 0.0 ? (avgG === 0.0 ? 50.0 : 100.0) : 100.0 - 100.0 / (1.0 + avgG / avgL);
+  }
+  return out;
+}
+
+function calcAtr(h, l, c, n, period, out) {
+  out.fill(0.0);
+  if (n <= period) return out;
+  let sumTr = 0.0;
+  for (let i = 1; i <= period; i++) {
+    const tr1 = h[i] - l[i];
+    const tr2 = Math.abs(h[i] - c[i - 1]);
+    const tr3 = Math.abs(l[i] - c[i - 1]);
+    const tr = tr1 > tr2 ? (tr1 > tr3 ? tr1 : tr3) : (tr2 > tr3 ? tr2 : tr3);
+    sumTr += tr;
+  }
+  let atr = sumTr / period;
+  out[period] = atr;
+  for (let i = period + 1; i < n; i++) {
+    const tr1 = h[i] - l[i];
+    const tr2 = Math.abs(h[i] - c[i - 1]);
+    const tr3 = Math.abs(l[i] - c[i - 1]);
+    const tr = tr1 > tr2 ? (tr1 > tr3 ? tr1 : tr3) : (tr2 > tr3 ? tr2 : tr3);
+    atr = (atr * (period - 1) + tr) / period;
+    out[i] = atr;
+  }
+  return out;
+}
+
+function calcEr(c, n, period, out) {
+  out.fill(0.0);
+  if (n <= period) return out;
+  let pathLen = 0.0;
+  for (let i = 1; i <= period; i++) {
+    pathLen += Math.abs(c[i] - c[i - 1]);
+  }
+  out[period] = pathLen > 0.0 ? Math.abs(c[period] - c[0]) / pathLen : 0.0;
+  for (let i = period + 1; i < n; i++) {
+    pathLen += Math.abs(c[i] - c[i - 1]) - Math.abs(c[i - period] - c[i - period - 1]);
+    out[i] = pathLen > 1e-12 ? Math.abs(c[i] - c[i - period]) / pathLen : 0.0;
+  }
+  return out;
+}
+
+function resampleTf(m1, tfSec) {
+  const n = m1.n;
+  let buckets = 0;
+  let curB = -1;
+  for (let i = 0; i < n; i++) {
+    const b = Math.floor(m1.t[i] / tfSec) * tfSec;
+    if (b !== curB) {
+      curB = b;
+      buckets++;
+    }
+  }
+  const t = new Uint32Array(buckets);
+  const o = new Float64Array(buckets);
+  const h = new Float64Array(buckets);
+  const l = new Float64Array(buckets);
+  const c = new Float64Array(buckets);
+
+  let k = -1;
+  curB = -1;
+  for (let i = 0; i < n; i++) {
+    const b = Math.floor(m1.t[i] / tfSec) * tfSec;
+    if (b !== curB) {
+      curB = b;
+      k++;
+      t[k] = b;
+      o[k] = m1.o[i];
+      h[k] = m1.h[i];
+      l[k] = m1.l[i];
+      c[k] = m1.c[i];
+    } else {
+      if (m1.h[i] > h[k]) h[k] = m1.h[i];
+      if (m1.l[i] < l[k]) l[k] = m1.l[i];
+      c[k] = m1.c[i];
+    }
+  }
+  return { n: buckets, t, o, h, l, c };
+}
+
+function buildCausalMap(m1, htf, tfSec) {
+  const map = new Int32Array(m1.n);
+  let j = -1;
+  for (let i = 0; i < m1.n; i++) {
+    const t = m1.t[i];
+    while (j + 1 < htf.n && htf.t[j + 1] + tfSec <= t) {
+      j++;
+    }
+    map[i] = j;
+  }
+  return map;
+}
+
+function epochToYearMonthHourWday(t) {
+  const days = Math.floor(t / 86400);
+  const rem = t % 86400;
+  const hour = Math.floor(rem / 3600);
+  const wday = (days + 4) % 7;
+  const z = days + 719468;
+  const era = Math.floor((z >= 0 ? z : z - 146096) / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  let y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const m = mp < 10 ? mp + 3 : mp - 9;
+  if (m <= 2) y += 1;
+  return { year: y, month: m, hour, wday, day: days };
+}
+
+function formatUtc(t) {
+  return new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+function isInSession(hour, startH, endH) {
+  if (startH === endH || (startH === 0 && endH === 24)) return true;
+  if (startH < endH) return hour >= startH && hour < endH;
+  return hour >= startH || hour < endH;
+}
+
+// ---------- LRU Binary Dataset Cache (max 1 symbol to keep RSS slim on Cloud Run) ----------
+const MAX_CACHE = 1;
+const lruCache = new Map();
+
+function loadDataset(symbol) {
+  const sym = String(symbol || 'EURUSD').toUpperCase();
+  const manifest = getManifest();
+  const meta = manifest.symbols[sym];
+  if (!meta) throw new Error(`Unsupported symbol: ${sym}`);
+
+  if (lruCache.has(sym)) {
+    const ds = lruCache.get(sym);
+    lruCache.delete(sym);
+    lruCache.set(sym, ds);
+    return ds;
+  }
+
+  while (lruCache.size >= MAX_CACHE) {
+    const oldestKey = lruCache.keys().next().value;
+    lruCache.delete(oldestKey);
+  }
+
+  const filePath = path.join(DATA_DIR, meta.file);
+  const raw = zlib.gunzipSync(fs.readFileSync(filePath));
+  const n = Math.floor(raw.byteLength / 20);
+  const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const invScale = 1.0 / meta.scale;
+
+  const t = new Uint32Array(n);
+  const o = new Float64Array(n);
+  const h = new Float64Array(n);
+  const l = new Float64Array(n);
+  const c = new Float64Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const off = i * 20;
+    t[i] = dv.getUint32(off, true);
+    o[i] = dv.getInt32(off + 4, true) * invScale;
+    h[i] = dv.getInt32(off + 8, true) * invScale;
+    l[i] = dv.getInt32(off + 12, true) * invScale;
+    c[i] = dv.getInt32(off + 16, true) * invScale;
+  }
+
+  const m1 = {
+    n, t, o, h, l, c,
+    rsiFast: calcRsi(c, n, 9, new Float64Array(n)),
+    rsiStd: calcRsi(c, n, 14, new Float64Array(n)),
+    emaFast: new Float64Array(n),
+    ema9: calcEma(c, n, 9, new Float64Array(n)),
+    ema21: calcEma(c, n, 21, new Float64Array(n)),
+  };
+
+  const m3 = resampleTf(m1, 180);
+  m3.emaFast = new Float64Array(m3.n);
+  m3.emaSlow = new Float64Array(m3.n);
+  m3.rsiFast = calcRsi(m3.c, m3.n, 9, new Float64Array(m3.n));
+  m3.atr = calcAtr(m3.h, m3.l, m3.c, m3.n, 14, new Float64Array(m3.n));
+
+  const m15 = resampleTf(m1, 900);
+  m15.emaFast = new Float64Array(m15.n);
+  m15.emaSlow = new Float64Array(m15.n);
+  m15.atr = calcAtr(m15.h, m15.l, m15.c, m15.n, 14, new Float64Array(m15.n));
+  m15.er = calcEr(m15.c, m15.n, 10, new Float64Array(m15.n));
+
+  const m30 = resampleTf(m1, 1800);
+  m30.emaFast = new Float64Array(m30.n);
+  m30.emaSlow = new Float64Array(m30.n);
+  m30.atr = calcAtr(m30.h, m30.l, m30.c, m30.n, 14, new Float64Array(m30.n));
+
+  const map3 = buildCausalMap(m1, m3, 180);
+  const map15 = buildCausalMap(m1, m15, 900);
+  const map30 = buildCausalMap(m1, m30, 1800);
+
+  const m1Year = new Int16Array(n);
+  const m1Day = new Int32Array(n);
+  const m1Hour = new Uint8Array(n);
+  const m1Wday = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const info = epochToYearMonthHourWday(t[i]);
+    m1Year[i] = info.year;
+    m1Day[i] = info.day;
+    m1Hour[i] = info.hour;
+    m1Wday[i] = info.wday;
+  }
+
+  const ds = {
+    sym, meta, m1, m3, m15, m30, map3, map15, map30,
+    m1Year, m1Day, m1Hour, m1Wday,
+    cached: { m1Ef: -1, m3Ef: -1, m3Es: -1, m15Ef: -1, m15Es: -1, m30Ef: -1, m30Es: -1 },
+  };
+  lruCache.set(sym, ds);
+  return ds;
+}
+
+function ensureEmas(ds, p) {
+  if (ds.cached.m1Ef !== p.emaFastM1) {
+    calcEma(ds.m1.c, ds.m1.n, p.emaFastM1, ds.m1.emaFast);
+    ds.cached.m1Ef = p.emaFastM1;
+  }
+  if (ds.cached.m3Ef !== p.emaFastM3) {
+    calcEma(ds.m3.c, ds.m3.n, p.emaFastM3, ds.m3.emaFast);
+    ds.cached.m3Ef = p.emaFastM3;
+  }
+  if (ds.cached.m3Es !== p.emaSlowM3) {
+    calcEma(ds.m3.c, ds.m3.n, p.emaSlowM3, ds.m3.emaSlow);
+    ds.cached.m3Es = p.emaSlowM3;
+  }
+  if (ds.cached.m15Ef !== p.emaFastM15) {
+    calcEma(ds.m15.c, ds.m15.n, p.emaFastM15, ds.m15.emaFast);
+    ds.cached.m15Ef = p.emaFastM15;
+  }
+  if (ds.cached.m15Es !== p.emaSlowM15) {
+    calcEma(ds.m15.c, ds.m15.n, p.emaSlowM15, ds.m15.emaSlow);
+    ds.cached.m15Es = p.emaSlowM15;
+  }
+  if (ds.cached.m30Ef !== p.emaFastM30) {
+    calcEma(ds.m30.c, ds.m30.n, p.emaFastM30, ds.m30.emaFast);
+    ds.cached.m30Ef = p.emaFastM30;
+  }
+  if (ds.cached.m30Es !== p.emaSlowM30) {
+    calcEma(ds.m30.c, ds.m30.n, p.emaSlowM30, ds.m30.emaSlow);
+    ds.cached.m30Es = p.emaSlowM30;
+  }
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function clampNum(val, fallback, minV, maxV) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(maxV, Math.max(minV, n));
+}
+
+function parseDateToUtcSec(str, isEnd) {
+  if (!str) return 0;
+  if (typeof str === 'number') return str;
+  const s = String(str).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const ms = Date.parse(`${s}T00:00:00Z`);
+    if (Number.isFinite(ms)) return Math.floor(ms / 1000) + (isEnd ? 86400 : 0);
+  }
+  const ms = Date.parse(s);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+}
+
+function runBacktest(symbol, rawParams = {}) {
+  const tStart = process.hrtime.bigint();
+  const ds = loadDataset(symbol);
+  const meta = ds.meta;
+
+  const isGold = ds.sym === 'XAUUSD';
+  const goldPipMode = String(rawParams.goldPipMode || '0.10');
+  const pipSize = isGold && goldPipMode === '0.01' ? meta.altPipSize : meta.pipSize;
+  const invPip = 1.0 / pipSize;
+
+  const defaultSpread = isGold && goldPipMode === '0.01' ? meta.altDefaultSpreadPips : meta.defaultSpreadPips;
+  const defaultSlip = isGold && goldPipMode === '0.01' ? meta.altSlippagePips : meta.slippagePips;
+
+  const p = {
+    emaFastM30: Math.round(clampNum(rawParams.emaFastM30, 50, 5, 250)),
+    emaSlowM30: Math.round(clampNum(rawParams.emaSlowM30, 200, 20, 400)),
+    minSlopeM30Pips: clampNum(rawParams.minSlopeM30Pips, 0.0, 0, 50),
+
+    emaFastM15: Math.round(clampNum(rawParams.emaFastM15, 20, 5, 200)),
+    emaSlowM15: Math.round(clampNum(rawParams.emaSlowM15, 80, 15, 300)),
+    m15TrendTolAtr: clampNum(rawParams.m15TrendTolAtr, 0.5, 0, 5),
+    minErM15: clampNum(rawParams.minErM15, 0.0, 0, 1),
+    maxErM15: clampNum(rawParams.maxErM15, 1.0, 0, 1),
+
+    emaFastM3: Math.round(clampNum(rawParams.emaFastM3, 9, 2, 100)),
+    emaSlowM3: Math.round(clampNum(rawParams.emaSlowM3, 21, 5, 200)),
+    minAtrM3Pips: clampNum(rawParams.minAtrM3Pips, 0.5, 0, 200),
+    maxAtrM3Pips: clampNum(rawParams.maxAtrM3Pips, 7.5, 0, 500),
+    entryMode: Math.round(clampNum(rawParams.entryMode, 3, 0, 4)),
+    stretchAtrM15: clampNum(rawParams.stretchAtrM15, 1.7, 0, 8),
+    oversoldRsiM3: clampNum(rawParams.oversoldRsiM3, 36.0, 5, 60),
+    donchianBarsM3: Math.round(clampNum(rawParams.donchianBarsM3, 20, 5, 120)),
+    maxBoxAtrM15: clampNum(rawParams.maxBoxAtrM15, 4.0, 0, 20),
+
+    emaFastM1: Math.round(clampNum(rawParams.emaFastM1, 9, 2, 100)),
+    minBodyRatioM1: clampNum(rawParams.minBodyRatioM1, 0.0, 0, 1),
+    requireM1MicroBreak: rawParams.requireM1MicroBreak === true || Number(rawParams.requireM1MicroBreak) === 1 ? 1 : 0,
+
+    sessionStartUtc: Math.round(clampNum(rawParams.sessionStartUtc, 0, 0, 24)),
+    sessionEndUtc: Math.round(clampNum(rawParams.sessionEndUtc, 24, 0, 24)),
+    cooldownBars: Math.round(clampNum(rawParams.cooldownBars, 0, 0, 240)),
+    maxDailyLossPct: clampNum(rawParams.maxDailyLossPct, 3.0, 0, 25),
+
+    tpPips: clampNum(rawParams.tpPips, 30.0, 1, 500),
+    slPips: clampNum(rawParams.slPips, 20.0, 1, 500),
+    useBreakEven: rawParams.useBreakEven === true || Number(rawParams.useBreakEven) === 1 ? 1 : 0,
+    beTriggerPips: clampNum(rawParams.beTriggerPips, 20.0, 1, 400),
+    beLockPips: clampNum(rawParams.beLockPips, 2.0, 0, 100),
+
+    spreadPips: clampNum(rawParams.spreadPips, defaultSpread, 0, 100),
+    slippagePips: clampNum(rawParams.slippagePips, defaultSlip, 0, 50),
+    riskPct: clampNum(rawParams.riskPct, 0.4, 0.1, 10),
+    initialBalance: clampNum(rawParams.initialBalance, 10000.0, 100, 10000000),
+
+    maxPositions: Math.round(clampNum(rawParams.maxPositions, 3, 1, 8)),
+    minEntrySpacingBars: Math.round(clampNum(rawParams.minEntrySpacingBars, 5, 0, 240)),
+    minSlotDistPips: clampNum(rawParams.minSlotDistPips, 0.0, 0, 100),
+    evalEveryM1: rawParams.evalEveryM1 === undefined ? 1 : (rawParams.evalEveryM1 === true || Number(rawParams.evalEveryM1) === 1 ? 1 : 0),
+    maxM1RangePips: clampNum(rawParams.maxM1RangePips, 17.0, 0, 500),
+    rangeMaxErM15: clampNum(rawParams.rangeMaxErM15, 0.24, 0, 1),
+    rangeStretchAtrM15: clampNum(rawParams.rangeStretchAtrM15, 1.9, 0, 10),
+    maxAtrM3Bps: clampNum(rawParams.maxAtrM3Bps, 0.0, 0, 100),
+
+    strategyType: Math.round(clampNum(rawParams.strategyType, 0, 0, 3)),
+
+    startUtc: parseDateToUtcSec(rawParams.startUtc || rawParams.startDate, false),
+    endUtc: parseDateToUtcSec(rawParams.endUtc || rawParams.endDate, true),
+  };
+
+  ensureEmas(ds, p);
+
+  const { m1, m3, m15, m30, map3, map15, map30, m1Year, m1Day, m1Hour, m1Wday } = ds;
+  const spread = p.spreadPips * pipSize;
+  const slip = p.slippagePips * pipSize;
+  const tpDist = p.tpPips * pipSize;
+  const slDist = p.slPips * pipSize;
+  const beTrig = p.beTriggerPips * pipSize;
+  const beLock = p.beLockPips * pipSize;
+
+  let balance = p.initialBalance;
+  let peakBal = balance;
+  let maxDdPct = 0.0;
+  let cumPips = 0.0;
+  let peakPips = 0.0;
+  let maxDdPips = 0.0;
+
+  let trades = 0;
+  let wins = 0;
+  let losses = 0;
+  let beTrades = 0;
+  let longs = 0;
+  let shorts = 0;
+  let gpPips = 0.0;
+  let glPips = 0.0;
+  let sumHoldBars = 0.0;
+  let consecLosses = 0;
+  let maxConsecLosses = 0;
+
+  const byYear = {};
+  const yearBal = {};
+  const yearPeak = {};
+  const monthlyPips = {};
+  const monthlyTrades = {};
+  for (const yr of [2022, 2023, 2024, 2025]) {
+    byYear[yr] = { trades: 0, wins: 0, netPips: 0, gp: 0, gl: 0, maxDdPct: 0 };
+    yearBal[yr] = p.initialBalance;
+    yearPeak[yr] = p.initialBalance;
+    monthlyPips[yr] = new Array(12).fill(0);
+    monthlyTrades[yr] = new Array(12).fill(0);
+  }
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({ hour, trades: 0, wins: 0, netPips: 0 }));
+
+  const recordedTrades = [];
+  const pctRets = [];
+  const equityRaw = [];
+
+  const effMaxPos = p.strategyType === 0 ? p.maxPositions : 1;
+  const slots = Array.from({ length: effMaxPos }, () => ({
+    active: false,
+    dir: 0,
+    setup: 0,
+    beArmed: false,
+    entryI: 0,
+    entryT: 0,
+    entryPrice: 0,
+    slPrice: 0,
+    tpPrice: 0,
+    riskDollars: 0,
+  }));
+
+  let lastEntryI = -1000000;
+  let lastExitI = -1000000;
+  let curDay = -1;
+  let dayStartBal = balance;
+  let dayClosedPnl = 0;
+
+  let dailyRetSum = 0;
+  let dailyRetSq = 0;
+  let dailyCount = 0;
+  let prevDayForSharpe = -1;
+  let prevDayBal = balance;
+
+  const reasons = ['SL', 'TP', 'BE', 'EOD'];
+  const kinds = ['CalmSnap', 'ImpulseBO', 'RangeRevert', 'Baseline'];
+
+  function recordExit(slot, i, exitPrice, exitReason) {
+    const tradePips = slot.dir * (exitPrice - slot.entryPrice) * invPip;
+    const pnl = slot.riskDollars * (tradePips / p.slPips);
+    const prevEq = balance;
+    balance += pnl;
+    dayClosedPnl += pnl;
+    if (prevEq > 0) pctRets.push((balance - prevEq) / prevEq);
+    if (balance > peakBal) peakBal = balance;
+    const dd = peakBal > 0 ? ((peakBal - balance) / peakBal) * 100.0 : 0.0;
+    if (dd > maxDdPct) maxDdPct = dd;
+
+    cumPips += tradePips;
+    if (cumPips > peakPips) peakPips = cumPips;
+    const ddp = peakPips - cumPips;
+    if (ddp > maxDdPips) maxDdPips = ddp;
+
+    trades++;
+    sumHoldBars += i - slot.entryI;
+    if (slot.dir === 1) longs++;
+    else shorts++;
+    if (exitReason === 2 && tradePips >= 0 && tradePips < p.tpPips * 0.5) beTrades++;
+
+    if (tradePips > 0) {
+      wins++;
+      gpPips += tradePips;
+      consecLosses = 0;
+    } else {
+      losses++;
+      glPips -= tradePips;
+      consecLosses++;
+      if (consecLosses > maxConsecLosses) maxConsecLosses = consecLosses;
+    }
+
+    const yr = m1Year[slot.entryI];
+    const info = epochToYearMonthHourWday(slot.entryT);
+    if (byYear[yr]) {
+      byYear[yr].trades++;
+      byYear[yr].netPips += tradePips;
+      if (tradePips > 0) {
+        byYear[yr].wins++;
+        byYear[yr].gp += tradePips;
+      } else {
+        byYear[yr].gl -= tradePips;
+      }
+      yearBal[yr] += pnl;
+      if (yearBal[yr] > yearPeak[yr]) yearPeak[yr] = yearBal[yr];
+      const ydd = ((yearPeak[yr] - yearBal[yr]) / yearPeak[yr]) * 100.0;
+      if (ydd > byYear[yr].maxDdPct) byYear[yr].maxDdPct = ydd;
+
+      monthlyPips[yr][info.month - 1] += tradePips;
+      monthlyTrades[yr][info.month - 1] += 1;
+    }
+    const hrSlot = hourly[m1Hour[slot.entryI]];
+    hrSlot.trades++;
+    if (tradePips > 0) hrSlot.wins++;
+    hrSlot.netPips += tradePips;
+
+    equityRaw.push({ t: m1.t[i], eq: balance, pips: cumPips, dd });
+    recordedTrades.push({
+      entryUtc: formatUtc(slot.entryT),
+      exitUtc: formatUtc(m1.t[i]),
+      dir: slot.dir === 1 ? 'BUY' : 'SELL',
+      entryPrice: Number(slot.entryPrice.toFixed(meta.digits)),
+      exitPrice: Number(exitPrice.toFixed(meta.digits)),
+      pips: Number(tradePips.toFixed(1)),
+      pnl: Number(pnl.toFixed(2)),
+      equityAfter: Number(balance.toFixed(2)),
+      reason: reasons[exitReason] || 'OTHER',
+      setup: kinds[slot.setup] || 'MTF',
+      holdMins: i - slot.entryI,
+    });
+
+    slot.active = false;
+    lastExitI = i;
+  }
+
+  for (let i = 200; i < m1.n; i++) {
+    const t = m1.t[i];
+    if (p.startUtc && t < p.startUtc) continue;
+    if (p.endUtc && t >= p.endUtc) break;
+
+    const day = m1Day[i];
+    if (day !== curDay) {
+      if (prevDayForSharpe !== -1 && prevDayBal > 0) {
+        const r = (balance - prevDayBal) / prevDayBal;
+        dailyRetSum += r;
+        dailyRetSq += r * r;
+        dailyCount++;
+      }
+      prevDayForSharpe = day;
+      prevDayBal = balance;
+      curDay = day;
+      dayStartBal = balance;
+      dayClosedPnl = 0;
+    }
+
+    // Phase A: Manage Open Slots First (strictly pessimistic SL before TP)
+    let openCount = 0;
+    let openDir = 0;
+    for (let s = 0; s < effMaxPos; s++) {
+      const slot = slots[s];
+      if (!slot.active) continue;
+      if (slot.dir === 1) {
+        if (m1.l[i] <= slot.slPrice) recordExit(slot, i, slot.slPrice, slot.beArmed ? 2 : 0);
+        else if (m1.h[i] >= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
+        else if (p.useBreakEven && !slot.beArmed && m1.h[i] >= slot.entryPrice + beTrig) {
+          const newSl = slot.entryPrice + beLock;
+          if (newSl > slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
+        }
+      } else {
+        const askH = m1.h[i] + spread;
+        const askL = m1.l[i] + spread;
+        if (askH >= slot.slPrice) recordExit(slot, i, slot.slPrice, slot.beArmed ? 2 : 0);
+        else if (askL <= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
+        else if (p.useBreakEven && !slot.beArmed && askL <= slot.entryPrice - beTrig) {
+          const newSl = slot.entryPrice - beLock;
+          if (newSl < slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
+        }
+      }
+      if (slot.active) {
+        openCount++;
+        openDir = slot.dir;
+      }
+    }
+
+    // Phase B: Entry Eligibility Gates
+    if (openCount >= effMaxPos) continue;
+
+    const hr = m1Hour[i];
+    const wd = m1Wday[i];
+    if (wd === 6) continue;
+    if (wd === 5 && hr >= 21) continue;
+
+    if (p.strategyType === 0) {
+      if (!isInSession(hr, p.sessionStartUtc, p.sessionEndUtc)) continue;
+      if (i - lastEntryI < p.minEntrySpacingBars) continue;
+      if (openCount === 0 && p.cooldownBars > 0 && i - lastExitI < p.cooldownBars) continue;
+      if (p.maxDailyLossPct > 0 && dayStartBal > 0 && dayClosedPnl <= -dayStartBal * (p.maxDailyLossPct / 100.0)) continue;
+    } else {
+      if (i - lastExitI < 1) continue;
+    }
+
+    // Phase C: 5-Mode Unified Causal MTF Signal Router
+    let sig = 0;
+    let setupKind = 3;
+
+    if (p.strategyType === 1) {
+      const f1 = m1.ema9[i - 1], s1 = m1.ema21[i - 1];
+      const f2 = m1.ema9[i - 2], s2 = m1.ema21[i - 2];
+      if (f2 <= s2 && f1 > s1) sig = 1;
+      else if (f2 >= s2 && f1 < s1) sig = -1;
+    } else if (p.strategyType === 2) {
+      const r1 = m1.rsiStd[i - 1], r2 = m1.rsiStd[i - 2];
+      if (r2 < 30.0 && r1 >= 30.0) sig = 1;
+      else if (r2 > 70.0 && r1 <= 70.0) sig = -1;
+    } else if (p.strategyType === 3) {
+      const i15 = map15[i];
+      if (i15 < 50) continue;
+      const f1 = m1.ema9[i - 1], s1 = m1.ema21[i - 1];
+      const f2 = m1.ema9[i - 2], s2 = m1.ema21[i - 2];
+      if (m15.emaFast[i15] > m15.emaSlow[i15] && f2 <= s2 && f1 > s1) sig = 1;
+      else if (m15.emaFast[i15] < m15.emaSlow[i15] && f2 >= s2 && f1 < s1) sig = -1;
+    } else {
+      const i3 = map3[i];
+      if (i3 <= 0) continue;
+      if (!p.evalEveryM1 && i3 === map3[i - 1]) continue;
+
+      const i15 = map15[i];
+      const i30 = map30[i];
+      if (i30 < 210 || i15 < 100 || i3 < 60) continue;
+
+      const m3Atr = m3.atr[i3];
+      const m3AtrPips = m3Atr * invPip;
+      let effMaxAtrPips = p.maxAtrM3Pips;
+      if (p.maxAtrM3Bps > 0) {
+        const bpsPips = (m3.c[i3] * p.maxAtrM3Bps * 0.0001) * invPip;
+        if (bpsPips > effMaxAtrPips) effMaxAtrPips = bpsPips;
+      }
+      if (p.minAtrM3Pips > 0 && m3AtrPips < p.minAtrM3Pips) continue;
+      if (effMaxAtrPips > 0 && m3AtrPips > effMaxAtrPips) continue;
+
+      const m30C = m30.c[i30];
+      const m30Ef = m30.emaFast[i30];
+      const m30Es = m30.emaSlow[i30];
+      const m30Slope = (m30Ef - m30.emaFast[i30 - 3]) * invPip;
+
+      const m15C = m15.c[i15];
+      const m15Ef = m15.emaFast[i15];
+      const m15Es = m15.emaSlow[i15];
+      const m15Atr = m15.atr[i15];
+      const m15Er = m15.er[i15];
+
+      const m3O = m3.o[i3];
+      const m3C = m3.c[i3];
+      const m3Rsi = m3.rsiFast[i3];
+
+      const o1 = m1.o[i - 1], h1 = m1.h[i - 1], l1 = m1.l[i - 1], c1 = m1.c[i - 1];
+      const rng1 = h1 - l1;
+      if (rng1 <= 1e-12) continue;
+      let effMaxM1Rng = p.maxM1RangePips;
+      if (effMaxM1Rng > 0 && effMaxAtrPips > 0 && effMaxAtrPips * 2.0 > effMaxM1Rng) {
+        effMaxM1Rng = effMaxAtrPips * 2.0;
+      }
+      if (effMaxM1Rng > 0 && rng1 * invPip > effMaxM1Rng) continue;
+      if (p.minBodyRatioM1 > 0 && Math.abs(c1 - o1) / rng1 < p.minBodyRatioM1) continue;
+      const r1 = m1.rsiFast[i - 1];
+      const r2 = m1.rsiFast[i - 2];
+
+      const m1Bull = c1 > o1 && r1 >= r2 && (!p.requireM1MicroBreak || c1 > m1.h[i - 2]);
+      const m1Bear = c1 < o1 && r1 <= r2 && (!p.requireM1MicroBreak || c1 < m1.l[i - 2]);
+
+      // 1. CalmSnap (Macro-Aligned Elastic Value Snapback)
+      if ((p.entryMode === 0 || p.entryMode === 2 || p.entryMode === 3 || p.entryMode === 4) && m15Atr > 0) {
+        if (m15Er <= p.maxErM15) {
+          if (m30Ef > m30Es && m30Slope >= p.minSlopeM30Pips &&
+              m15Ef >= m15Es - p.m15TrendTolAtr * m15Atr &&
+              m3C < m15Ef - p.stretchAtrM15 * m15Atr &&
+              m3Rsi <= p.oversoldRsiM3 &&
+              m3C > m3O && m1Bull) {
+            sig = 1;
+            setupKind = 0;
+          } else if (m30Ef < m30Es && m30Slope <= -p.minSlopeM30Pips &&
+                     m15Ef <= m15Es + p.m15TrendTolAtr * m15Atr &&
+                     m3C > m15Ef + p.stretchAtrM15 * m15Atr &&
+                     m3Rsi >= 100.0 - p.oversoldRsiM3 &&
+                     m3C < m3O && m1Bear) {
+            sig = -1;
+            setupKind = 0;
+          }
+        }
+      }
+
+      // 2. ImpulseBO (Macro-Aligned Calm Donchian Breakout)
+      if (sig === 0 && (p.entryMode === 1 || p.entryMode === 2 || p.entryMode === 4) && m15Atr > 0) {
+        const L = p.donchianBarsM3 > 4 ? p.donchianBarsM3 : 20;
+        if (i3 > L + 2 && m15Er >= p.minErM15) {
+          let maxH = -1e18;
+          let minL = 1e18;
+          for (let k = 1; k <= L; k++) {
+            const idx = i3 - k;
+            if (m3.h[idx] > maxH) maxH = m3.h[idx];
+            if (m3.l[idx] < minL) minL = m3.l[idx];
+          }
+          if (p.maxBoxAtrM15 <= 0 || maxH - minL <= p.maxBoxAtrM15 * m15Atr) {
+            if (m30C > m30Ef && m30Ef > m30Es &&
+                m15C > m15Ef && m15Ef > m15Es &&
+                m3.c[i3 - 1] <= maxH && m3C > maxH &&
+                (!p.evalEveryM1 || c1 > maxH) &&
+                m1Bull) {
+              sig = 1;
+              setupKind = 1;
+            } else if (m30C < m30Ef && m30Ef < m30Es &&
+                       m15C < m15Ef && m15Ef < m15Es &&
+                       m3.c[i3 - 1] >= minL && m3C < minL &&
+                       (!p.evalEveryM1 || c1 < minL) &&
+                       m1Bear) {
+              sig = -1;
+              setupKind = 1;
+            }
+          }
+        }
+      }
+
+      // 3. RangeRevert (Low-ER Quiet-Session Equilibrium Reversion)
+      if (sig === 0 && (p.entryMode === 3 || p.entryMode === 4) && m15Atr > 0) {
+        if (m15Er <= p.rangeMaxErM15) {
+          if (m3C < m15Ef - p.rangeStretchAtrM15 * m15Atr &&
+              m3Rsi <= p.oversoldRsiM3 &&
+              m3C > m3O && m1Bull) {
+            sig = 1;
+            setupKind = 2;
+          } else if (m3C > m15Ef + p.rangeStretchAtrM15 * m15Atr &&
+                     m3Rsi >= 100.0 - p.oversoldRsiM3 &&
+                     m3C < m3O && m1Bear) {
+            sig = -1;
+            setupKind = 2;
+          }
+        }
+      }
+    }
+
+    // Phase D: Same-Direction & Price-Spacing Guard + Open Slot + Same-Bar Check
+    if (sig === 0) continue;
+    if (openCount > 0 && openDir !== sig) continue;
+
+    const fillPrice = sig === 1 ? m1.o[i] + spread + slip : m1.o[i] - slip;
+    if (openCount > 0 && p.minSlotDistPips > 0) {
+      let tooClose = false;
+      for (let s = 0; s < effMaxPos; s++) {
+        if (slots[s].active && Math.abs(fillPrice - slots[s].entryPrice) * invPip < p.minSlotDistPips) {
+          tooClose = true;
+          break;
+        }
+      }
+      if (tooClose) continue;
+    }
+
+    for (let s = 0; s < effMaxPos; s++) {
+      const slot = slots[s];
+      if (!slot.active) {
+        slot.active = true;
+        slot.dir = sig;
+        slot.setup = setupKind;
+        slot.beArmed = false;
+        slot.entryI = i;
+        slot.entryT = t;
+        slot.entryPrice = fillPrice;
+        slot.riskDollars = balance * (p.riskPct / 100.0);
+        lastEntryI = i;
+
+        if (sig === 1) {
+          slot.slPrice = fillPrice - slDist;
+          slot.tpPrice = fillPrice + tpDist;
+          if (m1.l[i] <= slot.slPrice) recordExit(slot, i, slot.slPrice, 0);
+          else if (m1.h[i] >= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
+          else if (p.useBreakEven && m1.h[i] >= fillPrice + beTrig) {
+            const newSl = fillPrice + beLock;
+            if (newSl > slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
+          }
+        } else {
+          slot.slPrice = fillPrice + slDist;
+          slot.tpPrice = fillPrice - tpDist;
+          const askH = m1.h[i] + spread;
+          const askL = m1.l[i] + spread;
+          if (askH >= slot.slPrice) recordExit(slot, i, slot.slPrice, 0);
+          else if (askL <= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
+          else if (p.useBreakEven && askL <= fillPrice - beTrig) {
+            const newSl = fillPrice - beLock;
+            if (newSl < slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  let sharpe = 0.0;
+  if (dailyCount > 10) {
+    const mean = dailyRetSum / dailyCount;
+    const variance = dailyRetSq / dailyCount - mean * mean;
+    if (variance > 1e-16) sharpe = (mean / Math.sqrt(variance)) * Math.sqrt(252.0);
+  }
+
+  const byYearOut = {};
+  for (const yr of [2022, 2023, 2024, 2025]) {
+    const y = byYear[yr];
+    byYearOut[String(yr)] = {
+      trades: y.trades,
+      wins: y.wins,
+      winRate: y.trades > 0 ? Number(((100.0 * y.wins) / y.trades).toFixed(2)) : 0,
+      netPips: Number(y.netPips.toFixed(1)),
+      profitFactor: y.gl > 0 ? Number((y.gp / y.gl).toFixed(2)) : y.gp > 0 ? 99.9 : 0,
+      maxDdPct: Number(y.maxDdPct.toFixed(2)),
+    };
+    monthlyPips[yr] = monthlyPips[yr].map((v) => Number(v.toFixed(1)));
+  }
+
+  const hourlyOut = hourly.map((h) => ({
+    hour: h.hour,
+    trades: h.trades,
+    wins: h.wins,
+    netPips: Number(h.netPips.toFixed(1)),
+    winRate: h.trades > 0 ? Number(((100.0 * h.wins) / h.trades).toFixed(1)) : 0,
+  }));
+
+  const curve = [{ t: p.startUtc || meta.startUtcSec, eq: p.initialBalance, pips: 0, dd: 0 }];
+  const step = Math.max(1, Math.floor(equityRaw.length / 180));
+  for (let i = 0; i < equityRaw.length; i++) {
+    if (i % step === 0 || i === equityRaw.length - 1) {
+      const pt = equityRaw[i];
+      curve.push({
+        t: pt.t,
+        eq: Number(pt.eq.toFixed(2)),
+        pips: Number(pt.pips.toFixed(1)),
+        dd: Number(pt.dd.toFixed(2)),
+      });
+    }
+  }
+
+  let monteCarlo = { trials: 0, ddP50: 0, ddP95: 0, ddP99: 0, finalEqP05: p.initialBalance, finalEqP50: p.initialBalance, finalEqP95: p.initialBalance, probProfitable: 0 };
+  if (pctRets.length >= 10) {
+    const rng = mulberry32(42);
+    const trials = 500;
+    const dds = new Array(trials);
+    const eqs = new Array(trials);
+    const arr = pctRets.slice();
+    let prof = 0;
+    for (let tr = 0; tr < trials; tr++) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+      }
+      let eq = p.initialBalance;
+      let pk = eq;
+      let mdd = 0;
+      for (let i = 0; i < arr.length; i++) {
+        eq *= 1.0 + arr[i];
+        if (eq > pk) pk = eq;
+        const d = pk > 0 ? ((pk - eq) / pk) * 100.0 : 0;
+        if (d > mdd) mdd = d;
+      }
+      dds[tr] = mdd;
+      eqs[tr] = eq;
+      if (eq > p.initialBalance) prof++;
+    }
+    dds.sort((a, b) => a - b);
+    eqs.sort((a, b) => a - b);
+    monteCarlo = {
+      trials,
+      ddP50: Number(dds[Math.floor(trials * 0.5)].toFixed(2)),
+      ddP95: Number(dds[Math.floor(trials * 0.95)].toFixed(2)),
+      ddP99: Number(dds[Math.floor(trials * 0.99)].toFixed(2)),
+      finalEqP05: Number(eqs[Math.floor(trials * 0.05)].toFixed(2)),
+      finalEqP50: Number(eqs[Math.floor(trials * 0.5)].toFixed(2)),
+      finalEqP95: Number(eqs[Math.floor(trials * 0.95)].toFixed(2)),
+      probProfitable: Number(((100.0 * prof) / trials).toFixed(1)),
+    };
+  }
+
+  const elapsedMs = Number(process.hrtime.bigint() - tStart) / 1e6;
+  const activeHours = hourlyOut.filter((h) => h.trades >= 5).length;
+
+  return {
+    symbol: ds.sym,
+    label: meta.label,
+    barsEvaluated: m1.n,
+    pipSize,
+    params: p,
+    latencyMs: Number(elapsedMs.toFixed(1)),
+    metrics: {
+      trades,
+      wins,
+      losses,
+      beTrades,
+      longs,
+      shorts,
+      netPips: Number(cumPips.toFixed(1)),
+      grossProfitPips: Number(gpPips.toFixed(1)),
+      grossLossPips: Number(glPips.toFixed(1)),
+      profitFactor: glPips > 0 ? Number((gpPips / glPips).toFixed(2)) : gpPips > 0 ? 99.9 : 0,
+      winRate: trades > 0 ? Number(((100.0 * wins) / trades).toFixed(2)) : 0,
+      expectancyPips: trades > 0 ? Number((cumPips / trades).toFixed(2)) : 0,
+      avgWinPips: wins > 0 ? Number((gpPips / wins).toFixed(2)) : 0,
+      avgLossPips: losses > 0 ? Number((glPips / losses).toFixed(2)) : 0,
+      finalBalance: Number(balance.toFixed(2)),
+      netReturnPct: Number((((balance - p.initialBalance) / p.initialBalance) * 100.0).toFixed(2)),
+      maxDdPct: Number(maxDdPct.toFixed(2)),
+      maxDdPips: Number(maxDdPips.toFixed(1)),
+      sharpe: Number(sharpe.toFixed(2)),
+      maxConsecLosses,
+      avgHoldMins: trades > 0 ? Number((sumHoldBars / trades).toFixed(1)) : 0,
+      activeHours,
+      byYear: byYearOut,
+    },
+    analytics: {
+      equityCurve: curve,
+      monthlyPips,
+      monthlyTrades,
+      hourly: hourlyOut,
+      monteCarlo,
+      recentTrades: recordedTrades.slice(-200).reverse(),
+    },
+  };
+}
+
+module.exports = { getManifest, loadDataset, runBacktest };

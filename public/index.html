@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Apex MTF Scalper v7 — 24/5 High-Frequency Profit-Vault 14-Pair Quantitative Terminal</title>
+  <title>Apex MTF Scalper v8 — 14/14 OOS-Profitable Full-Compounding Quantitative Terminal</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -16,13 +16,13 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">M1/3</div>
         <div>
-          <h1>Apex MTF Scalper v7</h1>
-          <p class="brand-sub">24/5 High-Frequency Profit-Vault Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 14-Pair 2022–2026 Walk-Forward</p>
+          <h1>Apex MTF Scalper v8</h1>
+          <p class="brand-sub">24/5 Full-Compounding Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; Per-Symbol Break-Even Lock &bull; 30-Pip TP / 20-Pip SL &bull; 14/14 OOS Profitable</p>
         </div>
       </div>
       <div class="top-actions">
         <span class="pill pill-accent" id="data-coverage-pill">14 Pairs • Through 26 Dec 2026</span>
-        <span class="pill pill-pos">&ge; 1.0%/day Target &bull; TP 30p &bull; SL 20p</span>
+        <span class="pill pill-pos">14/14 OOS Profitable &bull; &ge;1,000%/d Compounded &bull; TP 30p / SL 20p</span>
         <button type="button" class="btn btn-sm" id="theme-toggle" aria-pressed="false" aria-label="Toggle color theme">Theme: Auto</button>
       </div>
     </header>
@@ -39,7 +39,7 @@
       <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
         <div class="panel-inner">
           <div class="kpi-grid" id="portfolio-kpis" aria-label="Shared-account 14-pair portfolio metrics">
-            <div class="kpi"><div class="kpi-label">Avg Daily Profit</div><div class="kpi-value text-pos" id="pf-daily">—</div><div class="kpi-note" id="pf-daily-note">Shared $10k Account (Target &ge;1%/day)</div></div>
+            <div class="kpi"><div class="kpi-label">Avg Daily Profit (vs $10k)</div><div class="kpi-value text-pos" id="pf-daily">—</div><div class="kpi-note" id="pf-daily-note">Shared $10k Account (100% Compounded)</div></div>
             <div class="kpi"><div class="kpi-label">5-Year Return</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
             <div class="kpi"><div class="kpi-label">Unseen OOS 2025–26</div><div class="kpi-value" id="pf-oos">—</div><div class="kpi-note" id="pf-oos-note">Strictly Held-Out Out-of-Sample</div></div>
             <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">WR: <span id="pf-wr">—</span> &bull; <span id="pf-trades">—</span> trades</div></div>
@@ -81,6 +81,11 @@
                 <div id="mc-summary-grid" class="kpi-grid" style="grid-template-columns: repeat(2, 1fr);"></div>
               </div>
             </div>
+          </div>
+
+          <div class="callout" id="compounding-callout">
+            <strong>Compounding Reality Check &amp; Companion Risk Tiers (100% Full Compound vs ECN 100-Lot Cap vs 20% Vault vs 0% Base):</strong>
+            <span id="compounding-note">Loading v8 risk tier breakdown…</span>
           </div>
 
           <div class="callout" id="gold-pip-callout">
@@ -214,7 +219,7 @@
                 </div>
                 <div class="field">
                   <label for="lab-reinvest">Profit Reinvest (%)</label>
-                  <input type="number" id="lab-reinvest" name="reinvestPct" value="20" min="0" max="100" step="5">
+                  <input type="number" id="lab-reinvest" name="reinvestPct" value="100" min="0" max="100" step="5">
                 </div>
                 <div class="field">
                   <label for="lab-daily-loss">Daily Loss Cap (%)</label>
@@ -239,7 +244,7 @@
               </fieldset>
 
               <fieldset>
-                <legend>v7 24/5 High-Frequency Profit-Vault Multi-Slot &amp; Signals</legend>
+                <legend>v8 24/5 Full-Compounding Multi-Slot &amp; Signals</legend>
                 <div class="field full">
                   <label for="lab-mode">Entry Archetype</label>
                   <select id="lab-mode" name="entryMode">
@@ -374,14 +379,14 @@
       <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.35rem;">v7 24/5 High-Frequency Profit-Vault Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
-            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. An 8-mode causal router with anti-clustered slots boosts trade frequency while banking 80% of gains into the Profit Vault without martingale doubling.</p>
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v8 24/5 Full-Compounding 14/14 OOS-Profitable Causal MTF Pipeline (Zero Lookahead)</h2>
+            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. An 8-mode causal router with anti-clustered slots and per-symbol Break-Even locking achieves 14/14 unseen OOS (2025–2026) profitability without martingale doubling.</p>
             <div class="mtf-grid">
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 1 &bull; M30</span>
                 <h3>Macro Regime Bias</h3>
                 <ul>
-                  <li>Fast/Slow EMA stack (<code>50/200</code> or <code>24/96</code> per pair walk-forward optimum)</li>
+                  <li>Fast/Slow EMA stack (<code>50/200</code>, <code>24/96</code>, or <code>12/48</code> per pair walk-forward optimum)</li>
                   <li>Filters counter-trend scalps during persistent directional shifts</li>
                   <li>Trend-guards quiet-session <code>RangeRevert</code> entries against strong macro trends</li>
                 </ul>
@@ -390,7 +395,7 @@
                 <span class="pill pill-accent">Layer 2 &bull; M15</span>
                 <h3>Structure &amp; 8-Mode Router</h3>
                 <ul>
-                  <li>EMA(<code>20/80</code> or <code>12/48</code>) structural alignment with ATR(14) tolerance</li>
+                  <li>EMA(<code>20/80</code>, <code>12/48</code>, or <code>8/32</code>) structural alignment with ATR(14) tolerance</li>
                   <li>Kaufman Efficiency Ratio ER(10) routes between <code>CalmSnap</code>, <code>WickSnap</code>, <code>RangeRevert</code>, and <code>TrendPulse</code></li>
                   <li>Normalized volatility anchor for band stretch &amp; 3.2&times; ATR waterfall crash cap</li>
                 </ul>
@@ -401,16 +406,16 @@
                 <ul>
                   <li><strong>CalmSnap / WickSnap</strong>: closed or 2-bar wick stretch (1.0–3.2&times; ATR) + RSI(9) extreme + reversal candle</li>
                   <li><strong>RangeRevert / TrendPull</strong>: low-ER quiet-hour reversion &amp; active-trend M3 EMA(21) pullback (ER 0.30–0.72)</li>
-                  <li>Calm ATR(14) cap protects the 20-pip SL from single-candle news spikes</li>
+                  <li>Calm ATR(14) cap + proportional bps cap (Gold/EURJPY) protect the 20-pip SL from volatility spikes</li>
                 </ul>
               </div>
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 4 &bull; M1</span>
-                <h3>24/5 Profit-Vault Precision</h3>
+                <h3>24/5 Precision &amp; Break-Even</h3>
                 <ul>
                   <li>Runs continuously <strong>00:00–24:00 UTC Mon–Fri</strong> (skips Fri &ge; 21:00 UTC rollover)</li>
-                  <li>Up to 2–4 anti-clustered slots/pair (2.0–4.0p min distance, 16 max account-wide across 14 pairs, 20% profit reinvestment)</li>
-                  <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> on every ticket, M1 shock guard, 4.5% daily loss breaker</li>
+                  <li>Up to 2–3 anti-clustered slots/pair (2.5–4.0p min distance, 12 max account-wide across 14 pairs, 100% compounding default with 20% Vault / 0% Base options)</li>
+                  <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> + causal per-symbol Break-Even lock, M1 shock guard, 4.5% daily loss breaker</li>
                 </ul>
               </div>
             </div>

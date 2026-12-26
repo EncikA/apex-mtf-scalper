@@ -1,7 +1,7 @@
 /*
  * fast_bt.c — High-speed strictly causal multi-timeframe (M1/M3/M15/M30) scalping backtest engine.
  *
- * Strategy Architecture (Apex MTF Scalper v7 — 24/5 High-Frequency Multi-Slot Edition):
+ * Strategy Architecture (Apex MTF Scalper v8 — 24/5 Full-Compounding Multi-Slot Edition):
  *   - Mode 0 (CalmSnap): Macro M30 + M15 + ER10 anti-waterfall + Calm M3 ATR
  *                        + Value Dislocation + RSI(9) + M3 absorption candle + M1 confirm.
  *   - Mode 1 (ImpulseBO): Macro M30 + M15 strict stack + ER10 trend efficiency

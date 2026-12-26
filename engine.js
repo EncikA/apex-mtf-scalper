@@ -402,7 +402,7 @@ function runBacktest(symbol, rawParams = {}) {
 
     maxStretchAtrM15: clampNum(rawParams.maxStretchAtrM15, 3.2, 0, 20),
     rangeTrendGuard: rawParams.rangeTrendGuard === undefined ? 1 : (rawParams.rangeTrendGuard === true || Number(rawParams.rangeTrendGuard) === 1 ? 1 : 0),
-    reinvestPct: clampNum(rawParams.reinvestPct, 20.0, 0, 100),
+    reinvestPct: clampNum(rawParams.reinvestPct, 100.0, 0, 100),
     dailyProfitTargetPct: clampNum(rawParams.dailyProfitTargetPct, 0.0, 0, 50),
 
     strategyType: Math.round(clampNum(rawParams.strategyType, 0, 0, 3)),

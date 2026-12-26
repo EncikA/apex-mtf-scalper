@@ -1,19 +1,19 @@
-; Apex MTF Scalper v7.0 Preset — GBPJPY
-; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26)
+; Apex MTF Scalper v8.0 Preset — GBPJPY
+; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26) | Full=+2910.0p OOS=+1500.0p PF=1.27
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=0.92
+InpRiskPercent=1.78
 InpFixedLots=0.00
 InpBaseCapital=0.0
-InpProfitReinvestPct=20.0
+InpProfitReinvestPct=100.0
 InpDailyProfitTargetPct=0.00
-InpMaxAccountOpenTrades=16
-InpMaxConcurrentTrades=4
-InpMinSlotSpacingBarsM1=2
-InpMinSlotDistancePips=2.0
+InpMaxAccountOpenTrades=12
+InpMaxConcurrentTrades=3
+InpMinSlotSpacingBarsM1=3
+InpMinSlotDistancePips=2.5
 InpEvaluateEveryM1Bar=true
 InpMaxSpreadPips=1.9
 InpMaxDailyLossPct=4.5

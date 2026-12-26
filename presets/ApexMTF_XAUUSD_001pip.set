@@ -1,21 +1,21 @@
-; Apex MTF Scalper v5.0 (MT5/MT4) Preset — XAUUSD [$0.01-pip comparison]
-; Generated from walk-forward validated v5 benchmark_report.json
+; Apex MTF Scalper v6.0 Preset — XAUUSD ($0.01/pip Micro Comparison)
+; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26)
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpGoldPipMode=1
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=1.69
+InpRiskPercent=1.20
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=20.0
 InpDailyProfitTargetPct=0.00
-InpMaxAccountOpenTrades=8
+InpMaxAccountOpenTrades=10
 InpMaxConcurrentTrades=3
 InpMinSlotSpacingBarsM1=5
 InpMinSlotDistancePips=3.5
 InpEvaluateEveryM1Bar=false
-InpMaxSpreadPips=22.4
+InpMaxSpreadPips=30.0
 InpMaxDailyLossPct=4.5
 InpUseBreakEven=false
 InpBETriggerPips=20.0

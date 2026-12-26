@@ -243,7 +243,7 @@ function drawLineChart(canvas, seriesList, yUnit = '', oosStartSec = 1735689600)
     ctx.restore();
     ctx.fillStyle = oosLine;
     ctx.font = '600 10px ui-monospace, monospace';
-    ctx.fillText('OOS 2025', Math.min(ox + 6, w - 58), pad.t + 12);
+    ctx.fillText('OOS 2025–26', Math.min(ox + 6, w - 76), pad.t + 12);
   }
 
   // Horizontal grid + Y labels
@@ -280,7 +280,7 @@ function drawLineChart(canvas, seriesList, yUnit = '', oosStartSec = 1735689600)
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillStyle = axisText;
-  for (const yr of [2022, 2023, 2024, 2025, 2026]) {
+  for (const yr of [2022, 2023, 2024, 2025, 2026, 2027]) {
     const ts = Date.UTC(yr, 0, 1) / 1000;
     if (ts >= minT && ts <= maxT) {
       const px = xOf(ts);
@@ -380,7 +380,10 @@ function renderOverview() {
   }
   const pfOosNoteEl = $('#pf-oos-note');
   if (pfOosNoteEl) {
-    pfOosNoteEl.textContent = `${fmtSigned(pf.oosNetPips ?? 0, 'p', 0)} (${(pf.oosTrades ?? 0).toLocaleString()}t held-out)`;
+    const o25 = pf.oos2025 ? `25:${fmtSigned(pf.oos2025.netPips, 'p', 0)}` : '';
+    const o26 = pf.oos2026 ? `26:${fmtSigned(pf.oos2026.netPips, 'p', 0)}` : '';
+    const splitStr = o25 && o26 ? ` (${o25}, ${o26})` : '';
+    pfOosNoteEl.textContent = `${fmtSigned(pf.oosNetPips ?? 0, 'p', 0)} / ${(pf.oosTrades ?? 0).toLocaleString()}t${splitStr}`;
   }
   $('#pf-trades').textContent = pf.trades.toLocaleString();
   const pfPipsEl = $('#pf-pips');
@@ -420,7 +423,7 @@ function renderOverview() {
       </div>
       <div class="pair-split">
         <span class="${is.netPips >= 0 ? 'text-pos' : 'text-neg'}">IS: ${fmtSigned(is.netPips, 'p', 0)} (${is.trades}t)</span>
-        <span class="${oos.netPips >= 0 ? 'text-pos' : 'text-neg'}">OOS 25: ${fmtSigned(oos.netPips, 'p', 0)} (${oos.trades}t)</span>
+        <span class="${oos.netPips >= 0 ? 'text-pos' : 'text-neg'}">OOS 25–26: ${fmtSigned(oos.netPips, 'p', 0)} (${oos.trades}t)</span>
       </div>
     `;
     btn.addEventListener('click', () => {
@@ -436,8 +439,8 @@ function renderOverview() {
   if (xau && xau.altPipMode001) {
     const a = xau.altPipMode001;
     $('#gold-pip-note').textContent =
-      ` On $0.10/pip (TP $3.00 / SL $2.00, adaptive ${xau.preset.maxAtrM3Bps || 0} bps ATR gate), XAUUSD achieved ${xau.full.trades} trades (${xau.full.activeHours ?? 0}/24h UTC, OOS 2025: ${xau.outOfSample.trades}t / ${fmtSigned(xau.outOfSample.netPips, 'p', 0)}), WR ${xau.full.winRate}%, PF ${xau.full.profitFactor}, Net ${fmtSigned(xau.full.netPips, 'p', 0)}. ` +
-      `On $0.01/pip (TP $0.30 / SL $0.20), realistic ECN spread+slip ($${a.roundTripCostDollars.toFixed(2)}) consumes ${a.costToTpPct}% of TP and 90% of SL, yielding ${a.metrics.trades} trades under the Calm-ATR gate. Always run Gold with GOLD_PIP_010.`;
+      ` On $0.10/pip (TP $3.00 / SL $2.00, adaptive ${xau.preset.maxAtrM3Bps || 0} bps ATR gate), XAUUSD achieved ${xau.full.trades} trades (${xau.full.activeHours ?? 0}/24h UTC, OOS 2025–26: ${xau.outOfSample.trades}t / ${fmtSigned(xau.outOfSample.netPips, 'p', 0)}), WR ${xau.full.winRate}%, PF ${xau.full.profitFactor}, Net ${fmtSigned(xau.full.netPips, 'p', 0)}. ` +
+      `On $0.01/pip (TP $0.30 / SL $0.20), realistic ECN spread+slip ($${a.roundTripCostDollars.toFixed(2)}) consumes ${a.costToTpPct}% of TP and 90% of SL, yielding ${a.metrics.trades} trades (${fmtSigned(a.metrics.netPips, 'p', 0)}) under the Calm-ATR gate. Always run Gold with GOLD_PIP_010.`;
   }
 
   renderSelectedPairDetails(MODE_NAMES);
@@ -454,16 +457,18 @@ function renderSelectedPairDetails(modeNames = ['CalmSnap', 'ImpulseBO', 'Hybrid
   const mLabel = modeNames[p.entryMode] || 'MTF';
   const bpsTag = Number(p.maxAtrM3Bps) > 0 ? ` • Adaptive ${p.maxAtrM3Bps}bps` : '';
   $('#selected-pair-subtitle').textContent =
-    `${info.label} • ${info.barCount.toLocaleString()} M1 bars • ${p.maxPositions || 3} slots @ ${p.riskPct}% • Spread ${info.defaultSpreadPips}p + Slip ${info.slippagePips}p • ${mLabel}${bpsTag} • ${info.full.activeHours ?? 0}/24h UTC`;
+    `${info.label} • ${info.barCount.toLocaleString()} M1 bars • ${p.maxPositions || 2} slots @ ${p.riskPct}% • Spread ${info.defaultSpreadPips}p + Slip ${info.slippagePips}p • ${mLabel}${bpsTag} • ${info.full.activeHours ?? 0}/24h UTC`;
   const oosBadge = $('#oos-badge');
-  oosBadge.textContent = `OOS 2025: ${info.outOfSample.netPips >= 0 ? 'PASS' : 'CAUTION'} (${fmtSigned(info.outOfSample.netPips, 'p', 0)})`;
+  oosBadge.textContent = `OOS 2025–26: ${info.outOfSample.netPips >= 0 ? 'PASS' : 'CAUTION'} (${fmtSigned(info.outOfSample.netPips, 'p', 0)})`;
   oosBadge.className = `pill ${info.outOfSample.netPips >= 0 ? 'pill-pos' : 'pill-warn'}`;
 
   const splitBox = $('#walkforward-split-box');
-  const yrRows = ['2022', '2023', '2024', '2025'].map((yr) => {
-    const y = info.full.byYear[yr];
+  const yrList = ['2022', '2023', '2024', '2025', '2026'];
+  const yrRows = yrList.map((yr) => {
+    const y = info.full.byYear[yr] || { trades: 0, winRate: 0, profitFactor: 0, netPips: 0 };
+    const isOos = yr === '2025' || yr === '2026';
     return `<tr>
-      <td><strong>${yr}</strong> ${yr === '2025' ? '<span class="pill pill-accent" style="padding:0.1rem 0.35rem;font-size:0.65rem;">OOS</span>' : ''}</td>
+      <td><strong>${yr}</strong> ${isOos ? '<span class="pill pill-accent" style="padding:0.1rem 0.35rem;font-size:0.65rem;">OOS</span>' : ''}</td>
       <td class="mono">${y.trades}</td>
       <td class="mono">${y.winRate.toFixed(1)}%</td>
       <td class="mono">${y.profitFactor.toFixed(2)}</td>
@@ -490,7 +495,7 @@ function renderSelectedPairDetails(modeNames = ['CalmSnap', 'ImpulseBO', 'Hybrid
   // Baseline comparison table
   const bBody = $('#baseline-tbody');
   const rows = [
-    { name: `★ Apex MTF Scalper v5 (${state.selectedSym})`, m: info.full, isApex: true },
+    { name: `★ Apex MTF Scalper v6 (${state.selectedSym})`, m: info.full, isApex: true },
     { name: info.baselines.ema_m1.name, m: info.baselines.ema_m1, isApex: false },
     { name: info.baselines.rsi_m1.name, m: info.baselines.rsi_m1, isApex: false },
     { name: info.baselines.m1_m15.name, m: info.baselines.m1_m15, isApex: false },
@@ -509,9 +514,9 @@ function renderSelectedPairDetails(modeNames = ['CalmSnap', 'ImpulseBO', 'Hybrid
   `).join('');
 
   // Monthly Heatmap
-  $('#heatmap-sub').textContent = `${info.label} calendar month net pips (2022–2025) — Blue/Green positive, Red negative`;
+  $('#heatmap-sub').textContent = `${info.label} calendar month net pips (2022–2026 through 26 Dec) — Blue/Green positive, Red negative`;
   const hmBody = $('#heatmap-tbody');
-  hmBody.innerHTML = ['2022', '2023', '2024', '2025'].map((yr) => {
+  hmBody.innerHTML = yrList.map((yr) => {
     const arr = info.analytics.monthlyPips[yr] || new Array(12).fill(0);
     const total = arr.reduce((a, b) => a + b, 0);
     const cells = arr.map((v) => {
@@ -533,7 +538,7 @@ function renderMainChart() {
   const dark = getEffectiveDark();
   const mode = state.chartMode;
   $('#equity-chart-title').textContent =
-    mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v5 vs Baselines`
+    mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v6 vs Baselines`
       : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.riskPct}%/Slot, ${info.preset.reinvestPct ?? 20}% Reinv)`
         : `${state.selectedSym} Historical Drawdown (%)`;
 
@@ -546,20 +551,20 @@ function renderMainChart() {
   let yUnit = mode === 'pips' ? 'p' : mode === 'eq' ? '$' : '%';
   if (mode === 'dd') {
     series = [{
-      name: `Apex MTF v5 ${state.selectedSym} DD%`,
+      name: `Apex MTF v6 ${state.selectedSym} DD%`,
       color: dark ? '#f87171' : '#b91c1c',
       width: 2.2,
       points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: -pt.dd })),
     }];
   } else if (mode === 'eq') {
     series = [
-      { name: `Apex MTF v5 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
+      { name: `Apex MTF v6 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       { name: 'M1 EMA(9/21)', color: b1Color, width: 1.4, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       { name: 'M1 RSI(14)', color: b2Color, width: 1.4, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
     ];
   } else {
     series = [
-      { name: `Apex MTF v5 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
+      { name: `Apex MTF v6 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1 EMA(9/21)', color: b1Color, width: 1.3, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1 RSI(14)', color: b2Color, width: 1.3, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1+M15 Only', color: b3Color, width: 1.3, dash: [2, 4], points: info.baselines.m1_m15.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
@@ -579,7 +584,7 @@ function renderArchAndLedger() {
   const info = rep.symbols[state.selectedSym];
   if (!info) return;
 
-  $('#hourly-sub').textContent = `Net pips by UTC entry hour — ${info.label} (2022–2025)`;
+  $('#hourly-sub').textContent = `Net pips by UTC entry hour — ${info.label} (2022–2026)`;
   $('#ledger-sub').textContent = `Last ${info.analytics.recentTrades.length} closed executions for ${info.label}`;
 
   drawHourlyBarChart($('#hourly-canvas'), info.analytics.hourly);
@@ -767,7 +772,7 @@ function initLab() {
   });
   $('#lab-load-optimal').addEventListener('click', () => {
     populateLabFromOptimal($('#lab-symbol').value);
-    announce('Loaded walk-forward v5 optimal parameters.');
+    announce('Loaded walk-forward v6 optimal parameters.');
   });
 
   $('#lab-form').addEventListener('submit', async (e) => {
@@ -899,8 +904,28 @@ async function boot() {
     const [repResp, manResp] = await Promise.all([fetch('/api/report'), fetch('/api/manifest')]);
     state.report = await repResp.json();
     state.manifest = await manResp.json();
-    const totalBars = Object.values(state.manifest.symbols).reduce((s, x) => s + x.barCount, 0);
-    $('#data-coverage-pill').textContent = `${(totalBars / 1e6).toFixed(2)}M M1 Bars (2022–2025)`;
+    const symEntries = Object.entries(state.manifest.symbols || {});
+    const totalBars = symEntries.reduce((s, [, x]) => s + x.barCount, 0);
+    $('#data-coverage-pill').textContent = `${(totalBars / 1e6).toFixed(2)}M M1 Bars • ${symEntries.length} Pairs (2022–2026)`;
+
+    // Sync #lab-symbol dropdown dynamically from manifest
+    const sel = $('#lab-symbol');
+    if (sel && symEntries.length > 0) {
+      sel.innerHTML = symEntries.map(([sym, meta]) => {
+        const pipTxt = sym === 'XAUUSD' ? 'Gold Spot' : `${meta.assetClass} • 1 pip = ${meta.pipSize}`;
+        return `<option value="${sym}">${sym} (${pipTxt})</option>`;
+      }).join('');
+    }
+    const maxEnd = symEntries.reduce((acc, [, meta]) => {
+      const d = (meta.endUtc || '').slice(0, 10);
+      return d > acc ? d : acc;
+    }, '2026-12-26');
+    const labEnd = $('#lab-end');
+    if (labEnd) {
+      labEnd.max = '2026-12-26';
+      labEnd.value = maxEnd >= '2026-12-25' ? '2026-12-26' : maxEnd;
+    }
+
     renderOverview();
     renderArchAndLedger();
     populateLabFromOptimal('EURUSD');

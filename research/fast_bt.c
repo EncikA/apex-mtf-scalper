@@ -19,6 +19,8 @@
 #include <string.h>
 #include <math.h>
 
+#define NUM_YEARS 5
+
 typedef struct {
     int32_t n;
     uint32_t *t;
@@ -139,13 +141,13 @@ typedef struct {
     int32_t max_consec_losses;
     double avg_hold_mins;
     int32_t active_hours;
-    double year_pips[4];
-    int32_t year_trades[4];
-    double year_pf[4];
-    double year_gp[4];
-    double year_gl[4];
-    int32_t year_wins[4];
-    double year_dd_pct[4];
+    double year_pips[NUM_YEARS];
+    int32_t year_trades[NUM_YEARS];
+    double year_pf[NUM_YEARS];
+    double year_gp[NUM_YEARS];
+    double year_gl[NUM_YEARS];
+    int32_t year_wins[NUM_YEARS];
+    double year_dd_pct[NUM_YEARS];
     int32_t trading_days;
     double daily_return_on_base_pct;
     double avg_daily_equity_pct;
@@ -475,8 +477,9 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
     double peak_pips = 0.0;
     double max_dd_pips = 0.0;
 
-    double year_bal[4] = { p->initial_balance, p->initial_balance, p->initial_balance, p->initial_balance };
-    double year_peak[4] = { p->initial_balance, p->initial_balance, p->initial_balance, p->initial_balance };
+    double year_bal[NUM_YEARS];
+    double year_peak[NUM_YEARS];
+    for (int yi = 0; yi < NUM_YEARS; yi++) { year_bal[yi] = p->initial_balance; year_peak[yi] = p->initial_balance; }
 
     typedef struct {
         int active;
@@ -590,7 +593,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                     if (consec_losses > max_consec_losses) max_consec_losses = consec_losses;
                 }
                 int yi = ds->m1_year[slots[s].entry_i] - 2022;
-                if (yi >= 0 && yi < 4) {
+                if (yi >= 0 && yi < NUM_YEARS) {
                     out_m->year_trades[yi]++;
                     out_m->year_pips[yi] += trade_pips;
                     if (trade_pips > 0.0) { out_m->year_wins[yi]++; out_m->year_gp[yi] += trade_pips; }
@@ -862,7 +865,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                     if (trade_pips > 0.0) { out_m->wins++; out_m->gross_profit_pips += trade_pips; consec_losses = 0; }
                     else { out_m->losses++; out_m->gross_loss_pips -= trade_pips; consec_losses++; if (consec_losses > max_consec_losses) max_consec_losses = consec_losses; }
                     int yi = ds->m1_year[i] - 2022;
-                    if (yi >= 0 && yi < 4) {
+                    if (yi >= 0 && yi < NUM_YEARS) {
                         out_m->year_trades[yi]++;
                         out_m->year_pips[yi] += trade_pips;
                         if (trade_pips > 0.0) { out_m->year_wins[yi]++; out_m->year_gp[yi] += trade_pips; }
@@ -916,7 +919,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
         double var = (daily_ret_sq / daily_count) - (mean * mean);
         if (var > 1e-16) out_m->sharpe_approx = (mean / sqrt(var)) * sqrt(252.0);
     }
-    for (int yi = 0; yi < 4; yi++) {
+    for (int yi = 0; yi < NUM_YEARS; yi++) {
         out_m->year_pf[yi] = out_m->year_gl[yi] > 0.0 ? out_m->year_gp[yi] / out_m->year_gl[yi] : (out_m->year_gp[yi] > 0.0 ? 99.9 : 0.0);
     }
     return n_trades;

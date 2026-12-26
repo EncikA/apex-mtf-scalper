@@ -222,10 +222,10 @@ function loadDataset(symbol) {
   const m1 = {
     n, t, o, h, l, c,
     rsiFast: calcRsi(c, n, 9, new Float64Array(n)),
-    rsiStd: calcRsi(c, n, 14, new Float64Array(n)),
+    rsiStd: null,
     emaFast: new Float64Array(n),
-    ema9: calcEma(c, n, 9, new Float64Array(n)),
-    ema21: calcEma(c, n, 21, new Float64Array(n)),
+    ema9: null,
+    ema21: null,
   };
 
   const m3 = resampleTf(m1, 180);
@@ -298,6 +298,13 @@ function ensureEmas(ds, p) {
   if (ds.cached.m30Es !== p.emaSlowM30) {
     calcEma(ds.m30.c, ds.m30.n, p.emaSlowM30, ds.m30.emaSlow);
     ds.cached.m30Es = p.emaSlowM30;
+  }
+  if (p.strategyType === 1 || p.strategyType === 3) {
+    if (!ds.m1.ema9) ds.m1.ema9 = calcEma(ds.m1.c, ds.m1.n, 9, new Float64Array(ds.m1.n));
+    if (!ds.m1.ema21) ds.m1.ema21 = calcEma(ds.m1.c, ds.m1.n, 21, new Float64Array(ds.m1.n));
+  }
+  if (p.strategyType === 2) {
+    if (!ds.m1.rsiStd) ds.m1.rsiStd = calcRsi(ds.m1.c, ds.m1.n, 14, new Float64Array(ds.m1.n));
   }
 }
 
@@ -438,7 +445,7 @@ function runBacktest(symbol, rawParams = {}) {
   const yearPeak = {};
   const monthlyPips = {};
   const monthlyTrades = {};
-  for (const yr of [2022, 2023, 2024, 2025]) {
+  for (const yr of [2022, 2023, 2024, 2025, 2026]) {
     byYear[yr] = { trades: 0, wins: 0, netPips: 0, gp: 0, gl: 0, maxDdPct: 0 };
     yearBal[yr] = p.initialBalance;
     yearPeak[yr] = p.initialBalance;
@@ -840,7 +847,7 @@ function runBacktest(symbol, rawParams = {}) {
   }
 
   const byYearOut = {};
-  for (const yr of [2022, 2023, 2024, 2025]) {
+  for (const yr of [2022, 2023, 2024, 2025, 2026]) {
     const y = byYear[yr];
     byYearOut[String(yr)] = {
       trades: y.trades,

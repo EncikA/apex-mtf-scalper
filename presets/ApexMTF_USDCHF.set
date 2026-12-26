@@ -1,21 +1,21 @@
-; Apex MTF Scalper v5.0 (MT5/MT4) Preset — USDCHF
-; Generated from walk-forward validated v5 benchmark_report.json
+; Apex MTF Scalper v6.0 Preset — USDCHF (v6 Walk-Forward Optimal)
+; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26)
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=2.27
+InpRiskPercent=1.42
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=20.0
 InpDailyProfitTargetPct=0.00
-InpMaxAccountOpenTrades=8
+InpMaxAccountOpenTrades=10
 InpMaxConcurrentTrades=2
 InpMinSlotSpacingBarsM1=5
 InpMinSlotDistancePips=3.5
 InpEvaluateEveryM1Bar=true
-InpMaxSpreadPips=1.3
+InpMaxSpreadPips=1.5
 InpMaxDailyLossPct=4.5
 InpUseBreakEven=false
 InpBETriggerPips=20.0

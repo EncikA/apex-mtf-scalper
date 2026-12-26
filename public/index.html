@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Apex MTF Scalper v5 — 24/5 Profit-Vault 8-Pair Quantitative Terminal</title>
+  <title>Apex MTF Scalper v6 — 24/5 Profit-Vault 14-Pair Quantitative Terminal</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -16,12 +16,12 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">M1/3</div>
         <div>
-          <h1>Apex MTF Scalper v5</h1>
-          <p class="brand-sub">24/5 Profit-Vault Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 8-Pair 2022–2025 Walk-Forward</p>
+          <h1>Apex MTF Scalper v6</h1>
+          <p class="brand-sub">24/5 Profit-Vault Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 14-Pair 2022–2026 Walk-Forward</p>
         </div>
       </div>
       <div class="top-actions">
-        <span class="pill pill-accent" id="data-coverage-pill">11.43M M1 Bars (2022–2025)</span>
+        <span class="pill pill-accent" id="data-coverage-pill">14 Pairs • Through 26 Dec 2026</span>
         <span class="pill pill-pos">&ge; 1.0%/day Target &bull; TP 30p &bull; SL 20p</span>
         <button type="button" class="btn btn-sm" id="theme-toggle" aria-pressed="false" aria-label="Toggle color theme">Theme: Auto</button>
       </div>
@@ -38,10 +38,10 @@
       <!-- TAB 1: EXECUTIVE PERFORMANCE & WALK-FORWARD -->
       <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
         <div class="panel-inner">
-          <div class="kpi-grid" id="portfolio-kpis" aria-label="Shared-account 8-pair portfolio metrics">
+          <div class="kpi-grid" id="portfolio-kpis" aria-label="Shared-account 14-pair portfolio metrics">
             <div class="kpi"><div class="kpi-label">Avg Daily Profit</div><div class="kpi-value text-pos" id="pf-daily">—</div><div class="kpi-note" id="pf-daily-note">Shared $10k Account (Target &ge;1%/day)</div></div>
-            <div class="kpi"><div class="kpi-label">4-Year Return</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
-            <div class="kpi"><div class="kpi-label">Unseen OOS 2025</div><div class="kpi-value" id="pf-oos">—</div><div class="kpi-note" id="pf-oos-note">Strictly Held-Out Out-of-Sample</div></div>
+            <div class="kpi"><div class="kpi-label">5-Year Return</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
+            <div class="kpi"><div class="kpi-label">Unseen OOS 2025–26</div><div class="kpi-value" id="pf-oos">—</div><div class="kpi-note" id="pf-oos-note">Strictly Held-Out Out-of-Sample</div></div>
             <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">WR: <span id="pf-wr">—</span> &bull; <span id="pf-trades">—</span> trades</div></div>
             <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="pf-dd">—</div><div class="kpi-note" id="pf-pips">Net Pips: —</div></div>
           </div>
@@ -53,7 +53,7 @@
               <div class="card-header">
                 <div>
                   <h2 class="card-title" id="equity-chart-title">Equity Curve vs Naive M1 Baselines</h2>
-                  <p class="card-sub" id="equity-chart-sub">Strict zero-lookahead 4-year comparison (2022–2024 In-Sample | 2025 Out-of-Sample)</p>
+                  <p class="card-sub" id="equity-chart-sub">Strict zero-lookahead 5-year comparison (2022–2024 In-Sample | 2025–2026 Out-of-Sample)</p>
                 </div>
                 <div class="seg-group" aria-label="Chart metric mode">
                   <button type="button" class="seg-btn" data-chart-mode="pips" aria-pressed="true">Cum. Pips</button>
@@ -73,7 +73,7 @@
                   <h2 class="card-title">Walk-Forward &amp; Stress Summary</h2>
                   <p class="card-sub" id="selected-pair-subtitle">Select an instrument card above to inspect</p>
                 </div>
-                <span class="pill" id="oos-badge">OOS 2025</span>
+                <span class="pill" id="oos-badge">OOS 2025–26</span>
               </div>
               <div id="walkforward-split-box"></div>
               <div style="margin-block-start: 0.9rem;">
@@ -85,13 +85,13 @@
 
           <div class="callout" id="gold-pip-callout">
             <strong>Gold (XAUUSD) Pip Scale Empirical Benchmark — $0.10 vs $0.01:</strong>
-            <span id="gold-pip-note">Loading empirical comparison across 1.37M XAUUSD M1 bars…</span>
+            <span id="gold-pip-note">Loading empirical comparison across XAUUSD M1 bars…</span>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Head-to-Head Baseline Comparison (Same 2022–2025 Data &amp; Spread Costs)</h2>
+                <h2 class="card-title">Head-to-Head Baseline Comparison (Same 2022–2026 Data &amp; Spread Costs)</h2>
                 <p class="card-sub">Every strategy tested with identical 30-pip TP / 20-pip SL, Bid/Ask spread + slippage, and SL-first pessimistic fills</p>
               </div>
             </div>
@@ -118,7 +118,7 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Monthly Net Pips Matrix (2022–2025)</h2>
+                <h2 class="card-title">Monthly Net Pips Matrix (2022–2026)</h2>
                 <p class="card-sub" id="heatmap-sub">Blue/Green indicates net positive months; Red indicates net negative months</p>
               </div>
             </div>
@@ -164,7 +164,13 @@
                     <option value="AUDUSD">AUDUSD (FX Major • 1 pip = 0.0001)</option>
                     <option value="USDCAD">USDCAD (FX Major • 1 pip = 0.0001)</option>
                     <option value="USDCHF">USDCHF (FX Major • 1 pip = 0.0001)</option>
+                    <option value="NZDUSD">NZDUSD (FX Major • 1 pip = 0.0001)</option>
                     <option value="EURJPY">EURJPY (FX Cross • 1 pip = 0.01)</option>
+                    <option value="GBPJPY">GBPJPY (FX Cross • 1 pip = 0.01)</option>
+                    <option value="AUDJPY">AUDJPY (FX Cross • 1 pip = 0.01)</option>
+                    <option value="CADJPY">CADJPY (FX Cross • 1 pip = 0.01)</option>
+                    <option value="EURGBP">EURGBP (FX Cross • 1 pip = 0.0001)</option>
+                    <option value="EURCHF">EURCHF (FX Cross • 1 pip = 0.0001)</option>
                   </select>
                 </div>
                 <div class="field full" id="lab-gold-wrap" hidden>
@@ -176,11 +182,11 @@
                 </div>
                 <div class="field">
                   <label for="lab-start">Start Date (UTC)</label>
-                  <input type="date" id="lab-start" name="startUtc" value="2022-01-01" min="2022-01-01" max="2025-12-30" required>
+                  <input type="date" id="lab-start" name="startUtc" value="2022-01-01" min="2022-01-01" max="2026-12-25" required>
                 </div>
                 <div class="field">
                   <label for="lab-end">End Date (UTC)</label>
-                  <input type="date" id="lab-end" name="endUtc" value="2025-12-31" min="2022-01-02" max="2025-12-31" required>
+                  <input type="date" id="lab-end" name="endUtc" value="2026-12-26" min="2022-01-02" max="2026-12-26" required>
                 </div>
               </fieldset>
 
@@ -233,7 +239,7 @@
               </fieldset>
 
               <fieldset>
-                <legend>v5 24/5 Profit-Vault Multi-Slot &amp; Signals</legend>
+                <legend>v6 24/5 Profit-Vault Multi-Slot &amp; Signals</legend>
                 <div class="field full">
                   <label for="lab-mode">Entry Archetype</label>
                   <select id="lab-mode" name="entryMode">
@@ -365,7 +371,7 @@
       <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.35rem;">v5 24/5 Profit-Vault Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v6 24/5 Profit-Vault Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
             <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Non-blocking anti-clustered slots keep the engine active 24/5 while banking 80% of gains into the Profit Vault without martingale doubling.</p>
             <div class="mtf-grid">
               <div class="mtf-step">
@@ -400,7 +406,7 @@
                 <h3>24/5 Profit-Vault Precision</h3>
                 <ul>
                   <li>Runs continuously <strong>00:00–24:00 UTC Mon–Fri</strong> (skips Fri &ge; 21:00 UTC rollover)</li>
-                  <li>Up to 2–3 anti-clustered slots/pair (3.5p min distance, 8 max account-wide, 20% profit reinvestment)</li>
+                  <li>Up to 2–3 anti-clustered slots/pair (3.5p min distance, 10 max account-wide across 14 pairs, 20% profit reinvestment)</li>
                   <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> on every ticket, M1 shock guard, 4.5% daily loss breaker</li>
                 </ul>
               </div>
@@ -456,7 +462,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">MetaTrader 5 &amp; MetaTrader 4 Expert Advisors</h2>
-                <p class="card-sub">Zero external DLLs. Built-in symbol auto-presets (suffix-safe for ECN brokers like <code>EURUSD.ecn</code> or <code>XAUUSDm</code>).</p>
+                <p class="card-sub">Zero external DLLs. Built-in symbol auto-presets for all 14 instruments (suffix-safe for ECN brokers like <code>EURUSD.ecn</code> or <code>XAUUSDm</code>).</p>
               </div>
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <a class="btn btn-primary" href="/api/ea/mq5?download=1" download="ApexMTF_Scalper.mq5">Download MT5 (.mq5)</a>
@@ -487,7 +493,7 @@
               <li><strong>Copy EA file:</strong> Open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>. Place <code>ApexMTF_Scalper.mq5</code> in <code>MQL5/Experts/</code> (or <code>ApexMTF_Scalper.mq4</code> in <code>MQL4/Experts/</code>).</li>
               <li><strong>Copy presets:</strong> Place downloaded <code>.set</code> files inside <code>MQL5/Presets/</code> (or <code>MQL4/Presets/</code>).</li>
               <li><strong>Compile:</strong> Open MetaEditor (<code>F4</code>), open the EA file, and press Compile (<code>F7</code>). Verify zero errors.</li>
-              <li><strong>Attach to M1 chart:</strong> Open an <strong>M1</strong> chart for <code>EURUSD</code>, <code>GBPUSD</code>, <code>USDJPY</code>, <code>XAUUSD</code>, <code>AUDUSD</code>, <code>USDCAD</code>, <code>USDCHF</code>, or <code>EURJPY</code>, drag Apex MTF Scalper onto the chart, enable <em>Algo Trading</em>, and keep <code>InpAutoSymbolPreset = true</code> (or load the corresponding <code>.set</code> file).</li>
+              <li><strong>Attach to M1 chart:</strong> Open an <strong>M1</strong> chart for any of the 14 supported pairs (<code>EURUSD</code>, <code>GBPUSD</code>, <code>USDJPY</code>, <code>XAUUSD</code>, <code>AUDUSD</code>, <code>USDCAD</code>, <code>USDCHF</code>, <code>NZDUSD</code>, <code>EURJPY</code>, <code>GBPJPY</code>, <code>AUDJPY</code>, <code>CADJPY</code>, <code>EURGBP</code>, or <code>EURCHF</code>), drag Apex MTF Scalper onto the chart, enable <em>Algo Trading</em>, and keep <code>InpAutoSymbolPreset = true</code> (or load the corresponding <code>.set</code> file).</li>
               <li><strong>Gold pip scale note:</strong> Always use <code>GOLD_PIP_010</code> (<code>1 pip = $0.10</code>, so <code>30 pips = $3.00 TP</code> and <code>20 pips = $2.00 SL</code>) on Gold. Verify your broker’s server-to-GMT offset matches <code>TimeGMT()</code>.</li>
             </ol>
           </div>
@@ -496,7 +502,7 @@
     </main>
 
     <footer class="footer-note">
-      <strong>Risk Disclaimer:</strong> Historical walk-forward backtests (2022–2025) are provided solely for quantitative research and do not guarantee future performance. Always validate execution, spreads, slippage, and broker stop levels on a demo account before committing live capital.
+      <strong>Risk Disclaimer:</strong> Historical walk-forward backtests (2022–2026 through 26 Dec 2026) are provided solely for quantitative research and do not guarantee future performance. Always validate execution, spreads, slippage, and broker stop levels on a demo account before committing live capital.
     </footer>
   </div>
 

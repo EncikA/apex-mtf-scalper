@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Walk-forward MTF v5 optimizer (24/5 Profit-Vault Multi-Slot: CalmSnap + Trend-Guarded RangeRevert) on IS 2022-2024 -> OOS 2025."""
+"""Walk-forward MTF v6 optimizer (24/5 Profit-Vault 14-Pair Multi-Slot: CalmSnap + Trend-Guarded RangeRevert) on IS 2022-2024 -> Unseen OOS 2025-2026 (through 2026-12-26)."""
 import array
 from concurrent.futures import ProcessPoolExecutor
 import ctypes
@@ -18,6 +18,7 @@ LIB_PATH = os.path.join(ROOT, "research", "fast_bt.so")
 TS_2022 = int(datetime.datetime(2022, 1, 1, tzinfo=datetime.timezone.utc).timestamp())
 TS_2025 = int(datetime.datetime(2025, 1, 1, tzinfo=datetime.timezone.utc).timestamp())
 TS_2026 = int(datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc).timestamp())
+TS_END = int(datetime.datetime(2026, 12, 27, tzinfo=datetime.timezone.utc).timestamp())  # inclusive of 2026-12-26
 
 
 class Params(ctypes.Structure):
@@ -113,13 +114,13 @@ class Metrics(ctypes.Structure):
         ("max_consec_losses", ctypes.c_int32),
         ("avg_hold_mins", ctypes.c_double),
         ("active_hours", ctypes.c_int32),
-        ("year_pips", ctypes.c_double * 4),
-        ("year_trades", ctypes.c_int32 * 4),
-        ("year_pf", ctypes.c_double * 4),
-        ("year_gp", ctypes.c_double * 4),
-        ("year_gl", ctypes.c_double * 4),
-        ("year_wins", ctypes.c_int32 * 4),
-        ("year_dd_pct", ctypes.c_double * 4),
+        ("year_pips", ctypes.c_double * 5),
+        ("year_trades", ctypes.c_int32 * 5),
+        ("year_pf", ctypes.c_double * 5),
+        ("year_gp", ctypes.c_double * 5),
+        ("year_gl", ctypes.c_double * 5),
+        ("year_wins", ctypes.c_int32 * 5),
+        ("year_dd_pct", ctypes.c_double * 5),
         ("trading_days", ctypes.c_int32),
         ("daily_return_on_base_pct", ctypes.c_double),
         ("avg_daily_equity_pct", ctypes.c_double),
@@ -251,10 +252,18 @@ def candidate_configs(sym: str):
         atr_pairs = [(8.5, 3.8), (8.5, 4.4), (9.5, 5.0)]
         min_atr = 1.0
         max_ers = [0.42, 0.55]
-    elif sym in ("USDJPY", "EURJPY"):
+    elif sym == "GBPJPY":
+        atr_pairs = [(7.5, 0.0), (9.0, 0.0), (10.5, 5.5)]
+        min_atr = 0.8
+        max_ers = [0.42, 0.55, 1.0]
+    elif sym in ("USDJPY", "EURJPY", "AUDJPY", "CADJPY"):
         atr_pairs = [(5.5, 0.0), (6.5, 0.0), (7.5, 4.8)]
         min_atr = 0.6
         max_ers = [0.42, 1.0]
+    elif sym in ("EURGBP", "EURCHF", "NZDUSD"):
+        atr_pairs = [(2.8, 0.0), (3.8, 0.0), (4.5, 0.0)]
+        min_atr = 0.3
+        max_ers = [0.42, 0.55]
     else:
         atr_pairs = [(3.8, 0.0), (4.5, 0.0), (5.5, 0.0)]
         min_atr = 0.4
@@ -299,7 +308,7 @@ def candidate_configs(sym: str):
 
 def metrics_to_dict(m: Metrics) -> dict:
     years = {}
-    for yi, yr in enumerate([2022, 2023, 2024, 2025]):
+    for yi, yr in enumerate([2022, 2023, 2024, 2025, 2026]):
         t = int(m.year_trades[yi])
         w = int(m.year_wins[yi])
         years[str(yr)] = {
@@ -341,8 +350,8 @@ def metrics_to_dict(m: Metrics) -> dict:
 
 
 def analyze_trades(trades_arr, n_trades: int, initial_balance: float = 10000.0):
-    monthly = {str(y): [0.0] * 12 for y in [2022, 2023, 2024, 2025]}
-    monthly_counts = {str(y): [0] * 12 for y in [2022, 2023, 2024, 2025]}
+    monthly = {str(y): [0.0] * 12 for y in [2022, 2023, 2024, 2025, 2026]}
+    monthly_counts = {str(y): [0] * 12 for y in [2022, 2023, 2024, 2025, 2026]}
     hourly = [{"hour": h, "trades": 0, "wins": 0, "netPips": 0.0} for h in range(24)]
     pct_rets = []
     curve = [{"t": TS_2022, "eq": initial_balance, "pips": 0.0, "dd": 0.0}]
@@ -523,14 +532,14 @@ def select_is_winner(sym: str, meta: dict):
 
 
 def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: float):
-    """Pass 2: evaluate frozen IS-calibrated config across full 2022-2025, IS, OOS 2025, and naive M1 baselines."""
-    max_trades = 120000
+    """Pass 2: evaluate frozen IS-calibrated config across full 2022-2026, IS, OOS 2025-2026, OOS 2025, OOS 2026, and naive M1 baselines."""
+    max_trades = 150000
     trades_buf = (TradeRec * max_trades)()
     spread = meta["defaultSpreadPips"]
     slip = meta["slippagePips"]
     ds, n_bars = load_dataset(sym, meta)
 
-    p_full = make_params(frozen_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=0)
+    p_full = make_params(frozen_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_END, strategy_type=0)
     m_full = Metrics()
     n_full = lib.run_backtest(ds, ctypes.byref(p_full), ctypes.byref(m_full), trades_buf, max_trades)
     full_d = metrics_to_dict(m_full)
@@ -545,11 +554,19 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
     m_is_final = Metrics()
     lib.run_backtest(ds, ctypes.byref(p_is_final), ctypes.byref(m_is_final), None, 0)
 
-    p_oos_final = make_params(frozen_cfg, spread, slip, start_utc=TS_2025, end_utc=TS_2026, strategy_type=0)
+    p_oos_final = make_params(frozen_cfg, spread, slip, start_utc=TS_2025, end_utc=TS_END, strategy_type=0)
     m_oos_final = Metrics()
     lib.run_backtest(ds, ctypes.byref(p_oos_final), ctypes.byref(m_oos_final), None, 0)
 
-    # Head-to-head Baselines (same 4-year data, same spread/slip, same 30 TP / 20 SL, single slot, 1% compounded risk)
+    p_oos25 = make_params(frozen_cfg, spread, slip, start_utc=TS_2025, end_utc=TS_2026, strategy_type=0)
+    m_oos25 = Metrics()
+    lib.run_backtest(ds, ctypes.byref(p_oos25), ctypes.byref(m_oos25), None, 0)
+
+    p_oos26 = make_params(frozen_cfg, spread, slip, start_utc=TS_2026, end_utc=TS_END, strategy_type=0)
+    m_oos26 = Metrics()
+    lib.run_backtest(ds, ctypes.byref(p_oos26), ctypes.byref(m_oos26), None, 0)
+
+    # Head-to-head Baselines (same 5-year data, same spread/slip, same 30 TP / 20 SL, single slot, 1% compounded risk)
     baselines = {}
     for st_id, st_key, st_name in [
         (1, "ema_m1", "M1 EMA(9/21) Crossover (No MTF)"),
@@ -559,7 +576,7 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
         base_cfg = dict(frozen_cfg)
         base_cfg["riskPct"] = 1.0
         base_cfg["reinvestPct"] = 100.0
-        pb = make_params(base_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=st_id)
+        pb = make_params(base_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_END, strategy_type=st_id)
         mb = Metrics()
         nb = lib.run_backtest(ds, ctypes.byref(pb), ctypes.byref(mb), trades_buf, max_trades)
         bd = metrics_to_dict(mb)
@@ -575,11 +592,12 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
         baselines[st_key] = bd
 
     print(
-        f"[{sym}] >> FROZEN v5 (risk={frozen_cfg['riskPct']:.2f}%, vault={frozen_cfg['reinvestPct']:.0f}%): "
+        f"[{sym}] >> FROZEN v6 (risk={frozen_cfg['riskPct']:.2f}%, vault={frozen_cfg['reinvestPct']:.0f}%): "
         f"FULL={full_d['trades']}t ({full_d['activeHours']}/24h) WR={full_d['winRate']}% PF={full_d['profitFactor']} "
         f"Net={full_d['netPips']:+.1f}p ({full_d['netReturnPct']:+.2f}%) DailyBase={full_d['dailyReturnOnBasePct']:+.3f}% MaxDD={full_d['maxDdPct']}% "
         f"| IS={m_is_final.trades}t PF={m_is_final.profit_factor:.2f} {m_is_final.net_pips:+.0f}p "
-        f"| OOS25={m_oos_final.trades}t PF={m_oos_final.profit_factor:.2f} {m_oos_final.net_pips:+.0f}p",
+        f"| OOS25-26={m_oos_final.trades}t PF={m_oos_final.profit_factor:.2f} {m_oos_final.net_pips:+.0f}p "
+        f"(25:{m_oos25.net_pips:+.0f}p, 26:{m_oos26.net_pips:+.0f}p)",
         flush=True,
     )
 
@@ -589,7 +607,7 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
         alt_spread = meta["altDefaultSpreadPips"]
         alt_slip = meta["altSlippagePips"]
         lib.dataset_set_pip_size(ds, alt_pip)
-        p_alt = make_params(frozen_cfg, alt_spread, alt_slip, start_utc=TS_2022, end_utc=TS_2026, strategy_type=0)
+        p_alt = make_params(frozen_cfg, alt_spread, alt_slip, start_utc=TS_2022, end_utc=TS_END, strategy_type=0)
         m_alt = Metrics()
         lib.run_backtest(ds, ctypes.byref(p_alt), ctypes.byref(m_alt), None, 0)
         alt_d = metrics_to_dict(m_alt)
@@ -619,6 +637,8 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
         "full": full_d,
         "inSample": metrics_to_dict(m_is_final),
         "outOfSample": metrics_to_dict(m_oos_final),
+        "outOfSample2025": metrics_to_dict(m_oos25),
+        "outOfSample2026": metrics_to_dict(m_oos26),
         "baselines": baselines,
         "analytics": analytics,
     }
@@ -634,14 +654,12 @@ def simulate_shared_portfolio(
     initial_balance: float = 10000.0,
     reinvest_pct: float = 20.0,
     max_daily_loss_pct: float = 4.5,
-    max_account_slots: int = 8,
-    trading_days: int = 1040,
+    max_account_slots: int = 10,
+    trading_days: int = 1298,
 ):
-    """Exact chronological shared-account 8-pair simulator with Profit-Vault sizing, concurrency cap, and daily loss breaker."""
-    # Sort chronologically by entry timestamp, then exit timestamp
+    """Exact chronological shared-account 14-pair simulator with Profit-Vault sizing, concurrency cap, and daily loss breaker."""
     trades_sorted = sorted(trades_all, key=lambda x: (x[0], x[1], x[2]))
 
-    # Step 1: apply account-level concurrency cap chronologically
     active_exits = []
     events = []
     for idx, tr in enumerate(trades_sorted):
@@ -652,7 +670,6 @@ def simulate_shared_portfolio(
         active_exits.append(ext_t)
         events.append((ent_t, ext_t, sym, direction, pips, risk_pct))
 
-    # Build chronological event queue (kind 0 = entry BEFORE kind 1 = exit at identical timestamp)
     evq = []
     for i, ev in enumerate(events):
         evq.append((ev[0], 0, i))
@@ -672,7 +689,12 @@ def simulate_shared_portfolio(
         accepted = 0
         oos_trades = 0
         oos_pips = 0.0
+        oos25_trades = 0
+        oos25_pips = 0.0
+        oos26_trades = 0
+        oos26_pips = 0.0
         oos_start_bal = None
+        oos26_start_bal = None
         cur_day = -1
         day_start_bal = bal
         day_pnl = 0.0
@@ -688,6 +710,8 @@ def simulate_shared_portfolio(
                 day_pnl = 0.0
             if oos_start_bal is None and ts >= TS_2025:
                 oos_start_bal = bal
+            if oos26_start_bal is None and ts >= TS_2026:
+                oos26_start_bal = bal
 
             if kind == 0:
                 if max_daily_loss_pct > 0.0 and day_start_bal > 0.0 and day_pnl <= -day_start_bal * (max_daily_loss_pct / 100.0):
@@ -712,9 +736,16 @@ def simulate_shared_portfolio(
                     wins += 1
                 else:
                     gl -= pips
-                if events[i][0] >= TS_2025:
+                ent_ts = events[i][0]
+                if ent_ts >= TS_2025:
                     oos_trades += 1
                     oos_pips += pips
+                    if ent_ts < TS_2026:
+                        oos25_trades += 1
+                        oos25_pips += pips
+                    else:
+                        oos26_trades += 1
+                        oos26_pips += pips
                 if bal > pk:
                     pk = bal
                 dd = (pk - bal) / pk * 100.0 if pk > 0 else 0.0
@@ -744,11 +775,13 @@ def simulate_shared_portfolio(
         avg_daily_profit_dollars = (bal - initial_balance) / trading_days
         avg_daily_eq_pct = sum(daily_eq_rets) / trading_days
         oos_ret_pct = ((bal - oos_start_bal) / oos_start_bal * 100.0) if (oos_start_bal and oos_start_bal > 0) else 0.0
-        oos_daily_pct = oos_ret_pct / 260.0
+        oos_daily_pct = oos_ret_pct / 518.0
+        oos25_ret_pct = ((oos26_start_bal - oos_start_bal) / oos_start_bal * 100.0) if (oos_start_bal and oos26_start_bal and oos_start_bal > 0) else 0.0
+        oos26_ret_pct = ((bal - oos26_start_bal) / oos26_start_bal * 100.0) if (oos26_start_bal and oos26_start_bal > 0) else 0.0
 
         curve = [{"t": TS_2022, "eq": initial_balance, "pips": 0.0, "dd": 0.0}]
         if record_curve and curve_raw:
-            stp = max(1, len(curve_raw) // 200)
+            stp = max(1, len(curve_raw) // 220)
             for idx_c, (ts_c, eq_c, cp_c, dd_c) in enumerate(curve_raw):
                 if idx_c % stp == 0 or idx_c == len(curve_raw) - 1:
                     curve.append({"t": ts_c, "eq": round(eq_c, 2), "pips": round(cp_c, 1), "dd": round(dd_c, 2)})
@@ -771,6 +804,8 @@ def simulate_shared_portfolio(
             "oosNetPips": round(oos_pips, 1),
             "oosReturnPct": round(oos_ret_pct, 2),
             "oosDailyProfitPct": round(oos_daily_pct, 3),
+            "oos2025": {"trades": oos25_trades, "netPips": round(oos25_pips, 1), "returnPct": round(oos25_ret_pct, 2)},
+            "oos2026": {"trades": oos26_trades, "netPips": round(oos26_pips, 1), "returnPct": round(oos26_ret_pct, 2)},
             "profitableActiveDaysPct": round(100.0 * prof_days / len(daily_eq_rets), 1) if daily_eq_rets else 0.0,
             "equityCurve": curve,
         }
@@ -792,7 +827,8 @@ def main():
         manifest = json.load(f)
 
     t0 = time.time()
-    syms = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "AUDUSD", "USDCAD", "USDCHF", "EURJPY"]
+    syms = list(manifest["symbols"].keys())
+    print(f"=== Apex MTF Scalper v6 Training across {len(syms)} pairs: {syms} ===", flush=True)
 
     # Pass 1: Strictly In-Sample (2022-2024) optimization per symbol
     is_results = {}
@@ -806,7 +842,7 @@ def main():
     if missing:
         raise RuntimeError(f"No viable IS candidates on: {missing}")
 
-    # Pass 1b: Strictly In-Sample risk calibration (ZERO 2025 OOS peeking!)
+    # Pass 1b: Strictly In-Sample risk calibration (ZERO 2025/2026 OOS peeking!)
     raw_w = {}
     for sym in syms:
         is_d = is_results[sym][2]
@@ -816,7 +852,7 @@ def main():
     norm_w = {s: max(0.65, min(1.60, raw_w[s] / mean_w)) for s in syms}
 
     is_weighted_r_per_day = sum((is_results[s][2]["netPips"] / 20.0) * norm_w[s] for s in syms) / 780.0
-    base_risk = max(1.80, min(2.60, 1.12 / max(0.10, is_weighted_r_per_day)))
+    base_risk = max(1.40, min(2.60, 1.12 / max(0.10, is_weighted_r_per_day)))
     print(
         f"\n[IS Risk Calibration] IS weighted R/day={is_weighted_r_per_day:.3f} -> base_risk={base_risk:.2f}% | "
         f"weights={ {s: round(v, 2) for s, v in norm_w.items()} }",
@@ -826,18 +862,20 @@ def main():
     frozen_cfgs = {}
     for sym in syms:
         cfg = dict(is_results[sym][0])
-        cfg["riskPct"] = round(max(1.40, min(3.80, base_risk * norm_w[sym])), 2)
+        cfg["riskPct"] = round(max(1.20, min(3.80, base_risk * norm_w[sym])), 2)
         cfg["reinvestPct"] = 20.0
         cfg["maxDailyLossPct"] = 4.5
         cfg["dailyProfitTargetPct"] = 0.0
         frozen_cfgs[sym] = cfg
 
-    # Pass 2: Final evaluation of frozen v5 presets (full 2022-2025 + IS + OOS 2025 + baselines)
+    # Pass 2: Final evaluation of frozen v6 presets (full 2022-2026 through 2026-12-26 + IS + unseen OOS 2025-2026 + baselines)
     report = {
         "generatedAtUtc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "strategyName": "Apex MTF Scalper v5 (24/5 Profit-Vault 8-Pair Multi-Slot MTF)",
+        "strategyName": f"Apex MTF Scalper v6 (24/5 Profit-Vault {len(syms)}-Pair Multi-Slot MTF)",
+        "pairCount": len(syms),
         "inSampleWindow": "2022-01-01 to 2024-12-31",
-        "outOfSampleWindow": "2025-01-01 to 2025-12-31",
+        "outOfSampleWindow": "2025-01-01 to 2026-12-26",
+        "fullWindow": "2022-01-01 to 2026-12-26",
         "costModel": "Raw-Spread ECN (Spread + Commission + Slippage)",
         "tpPips": 30.0,
         "slPips": 20.0,
@@ -866,15 +904,17 @@ def main():
         initial_balance=10000.0,
         reinvest_pct=20.0,
         max_daily_loss_pct=4.5,
-        max_account_slots=8,
-        trading_days=1040,
+        max_account_slots=10,
+        trading_days=1298,
     )
     report["portfolio"] = portfolio
 
-    print("\n=== APEX MTF SCALPER v5 — 8-PAIR SHARED-ACCOUNT PORTFOLIO ===", flush=True)
+    print(f"\n=== APEX MTF SCALPER v6 — {len(syms)}-PAIR SHARED-ACCOUNT PORTFOLIO (2022-01-01 to 2026-12-26) ===", flush=True)
     print(
         f"Trades={portfolio['trades']} | WR={portfolio['winRate']}% | PF={portfolio['profitFactor']} | "
-        f"NetPips={portfolio['netPips']:+.1f}p | OOS25={portfolio['oosTrades']}t / {portfolio['oosNetPips']:+.1f}p / {portfolio['oosReturnPct']:+.2f}%\n"
+        f"NetPips={portfolio['netPips']:+.1f}p | OOS25-26={portfolio['oosTrades']}t / {portfolio['oosNetPips']:+.1f}p / {portfolio['oosReturnPct']:+.2f}% "
+        f"(2025: {portfolio['oos2025']['netPips']:+.1f}p / {portfolio['oos2025']['returnPct']:+.2f}% | "
+        f"2026: {portfolio['oos2026']['netPips']:+.1f}p / {portfolio['oos2026']['returnPct']:+.2f}%)\n"
         f"Profit-Vault (20% reinvest): Final=${portfolio['finalBalance']:,.2f} ({portfolio['netReturnPct']:+.2f}%) | "
         f"AvgDailyProfit={portfolio['avgDailyProfitPct']:+.3f}%/day (${portfolio['avgDailyProfitDollars']:+.2f}/day) | "
         f"MaxDD={portfolio['maxDdPct']:.2f}% ({portfolio['maxDdPips']:.0f}p)\n"

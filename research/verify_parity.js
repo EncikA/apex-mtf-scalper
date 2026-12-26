@@ -13,7 +13,7 @@ for (const [sym, info] of Object.entries(report.symbols)) {
     spreadPips: info.defaultSpreadPips,
     slippagePips: info.slippagePips,
     startUtc: '2022-01-01',
-    endUtc: '2025-12-31',
+    endUtc: '2026-12-26',
     strategyType: 0,
   });
 

@@ -1,19 +1,19 @@
-; Apex MTF Scalper v6.0 Preset — AUDUSD (v6 Walk-Forward Optimal)
+; Apex MTF Scalper v7.0 Preset — AUDUSD
 ; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26)
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=1.20
+InpRiskPercent=0.32
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=20.0
 InpDailyProfitTargetPct=0.00
-InpMaxAccountOpenTrades=10
+InpMaxAccountOpenTrades=16
 InpMaxConcurrentTrades=3
-InpMinSlotSpacingBarsM1=5
-InpMinSlotDistancePips=3.5
+InpMinSlotSpacingBarsM1=3
+InpMinSlotDistancePips=2.5
 InpEvaluateEveryM1Bar=true
 InpMaxSpreadPips=1.5
 InpMaxDailyLossPct=4.5
@@ -38,11 +38,11 @@ InpM15_MaxER=0.42
 InpM3_EmaFast=9
 InpM3_EmaSlow=21
 InpM3_MinAtrPips=0.40
-InpM3_MaxAtrPips=3.80
+InpM3_MaxAtrPips=3.60
 InpM3_MaxAtrBps=0.00
 InpM3_StretchAtrM15=1.70
 InpM3_MaxStretchAtrM15=3.20
-InpM3_OversoldRsi=38.0
+InpM3_OversoldRsi=39.0
 InpM3_DonchianBars=20
 InpM3_MaxBoxAtrM15=3.50
 InpRange_MaxER=0.24

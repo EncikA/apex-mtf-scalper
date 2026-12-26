@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Apex MTF Scalper v6 — 24/5 Profit-Vault 14-Pair Quantitative Terminal</title>
+  <title>Apex MTF Scalper v7 — 24/5 High-Frequency Profit-Vault 14-Pair Quantitative Terminal</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -16,8 +16,8 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">M1/3</div>
         <div>
-          <h1>Apex MTF Scalper v6</h1>
-          <p class="brand-sub">24/5 Profit-Vault Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 14-Pair 2022–2026 Walk-Forward</p>
+          <h1>Apex MTF Scalper v7</h1>
+          <p class="brand-sub">24/5 High-Frequency Profit-Vault Multi-Slot M1 + M3 Execution &bull; M15 + M30 Macro Alignment &bull; 30-Pip TP / 20-Pip SL &bull; 14-Pair 2022–2026 Walk-Forward</p>
         </div>
       </div>
       <div class="top-actions">
@@ -210,7 +210,7 @@
                 </div>
                 <div class="field">
                   <label for="lab-risk">Risk / Slot (%)</label>
-                  <input type="number" id="lab-risk" name="riskPct" value="2.3" min="0.1" max="5" step="0.05" required>
+                  <input type="number" id="lab-risk" name="riskPct" value="0.60" min="0.1" max="5" step="0.01" required>
                 </div>
                 <div class="field">
                   <label for="lab-reinvest">Profit Reinvest (%)</label>
@@ -239,7 +239,7 @@
               </fieldset>
 
               <fieldset>
-                <legend>v6 24/5 Profit-Vault Multi-Slot &amp; Signals</legend>
+                <legend>v7 24/5 High-Frequency Profit-Vault Multi-Slot &amp; Signals</legend>
                 <div class="field full">
                   <label for="lab-mode">Entry Archetype</label>
                   <select id="lab-mode" name="entryMode">
@@ -248,23 +248,26 @@
                     <option value="2">Hybrid (CalmSnap + ImpulseBO)</option>
                     <option value="3">Snap+Range — 24/5 Trend-Guarded</option>
                     <option value="4">AllWeather 24/5 — Snap + BO + Range</option>
+                    <option value="5">WickSnap — 2-Bar M3 Wick &amp; RSI Snapback</option>
+                    <option value="6">Wick+Range — 24/5 High-Frequency Wick Reversion</option>
+                    <option value="7">TrendPulse 24/5 — Snap + Range + M3 EMA21 Pullback</option>
                   </select>
                 </div>
                 <div class="field">
                   <label for="lab-max-pos">Max Concurrent Slots</label>
-                  <input type="number" id="lab-max-pos" name="maxPositions" value="2" min="1" max="8" step="1">
+                  <input type="number" id="lab-max-pos" name="maxPositions" value="4" min="1" max="8" step="1">
                 </div>
                 <div class="field">
                   <label for="lab-slot-dist">Min Slot Dist (pips)</label>
-                  <input type="number" id="lab-slot-dist" name="minSlotDistPips" value="3.5" min="0" max="50" step="0.5">
+                  <input type="number" id="lab-slot-dist" name="minSlotDistPips" value="2.0" min="0" max="50" step="0.5">
                 </div>
                 <div class="field">
                   <label for="lab-spacing">Slot Spacing (M1 bars)</label>
-                  <input type="number" id="lab-spacing" name="minEntrySpacingBars" value="5" min="0" max="120" step="1">
+                  <input type="number" id="lab-spacing" name="minEntrySpacingBars" value="2" min="0" max="120" step="1">
                 </div>
                 <div class="field">
                   <label for="lab-range-er">Range Max ER(10)</label>
-                  <input type="number" id="lab-range-er" name="rangeMaxErM15" value="0.24" min="0.05" max="0.8" step="0.02">
+                  <input type="number" id="lab-range-er" name="rangeMaxErM15" value="0.26" min="0.05" max="0.8" step="0.02">
                 </div>
                 <div class="check-row">
                   <input type="checkbox" id="lab-eval-m1" name="evalEveryM1" checked>
@@ -296,7 +299,7 @@
                 </div>
                 <div class="field">
                   <label for="lab-rsi3">M3 RSI(9) Threshold</label>
-                  <input type="number" id="lab-rsi3" name="oversoldRsiM3" value="34" min="10" max="55" step="1">
+                  <input type="number" id="lab-rsi3" name="oversoldRsiM3" value="36" min="10" max="55" step="1">
                 </div>
                 <div class="field">
                   <label for="lab-max-er">Max M15 ER(10)</label>
@@ -371,8 +374,8 @@
       <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.35rem;">v6 24/5 Profit-Vault Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
-            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Non-blocking anti-clustered slots keep the engine active 24/5 while banking 80% of gains into the Profit Vault without martingale doubling.</p>
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v7 24/5 High-Frequency Profit-Vault Multi-Slot Causal MTF Pipeline (Zero Lookahead)</h2>
+            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. An 8-mode causal router with anti-clustered slots boosts trade frequency while banking 80% of gains into the Profit Vault without martingale doubling.</p>
             <div class="mtf-grid">
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 1 &bull; M30</span>
@@ -385,10 +388,10 @@
               </div>
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 2 &bull; M15</span>
-                <h3>Structure &amp; Regime Router</h3>
+                <h3>Structure &amp; 8-Mode Router</h3>
                 <ul>
                   <li>EMA(<code>20/80</code> or <code>12/48</code>) structural alignment with ATR(14) tolerance</li>
-                  <li>Kaufman Efficiency Ratio ER(10) routes between <code>CalmSnap</code> and trend-guarded <code>RangeRevert</code></li>
+                  <li>Kaufman Efficiency Ratio ER(10) routes between <code>CalmSnap</code>, <code>WickSnap</code>, <code>RangeRevert</code>, and <code>TrendPulse</code></li>
                   <li>Normalized volatility anchor for band stretch &amp; 3.2&times; ATR waterfall crash cap</li>
                 </ul>
               </div>
@@ -396,8 +399,8 @@
                 <span class="pill pill-accent">Layer 3 &bull; M3</span>
                 <h3>Setup Geometry &amp; Calm ATR</h3>
                 <ul>
-                  <li><strong>CalmSnap</strong>: macro value stretch (1.1–3.2&times; ATR) + RSI(9) extreme + reversal candle</li>
-                  <li><strong>RangeRevert</strong>: low-ER quiet-hour equilibrium reversion guarded against opposing M30 flow</li>
+                  <li><strong>CalmSnap / WickSnap</strong>: closed or 2-bar wick stretch (1.0–3.2&times; ATR) + RSI(9) extreme + reversal candle</li>
+                  <li><strong>RangeRevert / TrendPull</strong>: low-ER quiet-hour reversion &amp; active-trend M3 EMA(21) pullback (ER 0.30–0.72)</li>
                   <li>Calm ATR(14) cap protects the 20-pip SL from single-candle news spikes</li>
                 </ul>
               </div>
@@ -406,7 +409,7 @@
                 <h3>24/5 Profit-Vault Precision</h3>
                 <ul>
                   <li>Runs continuously <strong>00:00–24:00 UTC Mon–Fri</strong> (skips Fri &ge; 21:00 UTC rollover)</li>
-                  <li>Up to 2–3 anti-clustered slots/pair (3.5p min distance, 10 max account-wide across 14 pairs, 20% profit reinvestment)</li>
+                  <li>Up to 2–4 anti-clustered slots/pair (2.0–4.0p min distance, 16 max account-wide across 14 pairs, 20% profit reinvestment)</li>
                   <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> on every ticket, M1 shock guard, 4.5% daily loss breaker</li>
                 </ul>
               </div>

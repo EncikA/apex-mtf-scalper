@@ -385,7 +385,7 @@ function renderOverview() {
     const splitStr = o25 && o26 ? ` (${o25}, ${o26})` : '';
     pfOosNoteEl.textContent = `${fmtSigned(pf.oosNetPips ?? 0, 'p', 0)} / ${(pf.oosTrades ?? 0).toLocaleString()}t${splitStr}`;
   }
-  $('#pf-trades').textContent = pf.trades.toLocaleString();
+  $('#pf-trades').textContent = `${pf.trades.toLocaleString()} (${(pf.tradesPerDay ?? (pf.trades / (pf.tradingDays || 1298))).toFixed(1)}/d)`;
   const pfPipsEl = $('#pf-pips');
   pfPipsEl.textContent = `Net: ${fmtSigned(pf.netPips, 'p', 0)} (Base DD ${Number(pf.fixedBaseMaxDdPct ?? pf.maxDdPct).toFixed(1)}%)`;
   pfPipsEl.className = `kpi-note ${pf.netPips >= 0 ? 'text-pos' : 'text-neg'}`;
@@ -398,7 +398,16 @@ function renderOverview() {
   $('#pf-dd').textContent = `${pf.maxDdPct.toFixed(2)}%`;
 
   // Instrument cards
-  const MODE_NAMES = ['CalmSnap', 'ImpulseBO', 'Hybrid', 'Snap+Range (24/5)', 'AllWeather (24/5)'];
+  const MODE_NAMES = [
+    'CalmSnap',
+    'ImpulseBO',
+    'Hybrid',
+    'Snap+Range (24/5)',
+    'AllWeather (24/5)',
+    'WickSnap',
+    'Wick+Range (24/5)',
+    'TrendPulse (24/5)',
+  ];
   const cardsWrap = $('#pair-cards');
   cardsWrap.innerHTML = '';
   for (const sym of Object.keys(rep.symbols)) {
@@ -418,7 +427,7 @@ function renderOverview() {
       </div>
       <div class="pair-metrics">
         <div><span>Net Pips</span><strong class="${f.netPips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(f.netPips, 'p', 0)}</strong></div>
-        <div><span>Trades</span><strong>${f.trades.toLocaleString()}</strong></div>
+        <div><span>Trades</span><strong>${f.trades.toLocaleString()} (${(f.tradesPerDay ?? 0).toFixed(2)}/d)</strong></div>
         <div><span>Active</span><strong>${f.activeHours ?? 0}/24h</strong></div>
       </div>
       <div class="pair-split">
@@ -439,7 +448,7 @@ function renderOverview() {
   if (xau && xau.altPipMode001) {
     const a = xau.altPipMode001;
     $('#gold-pip-note').textContent =
-      ` On $0.10/pip (TP $3.00 / SL $2.00, adaptive ${xau.preset.maxAtrM3Bps || 0} bps ATR gate), XAUUSD achieved ${xau.full.trades} trades (${xau.full.activeHours ?? 0}/24h UTC, OOS 2025–26: ${xau.outOfSample.trades}t / ${fmtSigned(xau.outOfSample.netPips, 'p', 0)}), WR ${xau.full.winRate}%, PF ${xau.full.profitFactor}, Net ${fmtSigned(xau.full.netPips, 'p', 0)}. ` +
+      ` On $0.10/pip (TP $3.00 / SL $2.00, adaptive ${xau.preset.maxAtrM3Bps || 0} bps ATR gate), XAUUSD achieved ${xau.full.trades} trades (${(xau.full.tradesPerDay ?? 0).toFixed(2)}/d, ${xau.full.activeHours ?? 0}/24h UTC, OOS 2025–26: ${xau.outOfSample.trades}t / ${fmtSigned(xau.outOfSample.netPips, 'p', 0)}), WR ${xau.full.winRate}%, PF ${xau.full.profitFactor}, Net ${fmtSigned(xau.full.netPips, 'p', 0)}. ` +
       `On $0.01/pip (TP $0.30 / SL $0.20), realistic ECN spread+slip ($${a.roundTripCostDollars.toFixed(2)}) consumes ${a.costToTpPct}% of TP and 90% of SL, yielding ${a.metrics.trades} trades (${fmtSigned(a.metrics.netPips, 'p', 0)}) under the Calm-ATR gate. Always run Gold with GOLD_PIP_010.`;
   }
 
@@ -447,7 +456,7 @@ function renderOverview() {
   renderMainChart();
 }
 
-function renderSelectedPairDetails(modeNames = ['CalmSnap', 'ImpulseBO', 'Hybrid', 'Snap+Range (24/5)', 'AllWeather (24/5)']) {
+function renderSelectedPairDetails(modeNames = ['CalmSnap', 'ImpulseBO', 'Hybrid', 'Snap+Range (24/5)', 'AllWeather (24/5)', 'WickSnap', 'Wick+Range (24/5)', 'TrendPulse (24/5)']) {
   const rep = state.report;
   if (!rep) return;
   const info = rep.symbols[state.selectedSym];
@@ -495,7 +504,7 @@ function renderSelectedPairDetails(modeNames = ['CalmSnap', 'ImpulseBO', 'Hybrid
   // Baseline comparison table
   const bBody = $('#baseline-tbody');
   const rows = [
-    { name: `★ Apex MTF Scalper v6 (${state.selectedSym})`, m: info.full, isApex: true },
+    { name: `★ Apex MTF Scalper v7 (${state.selectedSym})`, m: info.full, isApex: true },
     { name: info.baselines.ema_m1.name, m: info.baselines.ema_m1, isApex: false },
     { name: info.baselines.rsi_m1.name, m: info.baselines.rsi_m1, isApex: false },
     { name: info.baselines.m1_m15.name, m: info.baselines.m1_m15, isApex: false },
@@ -538,7 +547,7 @@ function renderMainChart() {
   const dark = getEffectiveDark();
   const mode = state.chartMode;
   $('#equity-chart-title').textContent =
-    mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v6 vs Baselines`
+    mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v7 vs Baselines`
       : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.riskPct}%/Slot, ${info.preset.reinvestPct ?? 20}% Reinv)`
         : `${state.selectedSym} Historical Drawdown (%)`;
 
@@ -551,20 +560,20 @@ function renderMainChart() {
   let yUnit = mode === 'pips' ? 'p' : mode === 'eq' ? '$' : '%';
   if (mode === 'dd') {
     series = [{
-      name: `Apex MTF v6 ${state.selectedSym} DD%`,
+      name: `Apex MTF v7 ${state.selectedSym} DD%`,
       color: dark ? '#f87171' : '#b91c1c',
       width: 2.2,
       points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: -pt.dd })),
     }];
   } else if (mode === 'eq') {
     series = [
-      { name: `Apex MTF v6 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
+      { name: `Apex MTF v7 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       { name: 'M1 EMA(9/21)', color: b1Color, width: 1.4, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       { name: 'M1 RSI(14)', color: b2Color, width: 1.4, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
     ];
   } else {
     series = [
-      { name: `Apex MTF v6 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
+      { name: `Apex MTF v7 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1 EMA(9/21)', color: b1Color, width: 1.3, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1 RSI(14)', color: b2Color, width: 1.3, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
       { name: 'M1+M15 Only', color: b3Color, width: 1.3, dash: [2, 4], points: info.baselines.m1_m15.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
@@ -611,6 +620,7 @@ function populateLabFromOptimal(sym) {
   if (!rep || !rep.symbols[sym]) return;
   const info = rep.symbols[sym];
   const p = info.preset;
+  const rangeOffset = Number((Number(p.rangeStretchAtrM15 ?? (p.stretchAtrM15 + 0.15)) - Number(p.stretchAtrM15)).toFixed(2));
   state.labHiddenPreset = {
     emaFastM30: p.emaFastM30,
     emaSlowM30: p.emaSlowM30,
@@ -628,6 +638,7 @@ function populateLabFromOptimal(sym) {
     cooldownBars: p.cooldownBars,
     maxM1RangePips: p.maxM1RangePips,
     rangeStretchAtrM15: p.rangeStretchAtrM15,
+    rangeOffset,
     rangeTrendGuard: p.rangeTrendGuard ?? 1,
   };
   $('#lab-symbol').value = sym;
@@ -645,10 +656,10 @@ function populateLabFromOptimal(sym) {
   $('#lab-be-trig').value = p.beTriggerPips;
   $('#lab-be-lock').value = p.beLockPips;
   $('#lab-mode').value = String(p.entryMode);
-  $('#lab-max-pos').value = p.maxPositions ?? 2;
-  $('#lab-slot-dist').value = p.minSlotDistPips ?? 3.5;
-  $('#lab-spacing').value = p.minEntrySpacingBars ?? 5;
-  $('#lab-range-er').value = p.rangeMaxErM15 ?? 0.24;
+  $('#lab-max-pos').value = p.maxPositions ?? 4;
+  $('#lab-slot-dist').value = p.minSlotDistPips ?? 2.0;
+  $('#lab-spacing').value = p.minEntrySpacingBars ?? 2;
+  $('#lab-range-er').value = p.rangeMaxErM15 ?? 0.26;
   $('#lab-eval-m1').checked = Boolean(p.evalEveryM1);
   $('#lab-sess-start').value = p.sessionStartUtc;
   $('#lab-sess-end').value = p.sessionEndUtc;
@@ -687,7 +698,7 @@ function readLabPayload() {
     minSlotDistPips: Number($('#lab-slot-dist').value),
     minEntrySpacingBars: Number($('#lab-spacing').value),
     rangeMaxErM15: Number($('#lab-range-er').value),
-    rangeStretchAtrM15: Number((stretch + 0.2).toFixed(2)),
+    rangeStretchAtrM15: Number((stretch + (hidden.rangeOffset ?? 0.15)).toFixed(2)),
     evalEveryM1: $('#lab-eval-m1').checked ? 1 : 0,
     sessionStartUtc: Number($('#lab-sess-start').value),
     sessionEndUtc: Number($('#lab-sess-end').value),
@@ -711,7 +722,7 @@ function renderLabResult(res) {
     `Evaluated ${res.barsEvaluated.toLocaleString()} M1 bars on ${res.symbol} (Pip $${res.pipSize}) • ${m.activeHours ?? 0}/24h UTC active.`;
 
   $('#lk-trades').textContent = m.trades.toLocaleString();
-  $('#lk-ls').textContent = `Long ${m.longs} / Short ${m.shorts} • ${m.activeHours ?? 0}/24h`;
+  $('#lk-ls').textContent = `${(m.tradesPerDay ?? 0).toFixed(2)}/day • Long ${m.longs} / Short ${m.shorts} • ${m.activeHours ?? 0}/24h`;
   $('#lk-wr').textContent = `${m.winRate.toFixed(1)}%`;
   $('#lk-hold').textContent = `${m.avgHoldMins}m`;
   $('#lk-pf').textContent = m.profitFactor.toFixed(2);
@@ -772,7 +783,7 @@ function initLab() {
   });
   $('#lab-load-optimal').addEventListener('click', () => {
     populateLabFromOptimal($('#lab-symbol').value);
-    announce('Loaded walk-forward v6 optimal parameters.');
+    announce('Loaded walk-forward v7 optimal parameters.');
   });
 
   $('#lab-form').addEventListener('submit', async (e) => {

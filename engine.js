@@ -365,7 +365,7 @@ function runBacktest(symbol, rawParams = {}) {
     emaSlowM3: Math.round(clampNum(rawParams.emaSlowM3, 21, 5, 200)),
     minAtrM3Pips: clampNum(rawParams.minAtrM3Pips, 0.5, 0, 200),
     maxAtrM3Pips: clampNum(rawParams.maxAtrM3Pips, 7.5, 0, 500),
-    entryMode: Math.round(clampNum(rawParams.entryMode, 3, 0, 4)),
+    entryMode: Math.round(clampNum(rawParams.entryMode, 3, 0, 7)),
     stretchAtrM15: clampNum(rawParams.stretchAtrM15, 1.7, 0, 8),
     oversoldRsiM3: clampNum(rawParams.oversoldRsiM3, 36.0, 5, 60),
     donchianBarsM3: Math.round(clampNum(rawParams.donchianBarsM3, 20, 5, 120)),
@@ -485,7 +485,7 @@ function runBacktest(symbol, rawParams = {}) {
   let prevDayBal = balance;
 
   const reasons = ['SL', 'TP', 'BE', 'EOD'];
-  const kinds = ['CalmSnap', 'ImpulseBO', 'RangeRevert', 'Baseline'];
+  const kinds = ['CalmSnap', 'ImpulseBO', 'RangeRevert', 'Baseline', 'WickSnap', 'TrendPull'];
 
   function recordExit(slot, i, exitPrice, exitReason) {
     const tradePips = slot.dir * (exitPrice - slot.entryPrice) * invPip;
@@ -630,7 +630,7 @@ function runBacktest(symbol, rawParams = {}) {
       if (i - lastExitI < 1) continue;
     }
 
-    // Phase C: 5-Mode Unified Causal MTF Signal Router
+    // Phase C: 8-Mode Unified Causal MTF Signal Router
     let sig = 0;
     let setupKind = 3;
 
@@ -770,6 +770,107 @@ function runBacktest(symbol, rawParams = {}) {
                      m3C < m3O && m1Bear) {
             sig = -1;
             setupKind = 2;
+          }
+        }
+      }
+
+      // 4. Mode 5 (WickSnap) & Mode 6 (Wick+Range): 2-Bar Closed M3 Wick & RSI Extremes
+      if (sig === 0 && (p.entryMode === 5 || p.entryMode === 6) && m15Atr > 0 && i3 >= 2) {
+        const m3LMin = m3.l[i3] < m3.l[i3 - 1] ? m3.l[i3] : m3.l[i3 - 1];
+        const m3HMax = m3.h[i3] > m3.h[i3 - 1] ? m3.h[i3] : m3.h[i3 - 1];
+        const m3RsiMin = m3Rsi < m3.rsiFast[i3 - 1] ? m3Rsi : m3.rsiFast[i3 - 1];
+        const m3RsiMax = m3Rsi > m3.rsiFast[i3 - 1] ? m3Rsi : m3.rsiFast[i3 - 1];
+        if (m15Er <= p.maxErM15) {
+          if (m30Ef > m30Es && m30Slope >= p.minSlopeM30Pips &&
+              m15Ef >= m15Es - p.m15TrendTolAtr * m15Atr &&
+              m3LMin < m15Ef - p.stretchAtrM15 * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
+              m3RsiMin <= p.oversoldRsiM3 &&
+              m3C > m3O && m1Bull) {
+            sig = 1;
+            setupKind = 4;
+          } else if (m30Ef < m30Es && m30Slope <= -p.minSlopeM30Pips &&
+                     m15Ef <= m15Es + p.m15TrendTolAtr * m15Atr &&
+                     m3HMax > m15Ef + p.stretchAtrM15 * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
+                     m3RsiMax >= 100.0 - p.oversoldRsiM3 &&
+                     m3C < m3O && m1Bear) {
+            sig = -1;
+            setupKind = 4;
+          }
+        }
+        if (sig === 0 && p.entryMode === 6 && m15Er <= p.rangeMaxErM15) {
+          if ((!p.rangeTrendGuard || (m30Ef >= m30Es - 0.25 * m15Atr && m30Slope >= -0.30)) &&
+              m3LMin < m15Ef - p.rangeStretchAtrM15 * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
+              m3RsiMin <= p.oversoldRsiM3 &&
+              m3C > m3O && m1Bull) {
+            sig = 1;
+            setupKind = 2;
+          } else if ((!p.rangeTrendGuard || (m30Ef <= m30Es + 0.25 * m15Atr && m30Slope <= 0.30)) &&
+                     m3HMax > m15Ef + p.rangeStretchAtrM15 * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
+                     m3RsiMax >= 100.0 - p.oversoldRsiM3 &&
+                     m3C < m3O && m1Bear) {
+            sig = -1;
+            setupKind = 2;
+          }
+        }
+      }
+
+      // 5. Mode 7 (TrendPulse 24/5): CloseSnap + RangeRevert + Active-Trend M3 EMA21 Pullback
+      if (sig === 0 && p.entryMode === 7 && m15Atr > 0) {
+        // 7A: CloseSnap
+        if (m15Er <= p.maxErM15) {
+          if (m30Ef > m30Es && (p.minSlopeM30Pips <= 0 || m30Slope >= p.minSlopeM30Pips) &&
+              m15Ef >= m15Es - p.m15TrendTolAtr * m15Atr &&
+              m3C < m15Ef - p.stretchAtrM15 * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
+              m3Rsi <= p.oversoldRsiM3 &&
+              m3C > m3O && m1Bull) {
+            sig = 1;
+            setupKind = 0;
+          } else if (m30Ef < m30Es && (p.minSlopeM30Pips <= 0 || m30Slope <= -p.minSlopeM30Pips) &&
+                     m15Ef <= m15Es + p.m15TrendTolAtr * m15Atr &&
+                     m3C > m15Ef + p.stretchAtrM15 * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
+                     m3Rsi >= 100.0 - p.oversoldRsiM3 &&
+                     m3C < m3O && m1Bear) {
+            sig = -1;
+            setupKind = 0;
+          }
+        }
+        // 7B: RangeRevert
+        if (sig === 0 && m15Er <= p.rangeMaxErM15) {
+          if ((!p.rangeTrendGuard || (m30Ef >= m30Es - 0.25 * m15Atr && m30Slope >= -0.30)) &&
+              m3C < m15Ef - p.rangeStretchAtrM15 * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
+              m3Rsi <= p.oversoldRsiM3 &&
+              m3C > m3O && m1Bull) {
+            sig = 1;
+            setupKind = 2;
+          } else if ((!p.rangeTrendGuard || (m30Ef <= m30Es + 0.25 * m15Atr && m30Slope <= 0.30)) &&
+                     m3C > m15Ef + p.rangeStretchAtrM15 * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
+                     m3Rsi >= 100.0 - p.oversoldRsiM3 &&
+                     m3C < m3O && m1Bear) {
+            sig = -1;
+            setupKind = 2;
+          }
+        }
+        // 7C: Active-Trend M3 EMA(slow) Pullback
+        if (sig === 0 && m15Er >= 0.30 && m15Er <= 0.72) {
+          const m3Es = m3.emaSlow[i3];
+          if (m30C > m30Ef && m30Ef > m30Es && m15Ef > m15Es &&
+              m3.l[i3] <= m3Es && m3C > m15Es && m3Rsi <= 44.0 &&
+              m3C > m3O && m1Bull) {
+            sig = 1;
+            setupKind = 5;
+          } else if (m30C < m30Ef && m30Ef < m30Es && m15Ef < m15Es &&
+                     m3.h[i3] >= m3Es && m3C < m15Es && m3Rsi >= 56.0 &&
+                     m3C < m3O && m1Bear) {
+            sig = -1;
+            setupKind = 5;
           }
         }
       }
@@ -958,6 +1059,7 @@ function runBacktest(symbol, rawParams = {}) {
       avgHoldMins: trades > 0 ? Number((sumHoldBars / trades).toFixed(1)) : 0,
       activeHours,
       tradingDays: dailyCount,
+      tradesPerDay: dailyCount > 0 ? Number((trades / dailyCount).toFixed(2)) : 0,
       dailyReturnOnBasePct: dailyCount > 0 ? Number(((((balance - p.initialBalance) / p.initialBalance) * 100.0) / dailyCount).toFixed(3)) : 0,
       avgDailyEquityPct: dailyCount > 0 ? Number(((dailyRetSum / dailyCount) * 100.0).toFixed(3)) : 0,
       byYear: byYearOut,

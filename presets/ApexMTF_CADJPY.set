@@ -1,20 +1,20 @@
-; Apex MTF Scalper v6.0 Preset — CADJPY (v6 Walk-Forward Optimal)
+; Apex MTF Scalper v7.0 Preset — CADJPY
 ; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26)
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=1.61
+InpRiskPercent=0.56
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=20.0
 InpDailyProfitTargetPct=0.00
-InpMaxAccountOpenTrades=10
-InpMaxConcurrentTrades=3
-InpMinSlotSpacingBarsM1=5
-InpMinSlotDistancePips=3.5
-InpEvaluateEveryM1Bar=false
+InpMaxAccountOpenTrades=16
+InpMaxConcurrentTrades=2
+InpMinSlotSpacingBarsM1=4
+InpMinSlotDistancePips=3.0
+InpEvaluateEveryM1Bar=true
 InpMaxSpreadPips=1.6
 InpMaxDailyLossPct=4.5
 InpUseBreakEven=false
@@ -42,7 +42,7 @@ InpM3_MaxAtrPips=5.50
 InpM3_MaxAtrBps=0.00
 InpM3_StretchAtrM15=1.70
 InpM3_MaxStretchAtrM15=3.20
-InpM3_OversoldRsi=38.0
+InpM3_OversoldRsi=39.0
 InpM3_DonchianBars=20
 InpM3_MaxBoxAtrM15=3.50
 InpRange_MaxER=0.24

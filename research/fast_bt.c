@@ -1,7 +1,7 @@
 /*
  * fast_bt.c — High-speed strictly causal multi-timeframe (M1/M3/M15/M30) scalping backtest engine.
  *
- * Strategy Architecture (Apex MTF Scalper v3 — 24/5 Continuous Multi-Slot Edition):
+ * Strategy Architecture (Apex MTF Scalper v7 — 24/5 High-Frequency Multi-Slot Edition):
  *   - Mode 0 (CalmSnap): Macro M30 + M15 + ER10 anti-waterfall + Calm M3 ATR
  *                        + Value Dislocation + RSI(9) + M3 absorption candle + M1 confirm.
  *   - Mode 1 (ImpulseBO): Macro M30 + M15 strict stack + ER10 trend efficiency
@@ -9,6 +9,9 @@
  *   - Mode 2 (Hybrid): CalmSnap + ImpulseBO.
  *   - Mode 3 (Snap+Range): CalmSnap + Quiet-Session RangeRevert (low-ER equilibrium reversion).
  *   - Mode 4 (AllWeather): CalmSnap + ImpulseBO + RangeRevert (24/5 continuous multi-regime).
+ *   - Mode 5 (WickSnap): 2-bar closed M3 wick & RSI extreme snapback.
+ *   - Mode 6 (Wick+Range): WickSnap + trend-guarded WickRange reversion.
+ *   - Mode 7 (TrendPulse): CloseSnap + RangeRevert + active-trend M3 EMA(slow) pullback.
  *
  * Compile:
  *   gcc -O3 -Wall -Wextra -shared -fPIC -o research/fast_bt.so research/fast_bt.c -lm
@@ -52,7 +55,7 @@ typedef struct {
     int32_t ema_slow_m3;
     double min_atr_m3_pips;
     double max_atr_m3_pips;
-    int32_t entry_mode;          /* 0=CalmSnap, 1=ImpulseBO, 2=Hybrid, 3=Snap+Range, 4=AllWeather */
+    int32_t entry_mode;          /* 0=CalmSnap, 1=ImpulseBO, 2=Hybrid, 3=Snap+Range, 4=AllWeather, 5=WickSnap, 6=Wick+Range, 7=TrendPulse */
     double stretch_atr_m15;      /* CalmSnap: M3 close distance beyond M15 EMA_fast */
     double oversold_rsi_m3;      /* CalmSnap/RangeRevert: M3 RSI(9) threshold */
     int32_t donchian_bars_m3;    /* ImpulseBO: lookback closed M3 bars */
@@ -114,7 +117,7 @@ typedef struct {
     double pnl;
     double equity_after;
     int32_t exit_reason; /* 0=SL, 1=TP, 2=BE, 3=EOD */
-    int32_t setup_kind;  /* 0=CalmSnap, 1=ImpulseBO, 2=RangeRevert, 3=Baseline */
+    int32_t setup_kind;  /* 0=CalmSnap, 1=ImpulseBO, 2=RangeRevert, 3=Baseline, 4=WickSnap, 5=TrendPull */
     int32_t hold_bars;
 } TradeRec;
 
@@ -639,7 +642,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
             if (i - last_exit_i < 1) continue;
         }
 
-        /* Phase C: 5-Mode Unified Causal MTF Signal Router */
+        /* Phase C: 8-Mode Unified Causal MTF Signal Router */
         int sig = 0;
         int setup_kind = 3;
 
@@ -778,6 +781,107 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                                m3_c < m3_o && m1_bear) {
                         sig = -1;
                         setup_kind = 2;
+                    }
+                }
+            }
+
+            /* 4. Mode 5 (WickSnap) & Mode 6 (Wick+Range): 2-Bar Closed M3 Wick & RSI Extremes */
+            if (sig == 0 && (p->entry_mode == 5 || p->entry_mode == 6) && m15_atr > 0.0 && i3 >= 2) {
+                double m3_l_min = m3->l[i3] < m3->l[i3 - 1] ? m3->l[i3] : m3->l[i3 - 1];
+                double m3_h_max = m3->h[i3] > m3->h[i3 - 1] ? m3->h[i3] : m3->h[i3 - 1];
+                double m3_rsi_min = m3_rsi < m3->rsi_fast[i3 - 1] ? m3_rsi : m3->rsi_fast[i3 - 1];
+                double m3_rsi_max = m3_rsi > m3->rsi_fast[i3 - 1] ? m3_rsi : m3->rsi_fast[i3 - 1];
+                if (m15_er <= p->max_er_m15) {
+                    if (m30_ef > m30_es && m30_slope >= p->min_slope_m30_pips &&
+                        m15_ef >= m15_es - p->m15_trend_tol_atr * m15_atr &&
+                        m3_l_min < m15_ef - p->stretch_atr_m15 * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
+                        m3_rsi_min <= p->oversold_rsi_m3 &&
+                        m3_c > m3_o && m1_bull) {
+                        sig = 1;
+                        setup_kind = 4;
+                    } else if (m30_ef < m30_es && m30_slope <= -p->min_slope_m30_pips &&
+                               m15_ef <= m15_es + p->m15_trend_tol_atr * m15_atr &&
+                               m3_h_max > m15_ef + p->stretch_atr_m15 * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
+                               m3_rsi_max >= (100.0 - p->oversold_rsi_m3) &&
+                               m3_c < m3_o && m1_bear) {
+                        sig = -1;
+                        setup_kind = 4;
+                    }
+                }
+                if (sig == 0 && p->entry_mode == 6 && m15_er <= p->range_max_er_m15) {
+                    if ((!p->range_trend_guard || (m30_ef >= m30_es - 0.25 * m15_atr && m30_slope >= -0.30)) &&
+                        m3_l_min < m15_ef - p->range_stretch_atr_m15 * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
+                        m3_rsi_min <= p->oversold_rsi_m3 &&
+                        m3_c > m3_o && m1_bull) {
+                        sig = 1;
+                        setup_kind = 2;
+                    } else if ((!p->range_trend_guard || (m30_ef <= m30_es + 0.25 * m15_atr && m30_slope <= 0.30)) &&
+                               m3_h_max > m15_ef + p->range_stretch_atr_m15 * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
+                               m3_rsi_max >= (100.0 - p->oversold_rsi_m3) &&
+                               m3_c < m3_o && m1_bear) {
+                        sig = -1;
+                        setup_kind = 2;
+                    }
+                }
+            }
+
+            /* 5. Mode 7 (TrendPulse 24/5): CloseSnap + RangeRevert + Active-Trend M3 EMA21 Pullback */
+            if (sig == 0 && p->entry_mode == 7 && m15_atr > 0.0) {
+                /* 7A: CloseSnap */
+                if (m15_er <= p->max_er_m15) {
+                    if (m30_ef > m30_es && (p->min_slope_m30_pips <= 0.0 || m30_slope >= p->min_slope_m30_pips) &&
+                        m15_ef >= m15_es - p->m15_trend_tol_atr * m15_atr &&
+                        m3_c < m15_ef - p->stretch_atr_m15 * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
+                        m3_rsi <= p->oversold_rsi_m3 &&
+                        m3_c > m3_o && m1_bull) {
+                        sig = 1;
+                        setup_kind = 0;
+                    } else if (m30_ef < m30_es && (p->min_slope_m30_pips <= 0.0 || m30_slope <= -p->min_slope_m30_pips) &&
+                               m15_ef <= m15_es + p->m15_trend_tol_atr * m15_atr &&
+                               m3_c > m15_ef + p->stretch_atr_m15 * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
+                               m3_rsi >= (100.0 - p->oversold_rsi_m3) &&
+                               m3_c < m3_o && m1_bear) {
+                        sig = -1;
+                        setup_kind = 0;
+                    }
+                }
+                /* 7B: RangeRevert */
+                if (sig == 0 && m15_er <= p->range_max_er_m15) {
+                    if ((!p->range_trend_guard || (m30_ef >= m30_es - 0.25 * m15_atr && m30_slope >= -0.30)) &&
+                        m3_c < m15_ef - p->range_stretch_atr_m15 * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
+                        m3_rsi <= p->oversold_rsi_m3 &&
+                        m3_c > m3_o && m1_bull) {
+                        sig = 1;
+                        setup_kind = 2;
+                    } else if ((!p->range_trend_guard || (m30_ef <= m30_es + 0.25 * m15_atr && m30_slope <= 0.30)) &&
+                               m3_c > m15_ef + p->range_stretch_atr_m15 * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
+                               m3_rsi >= (100.0 - p->oversold_rsi_m3) &&
+                               m3_c < m3_o && m1_bear) {
+                        sig = -1;
+                        setup_kind = 2;
+                    }
+                }
+                /* 7C: Active-Trend M3 EMA(slow) Pullback */
+                if (sig == 0 && m15_er >= 0.30 && m15_er <= 0.72) {
+                    double m3_es = m3->ema_slow[i3];
+                    if (m30_c > m30_ef && m30_ef > m30_es && m15_ef > m15_es &&
+                        m3->l[i3] <= m3_es && m3_c > m15_es && m3_rsi <= 44.0 &&
+                        m3_c > m3_o && m1_bull) {
+                        sig = 1;
+                        setup_kind = 5;
+                    } else if (m30_c < m30_ef && m30_ef < m30_es && m15_ef < m15_es &&
+                               m3->h[i3] >= m3_es && m3_c < m15_es && m3_rsi >= 56.0 &&
+                               m3_c < m3_o && m1_bear) {
+                        sig = -1;
+                        setup_kind = 5;
                     }
                 }
             }

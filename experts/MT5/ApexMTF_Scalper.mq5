@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //|                                              ApexMTF_Scalper.mq5 |
-//|   v6.0 — 24/5 Profit-Vault 14-Pair MTF Scalper (M1+M3 | M15+M30)  |
-//|   Walk-Forward Validated 2022-2026 (+11,150p | +2.333%/day Vault) |
+//|   v7.0 — 24/5 High-Freq Profit-Vault 14-Pair MTF (M1+M3|M15+M30) |
+//|   Walk-Forward Validated 2022-2026 (+21,620p | 11.6t/d | 24.99DD)|
 //+------------------------------------------------------------------+
 #property copyright "Apex MTF Scalper Quantitative Research"
-#property version   "6.00"
-#property description "24/5 Profit-Vault 14-Pair Multi-Slot M1+M3 Scalping EA with M15+M30 Alignment, Waterfall Cap, Trend-Guarded RangeRevert, 30p TP / 20p SL, and Auto Presets."
+#property version   "7.00"
+#property description "24/5 High-Frequency Profit-Vault 14-Pair Multi-Slot M1+M3 Scalping EA (8-Mode Causal Router: CalmSnap, ImpulseBO, RangeRevert, WickSnap, TrendPulse), 30p TP / 20p SL, and Auto Presets."
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -18,28 +18,31 @@ enum ENUM_GOLD_PIP_MODE
 
 enum ENUM_ENTRY_MODE
 {
-   MODE_CALMSNAP   = 0, // CalmSnap (Macro Value Snapback)
-   MODE_IMPULSEBO  = 1, // ImpulseBO (Calm Donchian Breakout)
-   MODE_HYBRID     = 2, // Hybrid (CalmSnap + ImpulseBO)
-   MODE_SNAP_RANGE = 3, // Snap+Range (24/5 Continuous: CalmSnap + RangeRevert)
-   MODE_ALLWEATHER = 4  // AllWeather (24/5 Continuous: Snap + BO + RangeRevert)
+   MODE_CALMSNAP    = 0, // CalmSnap (Macro Value Snapback)
+   MODE_IMPULSEBO   = 1, // ImpulseBO (Calm Donchian Breakout)
+   MODE_HYBRID      = 2, // Hybrid (CalmSnap + ImpulseBO)
+   MODE_SNAP_RANGE  = 3, // Snap+Range (24/5 Continuous: CalmSnap + RangeRevert)
+   MODE_ALLWEATHER  = 4, // AllWeather (24/5 Continuous: Snap + BO + RangeRevert)
+   MODE_WICKSNAP    = 5, // WickSnap (2-Bar M3 Wick & RSI Snapback)
+   MODE_WICK_RANGE  = 6, // Wick+Range (24/5 WickSnap + WickRange)
+   MODE_TREND_PULSE = 7  // TrendPulse 24/5 (Snap + Range + M3 EMA21 Pullback)
 };
 
-//--- Inputs: General, Profit-Vault Risk & v6 Multi-Slot Controls
-input bool               InpAutoSymbolPreset     = true;          // Auto-load v6 walk-forward preset by symbol name
+//--- Inputs: General, Profit-Vault Risk & v7 Multi-Slot Controls
+input bool               InpAutoSymbolPreset     = true;          // Auto-load v7 walk-forward preset by symbol name
 input bool               InpUsePresetRisk        = true;          // Use IS-calibrated risk % per symbol when auto-preset is on
 input ENUM_GOLD_PIP_MODE InpGoldPipMode          = GOLD_PIP_010;  // Gold (XAUUSD) pip scale
 input double             InpTakeProfitPips       = 30.0;          // Take Profit (pips)
 input double             InpStopLossPips         = 20.0;          // Stop Loss (pips)
-input double             InpRiskPercent          = 2.30;          // Manual risk per slot (% sizing capital; 0 = Fixed Lots)
+input double             InpRiskPercent          = 0.60;          // Manual risk per slot (% sizing capital; 0 = Fixed Lots)
 input double             InpFixedLots            = 0.0;           // Fixed Lots per slot (used only if RiskPercent <= 0)
 input double             InpBaseCapital          = 0.0;           // Profit-Vault base capital (0 = snapshot equity on OnInit)
 input double             InpProfitReinvestPct    = 20.0;          // Reinvest % of gains above base (20 = 80% vaulted, 100 = full compound)
 input double             InpDailyProfitTargetPct = 0.0;           // Optional daily realized profit target lock (%, 0 = uncapped)
-input int                InpMaxAccountOpenTrades = 10;             // Max concurrent open trades across ALL charts with this Magic
-input int                InpMaxConcurrentTrades  = 2;             // Max concurrent same-direction slots on this symbol (1-8)
-input int                InpMinSlotSpacingBarsM1 = 5;             // Min M1 bars between consecutive entries
-input double             InpMinSlotDistancePips  = 3.5;           // Min price spacing between open slots (pips, 0 = off)
+input int                InpMaxAccountOpenTrades = 16;            // Max concurrent open trades across ALL charts with this Magic
+input int                InpMaxConcurrentTrades  = 4;             // Max concurrent same-direction slots on this symbol (1-8)
+input int                InpMinSlotSpacingBarsM1 = 2;             // Min M1 bars between consecutive entries
+input double             InpMinSlotDistancePips  = 2.0;           // Min price spacing between open slots (pips, 0 = off)
 input bool               InpEvaluateEveryM1Bar   = true;          // Evaluate every M1 bar open (false = fresh M3 close only)
 input double             InpMaxSpreadPips        = 2.0;           // Max allowed spread (pips)
 input double             InpMaxDailyLossPct      = 4.5;           // Account daily realized loss circuit breaker (%)
@@ -76,10 +79,10 @@ input double             InpM3_MaxAtrPips        = 4.50;          // M3 max ATR(
 input double             InpM3_MaxAtrBps         = 0.00;          // Adaptive price-scaled max M3 ATR (bps, 0 = off)
 input double             InpM3_StretchAtrM15     = 1.40;          // CalmSnap stretch beyond M15 Fast EMA (x M15 ATR14)
 input double             InpM3_MaxStretchAtrM15  = 3.20;          // Waterfall crash stretch cap (x M15 ATR14, 0 = off)
-input double             InpM3_OversoldRsi       = 34.0;          // CalmSnap/RangeRevert M3 RSI(9) threshold
+input double             InpM3_OversoldRsi       = 36.0;          // CalmSnap/RangeRevert M3 RSI(9) threshold
 input int                InpM3_DonchianBars      = 20;            // ImpulseBO M3 lookback bars
 input double             InpM3_MaxBoxAtrM15      = 3.50;          // ImpulseBO max box height (x M15 ATR14)
-input double             InpRange_MaxER          = 0.24;          // RangeRevert max Kaufman ER(10)
+input double             InpRange_MaxER          = 0.26;          // RangeRevert max Kaufman ER(10)
 input double             InpRange_StretchAtrM15  = 1.60;          // RangeRevert stretch beyond M15 Fast EMA (x M15 ATR14)
 input bool               InpRange_TrendGuard     = true;          // Guard RangeRevert from fighting active M30 trend
 
@@ -125,7 +128,7 @@ CTrade       g_trade;
 
 int g_hM30Fast = INVALID_HANDLE, g_hM30Slow = INVALID_HANDLE;
 int g_hM15Fast = INVALID_HANDLE, g_hM15Slow = INVALID_HANDLE, g_hM15Atr = INVALID_HANDLE;
-int g_hM3Atr   = INVALID_HANDLE, g_hM3Rsi   = INVALID_HANDLE;
+int g_hM3Atr   = INVALID_HANDLE, g_hM3Rsi   = INVALID_HANDLE, g_hM3Slow = INVALID_HANDLE;
 int g_hM1Rsi   = INVALID_HANDLE;
 
 double   g_pipSize        = 0.0001;
@@ -203,231 +206,231 @@ void LoadActiveConfig()
    string u = _Symbol;
    StringToUpper(u);
 
-   // v6.0 24/5 Profit-Vault 14-Pair Walk-Forward Frozen Presets (IS: 2022-2024, OOS: 2025-2026 through 2026-12-26)
+   // v7.0 24/5 High-Frequency Profit-Vault 14-Pair Walk-Forward Frozen Presets (IS: 2022-2024, OOS: 2025-2026 through 2026-12-26)
    if(StringFind(u, "EURUSD") >= 0)
    {
-      g_cfg.presetName      = "EURUSD v6 (735t | +600p | PF 1.07 | OOS+170p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.20;
+      g_cfg.presetName      = "EURUSD v7 (919t/0.59d | +620p | PF 1.06 | OOS-160p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.51;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = false;
+      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 3.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.25;
+      g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.00;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
-      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 3.8; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.1; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.3; g_cfg.rangeTrendGuard = true;
+      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 3.6; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.10; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 39.0;
+      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.30; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "GBPUSD") >= 0)
    {
-      g_cfg.presetName      = "GBPUSD v6 (526t | +830p | PF 1.14 | OOS-70p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.11;
+      g_cfg.presetName      = "GBPUSD v7 (1018t/0.66d | +1240p | PF 1.11 | OOS-190p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.80;
       g_cfg.maxSpreadPips   = 1.5;
-      g_cfg.entryMode       = MODE_CALMSNAP;
+      g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 50; g_cfg.m30Slow = 200; g_cfg.m30MinSlope = 0.0;
       g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.25;
-      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
-      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 3.8; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.4; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.6; g_cfg.rangeTrendGuard = true;
+      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.52;
+      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 5.2; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.65; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 41.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.80; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "USDJPY") >= 0)
    {
-      g_cfg.presetName      = "USDJPY v6 (1091t | +1180p | PF 1.09 | OOS-40p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.00;
+      g_cfg.presetName      = "USDJPY v7 (1391t/0.90d | +1280p | PF 1.08 | OOS-220p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.65;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.25;
+      g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.00;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 1.00;
-      g_cfg.m3MinAtr = 0.6; g_cfg.m3MaxAtr = 6.5; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.4; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 34.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.6; g_cfg.rangeTrendGuard = true;
+      g_cfg.m3MinAtr = 0.6; g_cfg.m3MaxAtr = 5.5; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.35; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 41.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.50; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(IsGoldSymbol(u))
    {
       g_cfg.presetName      = (InpGoldPipMode == GOLD_PIP_001)
                               ? "XAUUSD $0.01-pip (Warning: spread eats 60% of TP!)"
-                              : "XAUUSD v6 $0.10 (241t | +380p | PF 1.14 | OOS+120p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.20;
+                              : "XAUUSD v7 $0.10 (461t/0.30d | +580p | PF 1.11 | OOS-30p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.44;
       g_cfg.maxSpreadPips   = (InpGoldPipMode == GOLD_PIP_001) ? 30.0 : 3.0;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = false;
+      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 4.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
       g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.00;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
       g_cfg.m3MinAtr = 1.0; g_cfg.m3MaxAtr = 8.5; g_cfg.m3MaxAtrBps = 3.80;
-      g_cfg.m3StretchAtr = 1.1; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.3; g_cfg.rangeTrendGuard = true;
-      g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
+      g_cfg.m3StretchAtr = 1.00; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
+      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.20; g_cfg.rangeTrendGuard = true;
+      g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 18.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "AUDUSD") >= 0)
    {
-      g_cfg.presetName      = "AUDUSD v6 (450t | -50p | PF 0.99 | OOS-570p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.20;
+      g_cfg.presetName      = "AUDUSD v7 (470t/0.30d | +350p | PF 1.06 | OOS-490p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.32;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 50; g_cfg.m30Slow = 200; g_cfg.m30MinSlope = 0.0;
       g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.25;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
-      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 3.8; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.7; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.9; g_cfg.rangeTrendGuard = true;
+      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 3.6; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.70; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 39.0;
+      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.90; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "USDCAD") >= 0)
    {
-      g_cfg.presetName      = "USDCAD v6 (688t | +1390p | PF 1.18 | OOS+650p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.40;
+      g_cfg.presetName      = "USDCAD v7 (3673t/2.37d | +5990p | PF 1.14 | OOS+2800p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.60;
       g_cfg.maxSpreadPips   = 1.5;
-      g_cfg.entryMode       = MODE_CALMSNAP;
+      g_cfg.entryMode       = MODE_TREND_PULSE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = false;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
       g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.25;
-      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
-      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 3.8; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.1; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 34.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.3; g_cfg.rangeTrendGuard = true;
+      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.44;
+      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 3.6; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 0.95; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 36.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.10; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "USDCHF") >= 0)
    {
-      g_cfg.presetName      = "USDCHF v6 (712t | +610p | PF 1.07 | OOS-30p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.42;
+      g_cfg.presetName      = "USDCHF v7 (954t/0.62d | +820p | PF 1.07 | OOS-410p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.69;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 50; g_cfg.m30Slow = 200; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.25;
-      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.55;
-      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 4.5; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.7; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.9; g_cfg.rangeTrendGuard = true;
+      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.00;
+      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.52;
+      g_cfg.m3MinAtr = 0.4; g_cfg.m3MaxAtr = 5.2; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.65; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 36.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.80; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "NZDUSD") >= 0)
    {
-      g_cfg.presetName      = "NZDUSD v6 (435t | +700p | PF 1.14 | OOS-240p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.59;
+      g_cfg.presetName      = "NZDUSD v7 (792t/0.51d | +410p | PF 1.04 | OOS-570p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.60;
       g_cfg.maxSpreadPips   = 1.5;
-      g_cfg.entryMode       = MODE_CALMSNAP;
+      g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 50; g_cfg.m30Slow = 200; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.00;
-      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
-      g_cfg.m3MinAtr = 0.3; g_cfg.m3MaxAtr = 3.8; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.7; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.9; g_cfg.rangeTrendGuard = true;
+      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.25;
+      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.44;
+      g_cfg.m3MinAtr = 0.3; g_cfg.m3MaxAtr = 4.8; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.65; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 41.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.80; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "EURJPY") >= 0)
    {
-      g_cfg.presetName      = "EURJPY v6 (525t | +1700p | PF 1.30 | OOS+750p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.59;
+      g_cfg.presetName      = "EURJPY v7 (985t/0.64d | +2800p | PF 1.26 | OOS+1080p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.99;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.00;
+      g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.25;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 1.00;
-      g_cfg.m3MinAtr = 0.6; g_cfg.m3MaxAtr = 6.5; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.7; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.9; g_cfg.rangeTrendGuard = true;
+      g_cfg.m3MinAtr = 0.6; g_cfg.m3MaxAtr = 7.0; g_cfg.m3MaxAtrBps = 4.80;
+      g_cfg.m3StretchAtr = 1.65; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 36.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.80; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "GBPJPY") >= 0)
    {
-      g_cfg.presetName      = "GBPJPY v6 (841t | +2030p | PF 1.22 | OOS+950p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.41;
+      g_cfg.presetName      = "GBPJPY v7 (1198t/0.77d | +3540p | PF 1.27 | OOS+1990p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.92;
       g_cfg.maxSpreadPips   = 1.9;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
       g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.00;
-      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.55;
-      g_cfg.m3MinAtr = 0.8; g_cfg.m3MaxAtr = 9.0; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.4; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 34.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.6; g_cfg.rangeTrendGuard = true;
+      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.58;
+      g_cfg.m3MinAtr = 0.8; g_cfg.m3MaxAtr = 8.0; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.35; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 36.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.50; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "AUDJPY") >= 0)
    {
-      g_cfg.presetName      = "AUDJPY v6 (452t | +1010p | PF 1.20 | OOS+540p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.23;
+      g_cfg.presetName      = "AUDJPY v7 (1671t/1.08d | +2730p | PF 1.14 | OOS+1480p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.45;
       g_cfg.maxSpreadPips   = 1.6;
-      g_cfg.entryMode       = MODE_CALMSNAP;
+      g_cfg.entryMode       = MODE_WICK_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = false;
-      g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.25;
+      g_cfg.maxPositions    = 4; g_cfg.minSpacingBars = 2; g_cfg.minSlotDistPips = 2.0; g_cfg.evalEveryM1 = true;
+      g_cfg.m30Fast = 12; g_cfg.m30Slow = 48; g_cfg.m30MinSlope = 0.0;
+      g_cfg.m15Fast = 8; g_cfg.m15Slow = 32; g_cfg.m15TolAtr = 0.00;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 1.00;
       g_cfg.m3MinAtr = 0.6; g_cfg.m3MaxAtr = 5.5; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.7; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.9; g_cfg.rangeTrendGuard = true;
+      g_cfg.m3StretchAtr = 1.65; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 36.0;
+      g_cfg.rangeMaxEr = 0.26; g_cfg.rangeStretchAtr = 1.80; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "CADJPY") >= 0)
    {
-      g_cfg.presetName      = "CADJPY v6 (428t | +690p | PF 1.14 | OOS+190p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.61;
+      g_cfg.presetName      = "CADJPY v7 (616t/0.40d | +930p | PF 1.13 | OOS+270p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.56;
       g_cfg.maxSpreadPips   = 1.6;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = false;
+      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 3.0; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.0;
       g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.00;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 1.00;
       g_cfg.m3MinAtr = 0.6; g_cfg.m3MaxAtr = 5.5; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.7; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.9; g_cfg.rangeTrendGuard = true;
+      g_cfg.m3StretchAtr = 1.70; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 39.0;
+      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.90; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "EURGBP") >= 0)
    {
-      g_cfg.presetName      = "EURGBP v6 (545t | +50p | PF 1.01 | OOS-260p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.20;
+      g_cfg.presetName      = "EURGBP v7 (558t/0.36d | +40p | PF 1.01 | OOS-390p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.30;
       g_cfg.maxSpreadPips   = 1.5;
-      g_cfg.entryMode       = MODE_SNAP_RANGE;
+      g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
+      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 50; g_cfg.m30Slow = 200; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.00;
+      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.25;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.55;
-      g_cfg.m3MinAtr = 0.3; g_cfg.m3MaxAtr = 3.8; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.7; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 38.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.9; g_cfg.rangeTrendGuard = true;
+      g_cfg.m3MinAtr = 0.3; g_cfg.m3MaxAtr = 3.6; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.70; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 35.0;
+      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.90; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "EURCHF") >= 0)
    {
-      g_cfg.presetName      = "EURCHF v6 (799t | +370p | PF 1.04 | OOS-160p)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.20;
+      g_cfg.presetName      = "EURCHF v7 (459t/0.30d | +520p | PF 1.10 | OOS+210p)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 0.30;
       g_cfg.maxSpreadPips   = 1.5;
-      g_cfg.entryMode       = MODE_CALMSNAP;
+      g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
-      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = false;
+      g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
       g_cfg.m30Fast = 50; g_cfg.m30Slow = 200; g_cfg.m30MinSlope = 0.0;
-      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.00;
-      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.55;
-      g_cfg.m3MinAtr = 0.3; g_cfg.m3MaxAtr = 4.5; g_cfg.m3MaxAtrBps = 0.00;
-      g_cfg.m3StretchAtr = 1.1; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 34.0;
-      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.3; g_cfg.rangeTrendGuard = true;
+      g_cfg.m15Fast = 20; g_cfg.m15Slow = 80; g_cfg.m15TolAtr = 0.25;
+      g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
+      g_cfg.m3MinAtr = 0.3; g_cfg.m3MaxAtr = 3.6; g_cfg.m3MaxAtrBps = 0.00;
+      g_cfg.m3StretchAtr = 1.70; g_cfg.m3MaxStretchAtr = 3.2; g_cfg.m3RsiExtreme = 39.0;
+      g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.90; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
 }
@@ -607,7 +610,7 @@ void UpdateHUD(int openCount, int acctOpen, double todayPct, double spreadPips, 
    string evalTag = g_cfg.evalEveryM1 ? "Every M1" : "Fresh M3";
 
    string lines[9];
-   lines[0] = "APEX MTF SCALPER v6.0 (MT5 • 24/5 Profit-Vault)";
+   lines[0] = "APEX MTF SCALPER v7.0 (MT5 • 24/5 High-Freq Profit-Vault)";
    lines[1] = "Preset: " + g_cfg.presetName;
    lines[2] = StringFormat("TP/SL: %.1fp / %.1fp | Risk: %.2f%%/slot | Vault Reinv: %.0f%%", InpTakeProfitPips, InpStopLossPips, g_cfg.riskPct, InpProfitReinvestPct);
    lines[3] = StringFormat("Slots: %d/%d sym | %d/%d acct | Dist >= %.1fp | Eval: %s", openCount, g_cfg.maxPositions, acctOpen, InpMaxAccountOpenTrades, g_cfg.minSlotDistPips, evalTag);
@@ -654,20 +657,22 @@ int OnInit()
    g_hM15Atr  = iATR(_Symbol, PERIOD_M15, 14);
    g_hM3Atr   = iATR(_Symbol, PERIOD_M3, 14);
    g_hM3Rsi   = iRSI(_Symbol, PERIOD_M3, 9, PRICE_CLOSE);
+   g_hM3Slow  = iMA(_Symbol, PERIOD_M3, g_cfg.m3Slow, 0, MODE_EMA, PRICE_CLOSE);
    g_hM1Rsi   = iRSI(_Symbol, PERIOD_M1, 9, PRICE_CLOSE);
 
    if(g_hM30Fast == INVALID_HANDLE || g_hM30Slow == INVALID_HANDLE ||
       g_hM15Fast == INVALID_HANDLE || g_hM15Slow == INVALID_HANDLE ||
       g_hM15Atr  == INVALID_HANDLE || g_hM3Atr   == INVALID_HANDLE ||
-      g_hM3Rsi   == INVALID_HANDLE || g_hM1Rsi   == INVALID_HANDLE)
+      g_hM3Rsi   == INVALID_HANDLE || g_hM3Slow  == INVALID_HANDLE ||
+      g_hM1Rsi   == INVALID_HANDLE)
    {
-      Print("ApexMTF_Scalper v6: Failed to initialize indicator handles.");
+      Print("ApexMTF_Scalper v7: Failed to initialize indicator handles.");
       return INIT_FAILED;
    }
 
    g_dayStartEquity = AccountInfoDouble(ACCOUNT_EQUITY);
    g_lastStatus = "Ready (Attach to M1 chart)";
-   PrintFormat("ApexMTF_Scalper v6 MT5 initialized on %s | Preset=%s | Risk=%.2f%% | VaultReinv=%.0f%% Base=%.2f | Slots=%d/%d | PipSize=%.5f",
+   PrintFormat("ApexMTF_Scalper v7 MT5 initialized on %s | Preset=%s | Risk=%.2f%% | VaultReinv=%.0f%% Base=%.2f | Slots=%d/%d | PipSize=%.5f",
                _Symbol, g_cfg.presetName, g_cfg.riskPct, InpProfitReinvestPct, g_baseCapital, g_cfg.maxPositions, InpMaxAccountOpenTrades, g_pipSize);
    return INIT_SUCCEEDED;
 }
@@ -681,6 +686,7 @@ void OnDeinit(const int reason)
    IndicatorRelease(g_hM15Atr);
    IndicatorRelease(g_hM3Atr);
    IndicatorRelease(g_hM3Rsi);
+   IndicatorRelease(g_hM3Slow);
    IndicatorRelease(g_hM1Rsi);
    ObjectsDeleteAll(0, "ApexHUD_");
 }
@@ -783,15 +789,18 @@ void OnTick()
       return;
    }
 
-   double m15Ef = 0.0, m15Es = 0.0, m15Atr = 0.0, m3Rsi = 50.0, m1Rsi1 = 50.0, m1Rsi2 = 50.0;
+   double m15Ef = 0.0, m15Es = 0.0, m15Atr = 0.0, m3Rsi = 50.0, m3RsiPrev = 50.0, m1Rsi1 = 50.0, m1Rsi2 = 50.0;
    if(!CopyOne(g_hM15Fast, 0, s15, m15Ef) || !CopyOne(g_hM15Slow, 0, s15, m15Es) ||
       !CopyOne(g_hM15Atr,  0, s15, m15Atr) || !CopyOne(g_hM3Rsi, 0, s3, m3Rsi) ||
+      !CopyOne(g_hM3Rsi,   0, s3 + 1, m3RsiPrev) ||
       !CopyOne(g_hM1Rsi,   0, 1, m1Rsi1) || !CopyOne(g_hM1Rsi, 0, 2, m1Rsi2) || m15Atr <= 0.0)
       return;
 
    double m30C  = iClose(_Symbol, PERIOD_M30, s30);
    double m15C  = iClose(_Symbol, PERIOD_M15, s15);
    double m3O   = iOpen(_Symbol, PERIOD_M3, s3);
+   double m3H   = iHigh(_Symbol, PERIOD_M3, s3);
+   double m3L   = iLow(_Symbol, PERIOD_M3, s3);
    double m3Cpr = iClose(_Symbol, PERIOD_M3, s3 + 1);
    double m30SlopePips = (m30Ef - m30EfPrev) / g_pipSize;
 
@@ -883,6 +892,91 @@ void OnTick()
       }
    }
 
+   // 4. Mode 5 (WickSnap) & Mode 6 (Wick+Range): 2-Bar Closed M3 Wick & RSI Extremes
+   if(sig == 0 && (g_cfg.entryMode == MODE_WICKSNAP || g_cfg.entryMode == MODE_WICK_RANGE))
+   {
+      double m3LPrev = iLow(_Symbol, PERIOD_M3, s3 + 1);
+      double m3HPrev = iHigh(_Symbol, PERIOD_M3, s3 + 1);
+      double m3LMin  = (m3L < m3LPrev) ? m3L : m3LPrev;
+      double m3HMax  = (m3H > m3HPrev) ? m3H : m3HPrev;
+      double m3RsiMin = (m3Rsi < m3RsiPrev) ? m3Rsi : m3RsiPrev;
+      double m3RsiMax = (m3Rsi > m3RsiPrev) ? m3Rsi : m3RsiPrev;
+      if(m15Er <= g_cfg.m15MaxEr)
+      {
+         if(m30Ef > m30Es && m30SlopePips >= g_cfg.m30MinSlope &&
+            m15Ef >= m15Es - g_cfg.m15TolAtr * m15Atr &&
+            m3LMin < m15Ef - g_cfg.m3StretchAtr * m15Atr &&
+            (g_cfg.m3MaxStretchAtr <= 0.0 || m3C >= m15Ef - g_cfg.m3MaxStretchAtr * m15Atr) &&
+            m3RsiMin <= g_cfg.m3RsiExtreme && m3C > m3O && m1Bull)
+         { sig = 1; setupTag = "WickSnap"; }
+         else if(m30Ef < m30Es && m30SlopePips <= -g_cfg.m30MinSlope &&
+                 m15Ef <= m15Es + g_cfg.m15TolAtr * m15Atr &&
+                 m3HMax > m15Ef + g_cfg.m3StretchAtr * m15Atr &&
+                 (g_cfg.m3MaxStretchAtr <= 0.0 || m3C <= m15Ef + g_cfg.m3MaxStretchAtr * m15Atr) &&
+                 m3RsiMax >= (100.0 - g_cfg.m3RsiExtreme) && m3C < m3O && m1Bear)
+         { sig = -1; setupTag = "WickSnap"; }
+      }
+      if(sig == 0 && g_cfg.entryMode == MODE_WICK_RANGE && m15Er <= g_cfg.rangeMaxEr)
+      {
+         if((!g_cfg.rangeTrendGuard || (m30Ef >= m30Es - 0.25 * m15Atr && m30SlopePips >= -0.30)) &&
+            m3LMin < m15Ef - g_cfg.rangeStretchAtr * m15Atr &&
+            (g_cfg.m3MaxStretchAtr <= 0.0 || m3C >= m15Ef - g_cfg.m3MaxStretchAtr * m15Atr) &&
+            m3RsiMin <= g_cfg.m3RsiExtreme && m3C > m3O && m1Bull)
+         { sig = 1; setupTag = "RangeRevert"; }
+         else if((!g_cfg.rangeTrendGuard || (m30Ef <= m30Es + 0.25 * m15Atr && m30SlopePips <= 0.30)) &&
+                 m3HMax > m15Ef + g_cfg.rangeStretchAtr * m15Atr &&
+                 (g_cfg.m3MaxStretchAtr <= 0.0 || m3C <= m15Ef + g_cfg.m3MaxStretchAtr * m15Atr) &&
+                 m3RsiMax >= (100.0 - g_cfg.m3RsiExtreme) && m3C < m3O && m1Bear)
+         { sig = -1; setupTag = "RangeRevert"; }
+      }
+   }
+
+   // 5. Mode 7 (TrendPulse 24/5): CloseSnap + RangeRevert + Active-Trend M3 EMA(slow) Pullback
+   if(sig == 0 && g_cfg.entryMode == MODE_TREND_PULSE)
+   {
+      if(m15Er <= g_cfg.m15MaxEr)
+      {
+         if(m30Ef > m30Es && (g_cfg.m30MinSlope <= 0.0 || m30SlopePips >= g_cfg.m30MinSlope) &&
+            m15Ef >= m15Es - g_cfg.m15TolAtr * m15Atr &&
+            m3C < m15Ef - g_cfg.m3StretchAtr * m15Atr &&
+            (g_cfg.m3MaxStretchAtr <= 0.0 || m3C >= m15Ef - g_cfg.m3MaxStretchAtr * m15Atr) &&
+            m3Rsi <= g_cfg.m3RsiExtreme && m3C > m3O && m1Bull)
+         { sig = 1; setupTag = "CalmSnap"; }
+         else if(m30Ef < m30Es && (g_cfg.m30MinSlope <= 0.0 || m30SlopePips <= -g_cfg.m30MinSlope) &&
+                 m15Ef <= m15Es + g_cfg.m15TolAtr * m15Atr &&
+                 m3C > m15Ef + g_cfg.m3StretchAtr * m15Atr &&
+                 (g_cfg.m3MaxStretchAtr <= 0.0 || m3C <= m15Ef + g_cfg.m3MaxStretchAtr * m15Atr) &&
+                 m3Rsi >= (100.0 - g_cfg.m3RsiExtreme) && m3C < m3O && m1Bear)
+         { sig = -1; setupTag = "CalmSnap"; }
+      }
+      if(sig == 0 && m15Er <= g_cfg.rangeMaxEr)
+      {
+         if((!g_cfg.rangeTrendGuard || (m30Ef >= m30Es - 0.25 * m15Atr && m30SlopePips >= -0.30)) &&
+            m3C < m15Ef - g_cfg.rangeStretchAtr * m15Atr &&
+            (g_cfg.m3MaxStretchAtr <= 0.0 || m3C >= m15Ef - g_cfg.m3MaxStretchAtr * m15Atr) &&
+            m3Rsi <= g_cfg.m3RsiExtreme && m3C > m3O && m1Bull)
+         { sig = 1; setupTag = "RangeRevert"; }
+         else if((!g_cfg.rangeTrendGuard || (m30Ef <= m30Es + 0.25 * m15Atr && m30SlopePips <= 0.30)) &&
+                 m3C > m15Ef + g_cfg.rangeStretchAtr * m15Atr &&
+                 (g_cfg.m3MaxStretchAtr <= 0.0 || m3C <= m15Ef + g_cfg.m3MaxStretchAtr * m15Atr) &&
+                 m3Rsi >= (100.0 - g_cfg.m3RsiExtreme) && m3C < m3O && m1Bear)
+         { sig = -1; setupTag = "RangeRevert"; }
+      }
+      if(sig == 0 && m15Er >= 0.30 && m15Er <= 0.72)
+      {
+         double m3Es = 0.0;
+         if(CopyOne(g_hM3Slow, 0, s3, m3Es))
+         {
+            if(m30C > m30Ef && m30Ef > m30Es && m15Ef > m15Es &&
+               m3L <= m3Es && m3C > m15Es && m3Rsi <= 44.0 && m3C > m3O && m1Bull)
+            { sig = 1; setupTag = "TrendPull"; }
+            else if(m30C < m30Ef && m30Ef < m30Es && m15Ef < m15Es &&
+                    m3H >= m3Es && m3C < m15Es && m3Rsi >= 56.0 && m3C < m3O && m1Bear)
+            { sig = -1; setupTag = "TrendPull"; }
+         }
+      }
+   }
+
    if(sig == 0)
    {
       g_lastStatus = "Scanning 24/5 M1/M3/M15/M30";
@@ -913,7 +1007,7 @@ void OnTick()
 
    int digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
    double lots = CalculateLotSize(slDist);
-   string comment = "ApexMTFv6_" + setupTag;
+   string comment = "ApexMTFv7_" + setupTag;
 
    bool ok = false;
    if(sig == 1)

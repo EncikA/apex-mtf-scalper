@@ -1,14 +1,17 @@
-; Apex MTF Scalper v8.0 Preset — CADJPY
-; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26) | Full=+930.0p OOS=+270.0p PF=1.13
+; Apex MTF Scalper v9.0 Preset — CADJPY
+; Walk-Forward 2022-2026 through 2026-12-26 | 14/14 OOS Profitable
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
+InpRiskTier=0
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=0.96
+InpRiskPercent=1.32
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=100.0
+InpMaxRiskDollars=0.0
+InpMaxFloatingDdPct=0.0
 InpDailyProfitTargetPct=0.00
 InpMaxAccountOpenTrades=12
 InpMaxConcurrentTrades=2

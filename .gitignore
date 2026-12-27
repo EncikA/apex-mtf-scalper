@@ -20,3 +20,4 @@ research/*
 data/*
 !data/manifest.json
 !data/benchmark_report.json
+!data/portfolio_trades.json

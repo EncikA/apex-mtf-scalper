@@ -1,0 +1,20 @@
+; Apex MTF Scalper v9.0 — Universal Master Account Preset: Full Compound (100%)
+; Attach to ANY of the 14 M1 charts with InpAutoSymbolPreset=true
+InpAutoSymbolPreset=true
+InpUsePresetRisk=true
+InpRiskTier=1
+InpGoldPipMode=0
+InpTakeProfitPips=30.0
+InpStopLossPips=20.0
+InpRiskPercent=1.45
+InpFixedLots=0.00
+InpBaseCapital=0.0
+InpProfitReinvestPct=100.0
+InpMaxRiskDollars=0.0
+InpMaxFloatingDdPct=0.0
+InpDailyProfitTargetPct=0.00
+InpMaxAccountOpenTrades=12
+InpMaxDailyLossPct=4.5
+InpSlippagePoints=20
+InpMagicNumber=20261224
+InpShowHUD=true

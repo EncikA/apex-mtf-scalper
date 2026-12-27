@@ -1,21 +1,24 @@
-; Apex MTF Scalper v8.0 Preset — XAUUSD ($0.01/pip Micro Comparison)
-; IS: 2022-2024 | Unseen OOS: 2025-2026 (through 2026-12-26) | Full=+554.0p OOS=+6.0p PF=1.13
+; Apex MTF Scalper v9.0 Preset — XAUUSD (GOLD_PIP_001 — Warning)
+; Walk-Forward 2022-2026 through 2026-12-26 | 14/14 OOS Profitable
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
+InpRiskTier=0
 InpGoldPipMode=1
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=0.86
+InpRiskPercent=1.29
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=100.0
+InpMaxRiskDollars=0.0
+InpMaxFloatingDdPct=0.0
 InpDailyProfitTargetPct=0.00
 InpMaxAccountOpenTrades=12
 InpMaxConcurrentTrades=3
 InpMinSlotSpacingBarsM1=4
 InpMinSlotDistancePips=4.0
 InpEvaluateEveryM1Bar=true
-InpMaxSpreadPips=30.0
+InpMaxSpreadPips=22.4
 InpMaxDailyLossPct=4.5
 InpUseBreakEven=true
 InpBETriggerPips=16.0
@@ -38,7 +41,7 @@ InpM15_MaxER=0.42
 InpM3_EmaFast=9
 InpM3_EmaSlow=21
 InpM3_MinAtrPips=10.00
-InpM3_MaxAtrPips=78.00
+InpM3_MaxAtrPips=85.00
 InpM3_MaxAtrBps=4.30
 InpM3_StretchAtrM15=1.00
 InpM3_MaxStretchAtrM15=3.20
@@ -50,5 +53,5 @@ InpRange_StretchAtrM15=1.20
 InpRange_TrendGuard=true
 InpM1_EmaFast=9
 InpM1_MinBodyRatio=0.00
-InpM1_MaxRangePips=180.0
+InpM1_MaxRangePips=160.0
 InpM1_RequireMicroBreak=false

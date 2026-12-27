@@ -1,7 +1,7 @@
 /*
  * fast_bt.c — High-speed strictly causal multi-timeframe (M1/M3/M15/M30) scalping backtest engine.
  *
- * Strategy Architecture (Apex MTF Scalper v8 — 24/5 Full-Compounding Multi-Slot Edition):
+ * Strategy Architecture (Apex MTF Scalper v9 — 24/5 Shrinkage Risk-Parity 5-Tier Multi-Slot Edition):
  *   - Mode 0 (CalmSnap): Macro M30 + M15 + ER10 anti-waterfall + Calm M3 ATR
  *                        + Value Dislocation + RSI(9) + M3 absorption candle + M1 confirm.
  *   - Mode 1 (ImpulseBO): Macro M30 + M15 strict stack + ER10 trend efficiency
@@ -98,6 +98,7 @@ typedef struct {
     int32_t range_trend_guard;
     double reinvest_pct;
     double daily_profit_target_pct;
+    double max_risk_dollars;
 
     /* Strategy selector: 0=Apex MTF v5, 1=Baseline EMA(9/21) M1, 2=Baseline RSI(14) M1, 3=Baseline M1+M15 */
     int32_t strategy_type;
@@ -919,6 +920,9 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                         sizing_bal = p->initial_balance + (eff_reinv / 100.0) * (balance - p->initial_balance);
                     }
                     slots[s].risk_dollars = sizing_bal * (p->risk_pct / 100.0);
+                    if (p->max_risk_dollars > 0.0 && slots[s].risk_dollars > p->max_risk_dollars) {
+                        slots[s].risk_dollars = p->max_risk_dollars;
+                    }
                 } else {
                     slots[s].risk_dollars = balance * (p->risk_pct / 100.0);
                 }

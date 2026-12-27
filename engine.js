@@ -404,12 +404,16 @@ function runBacktest(symbol, rawParams = {}) {
     rangeTrendGuard: rawParams.rangeTrendGuard === undefined ? 1 : (rawParams.rangeTrendGuard === true || Number(rawParams.rangeTrendGuard) === 1 ? 1 : 0),
     reinvestPct: clampNum(rawParams.reinvestPct, 100.0, 0, 100),
     dailyProfitTargetPct: clampNum(rawParams.dailyProfitTargetPct, 0.0, 0, 50),
+    maxRiskDollars: clampNum(rawParams.maxRiskDollars, 0.0, 0, 100000000),
 
     strategyType: Math.round(clampNum(rawParams.strategyType, 0, 0, 3)),
 
     startUtc: parseDateToUtcSec(rawParams.startUtc || rawParams.startDate, false),
     endUtc: parseDateToUtcSec(rawParams.endUtc || rawParams.endDate, true),
   };
+
+  const fastMode = Boolean(rawParams.fastMode);
+  const TS_OOS = 1735689600; // 2025-01-01T00:00:00Z
 
   ensureEmas(ds, p);
 
@@ -432,6 +436,8 @@ function runBacktest(symbol, rawParams = {}) {
   let wins = 0;
   let losses = 0;
   let beTrades = 0;
+  let tpTrades = 0;
+  let slTrades = 0;
   let longs = 0;
   let shorts = 0;
   let gpPips = 0.0;
@@ -439,6 +445,9 @@ function runBacktest(symbol, rawParams = {}) {
   let sumHoldBars = 0.0;
   let consecLosses = 0;
   let maxConsecLosses = 0;
+
+  let isTrades = 0, isWins = 0, isPips = 0.0, isGp = 0.0, isGl = 0.0;
+  let oosTrades = 0, oosWins = 0, oosPips = 0.0, oosGp = 0.0, oosGl = 0.0;
 
   const byYear = {};
   const yearBal = {};
@@ -493,7 +502,7 @@ function runBacktest(symbol, rawParams = {}) {
     const prevEq = balance;
     balance += pnl;
     dayClosedPnl += pnl;
-    if (prevEq > 0) pctRets.push((balance - prevEq) / prevEq);
+    if (!fastMode && prevEq > 0) pctRets.push((balance - prevEq) / prevEq);
     if (balance > peakBal) peakBal = balance;
     const dd = peakBal > 0 ? ((peakBal - balance) / peakBal) * 100.0 : 0.0;
     if (dd > maxDdPct) maxDdPct = dd;
@@ -507,7 +516,9 @@ function runBacktest(symbol, rawParams = {}) {
     sumHoldBars += i - slot.entryI;
     if (slot.dir === 1) longs++;
     else shorts++;
-    if (exitReason === 2 && tradePips >= 0 && tradePips < p.tpPips * 0.5) beTrades++;
+    if (exitReason === 1) tpTrades++;
+    else if (exitReason === 0) slTrades++;
+    else if (exitReason === 2) beTrades++;
 
     if (tradePips > 0) {
       wins++;
@@ -518,6 +529,18 @@ function runBacktest(symbol, rawParams = {}) {
       glPips -= tradePips;
       consecLosses++;
       if (consecLosses > maxConsecLosses) maxConsecLosses = consecLosses;
+    }
+
+    if (slot.entryT < TS_OOS) {
+      isTrades++;
+      isPips += tradePips;
+      if (tradePips > 0) { isWins++; isGp += tradePips; }
+      else isGl -= tradePips;
+    } else {
+      oosTrades++;
+      oosPips += tradePips;
+      if (tradePips > 0) { oosWins++; oosGp += tradePips; }
+      else oosGl -= tradePips;
     }
 
     const yr = m1Year[slot.entryI];
@@ -544,20 +567,22 @@ function runBacktest(symbol, rawParams = {}) {
     if (tradePips > 0) hrSlot.wins++;
     hrSlot.netPips += tradePips;
 
-    equityRaw.push({ t: m1.t[i], eq: balance, pips: cumPips, dd });
-    recordedTrades.push({
-      entryUtc: formatUtc(slot.entryT),
-      exitUtc: formatUtc(m1.t[i]),
-      dir: slot.dir === 1 ? 'BUY' : 'SELL',
-      entryPrice: Number(slot.entryPrice.toFixed(meta.digits)),
-      exitPrice: Number(exitPrice.toFixed(meta.digits)),
-      pips: Number(tradePips.toFixed(1)),
-      pnl: Number(pnl.toFixed(2)),
-      equityAfter: Number(balance.toFixed(2)),
-      reason: reasons[exitReason] || 'OTHER',
-      setup: kinds[slot.setup] || 'MTF',
-      holdMins: i - slot.entryI,
-    });
+    if (!fastMode) {
+      equityRaw.push({ t: m1.t[i], eq: balance, pips: cumPips, dd });
+      recordedTrades.push({
+        entryUtc: formatUtc(slot.entryT),
+        exitUtc: formatUtc(m1.t[i]),
+        dir: slot.dir === 1 ? 'BUY' : 'SELL',
+        entryPrice: Number(slot.entryPrice.toFixed(meta.digits)),
+        exitPrice: Number(exitPrice.toFixed(meta.digits)),
+        pips: Number(tradePips.toFixed(1)),
+        pnl: Number(pnl.toFixed(2)),
+        equityAfter: Number(balance.toFixed(2)),
+        reason: reasons[exitReason] || 'OTHER',
+        setup: kinds[slot.setup] || 'MTF',
+        holdMins: i - slot.entryI,
+      });
+    }
 
     slot.active = false;
     lastExitI = i;
@@ -909,6 +934,9 @@ function runBacktest(symbol, rawParams = {}) {
             sizingBal = p.initialBalance + (effReinv / 100.0) * (balance - p.initialBalance);
           }
           slot.riskDollars = sizingBal * (p.riskPct / 100.0);
+          if (p.maxRiskDollars > 0 && slot.riskDollars > p.maxRiskDollars) {
+            slot.riskDollars = p.maxRiskDollars;
+          }
         } else {
           slot.riskDollars = balance * (p.riskPct / 100.0);
         }
@@ -970,21 +998,23 @@ function runBacktest(symbol, rawParams = {}) {
   }));
 
   const curve = [{ t: p.startUtc || meta.startUtcSec, eq: p.initialBalance, pips: 0, dd: 0 }];
-  const step = Math.max(1, Math.floor(equityRaw.length / 180));
-  for (let i = 0; i < equityRaw.length; i++) {
-    if (i % step === 0 || i === equityRaw.length - 1) {
-      const pt = equityRaw[i];
-      curve.push({
-        t: pt.t,
-        eq: Number(pt.eq.toFixed(2)),
-        pips: Number(pt.pips.toFixed(1)),
-        dd: Number(pt.dd.toFixed(2)),
-      });
+  if (!fastMode) {
+    const step = Math.max(1, Math.floor(equityRaw.length / 180));
+    for (let i = 0; i < equityRaw.length; i++) {
+      if (i % step === 0 || i === equityRaw.length - 1) {
+        const pt = equityRaw[i];
+        curve.push({
+          t: pt.t,
+          eq: Number(pt.eq.toFixed(2)),
+          pips: Number(pt.pips.toFixed(1)),
+          dd: Number(pt.dd.toFixed(2)),
+        });
+      }
     }
   }
 
   let monteCarlo = { trials: 0, ddP50: 0, ddP95: 0, ddP99: 0, finalEqP05: p.initialBalance, finalEqP50: p.initialBalance, finalEqP95: p.initialBalance, probProfitable: 0 };
-  if (pctRets.length >= 10) {
+  if (!fastMode && pctRets.length >= 10) {
     const rng = mulberry32(42);
     const trials = 500;
     const dds = new Array(trials);
@@ -1027,6 +1057,10 @@ function runBacktest(symbol, rawParams = {}) {
 
   const elapsedMs = Number(process.hrtime.bigint() - tStart) / 1e6;
   const activeHours = hourlyOut.filter((h) => h.trades >= 5).length;
+  const netReturnPct = ((balance - p.initialBalance) / p.initialBalance) * 100.0;
+  const geoDailyReturnPct = (dailyCount > 0 && balance > 0 && p.initialBalance > 0)
+    ? (Math.pow(balance / p.initialBalance, 1.0 / dailyCount) - 1.0) * 100.0
+    : 0.0;
 
   return {
     symbol: ds.sym,
@@ -1040,6 +1074,8 @@ function runBacktest(symbol, rawParams = {}) {
       wins,
       losses,
       beTrades,
+      tpTrades,
+      slTrades,
       longs,
       shorts,
       netPips: Number(cumPips.toFixed(1)),
@@ -1051,7 +1087,7 @@ function runBacktest(symbol, rawParams = {}) {
       avgWinPips: wins > 0 ? Number((gpPips / wins).toFixed(2)) : 0,
       avgLossPips: losses > 0 ? Number((glPips / losses).toFixed(2)) : 0,
       finalBalance: Number(balance.toFixed(2)),
-      netReturnPct: Number((((balance - p.initialBalance) / p.initialBalance) * 100.0).toFixed(2)),
+      netReturnPct: Number(netReturnPct.toFixed(2)),
       maxDdPct: Number(maxDdPct.toFixed(2)),
       maxDdPips: Number(maxDdPips.toFixed(1)),
       sharpe: Number(sharpe.toFixed(2)),
@@ -1060,8 +1096,24 @@ function runBacktest(symbol, rawParams = {}) {
       activeHours,
       tradingDays: dailyCount,
       tradesPerDay: dailyCount > 0 ? Number((trades / dailyCount).toFixed(2)) : 0,
-      dailyReturnOnBasePct: dailyCount > 0 ? Number(((((balance - p.initialBalance) / p.initialBalance) * 100.0) / dailyCount).toFixed(3)) : 0,
+      dailyReturnOnBasePct: dailyCount > 0 ? Number((netReturnPct / dailyCount).toFixed(3)) : 0,
+      avgDailyProfitDollars: dailyCount > 0 ? Number(((balance - p.initialBalance) / dailyCount).toFixed(2)) : 0,
+      geoDailyReturnPct: Number(geoDailyReturnPct.toFixed(4)),
       avgDailyEquityPct: dailyCount > 0 ? Number(((dailyRetSum / dailyCount) * 100.0).toFixed(3)) : 0,
+      inSample: {
+        trades: isTrades,
+        wins: isWins,
+        winRate: isTrades > 0 ? Number(((100.0 * isWins) / isTrades).toFixed(2)) : 0,
+        netPips: Number(isPips.toFixed(1)),
+        profitFactor: isGl > 0 ? Number((isGp / isGl).toFixed(2)) : isGp > 0 ? 99.9 : 0,
+      },
+      outOfSample: {
+        trades: oosTrades,
+        wins: oosWins,
+        winRate: oosTrades > 0 ? Number(((100.0 * oosWins) / oosTrades).toFixed(2)) : 0,
+        netPips: Number(oosPips.toFixed(1)),
+        profitFactor: oosGl > 0 ? Number((oosGp / oosGl).toFixed(2)) : oosGp > 0 ? 99.9 : 0,
+      },
       byYear: byYearOut,
     },
     analytics: {
@@ -1070,9 +1122,386 @@ function runBacktest(symbol, rawParams = {}) {
       monthlyTrades,
       hourly: hourlyOut,
       monteCarlo,
-      recentTrades: recordedTrades.slice(-200).reverse(),
+      recentTrades: fastMode ? [] : recordedTrades.slice(-200).reverse(),
     },
   };
 }
 
-module.exports = { getManifest, loadDataset, runBacktest };
+// ---------- Live In-Sample (2022-2024) Interactive Optimizer ----------
+
+function optimizeSymbolIS(symbol, baseParams = {}) {
+  const t0 = process.hrtime.bigint();
+  const base = { ...baseParams, strategyType: 0 };
+  const cleanBase = {
+    ...base,
+    startDate: '2022-01-01',
+    endDate: '2024-12-31',
+    fastMode: true,
+  };
+
+  // Evaluate baseline first strictly on IS
+  const baseIsRes = runBacktest(symbol, cleanBase);
+  const bp = baseIsRes.params;
+
+  const candidates = [];
+  const seen = new Set();
+  function addCand(overrides) {
+    const c = { ...bp, ...overrides, startDate: '2022-01-01', endDate: '2024-12-31', fastMode: true, strategyType: 0 };
+    const key = [
+      c.entryMode,
+      Number(c.stretchAtrM15).toFixed(2),
+      Number(c.maxAtrM3Pips).toFixed(2),
+      Number(c.maxAtrM3Bps).toFixed(2),
+      Number(c.oversoldRsiM3).toFixed(1),
+      c.useBreakEven,
+      Number(c.beTriggerPips).toFixed(1),
+      Number(c.beLockPips).toFixed(1),
+      c.minEntrySpacingBars,
+      c.maxPositions,
+    ].join('|');
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(c);
+  }
+
+  // Baseline + up to 17 targeted local/structural perturbations (total <= 18 runs)
+  addCand({});
+  const useBps = bp.maxAtrM3Bps > 0;
+  const rDelta = Number((bp.rangeStretchAtrM15 - bp.stretchAtrM15).toFixed(2));
+  for (const dz of [-0.20, 0.20]) {
+    const ns = Math.max(0.7, Number((bp.stretchAtrM15 + dz).toFixed(2)));
+    addCand({ stretchAtrM15: ns, rangeStretchAtrM15: Math.max(0.8, Number((ns + rDelta).toFixed(2))) });
+  }
+  if (useBps) {
+    for (const db of [-0.4, 0.4]) {
+      addCand({ maxAtrM3Bps: Math.max(2.0, Number((bp.maxAtrM3Bps + db).toFixed(2))) });
+    }
+  } else {
+    for (const da of [-0.6, 0.8]) {
+      addCand({ maxAtrM3Pips: Math.max(1.5, Number((bp.maxAtrM3Pips + da).toFixed(2))) });
+    }
+  }
+  for (const dr of [-3.0, 3.0]) {
+    addCand({ oversoldRsiM3: Math.max(20.0, Math.min(48.0, Number((bp.oversoldRsiM3 + dr).toFixed(1)))) });
+  }
+  addCand({ useBreakEven: 0, beTriggerPips: 20.0, beLockPips: 2.0 });
+  addCand({ useBreakEven: 1, beTriggerPips: 16.0, beLockPips: 2.0 });
+  addCand({ useBreakEven: 1, beTriggerPips: 14.0, beLockPips: 1.5 });
+  for (const sp of [2, 4, 5]) {
+    addCand({ minEntrySpacingBars: sp });
+  }
+  for (const em of [bp.entryMode, 0, 3, 5, 6]) {
+    if (candidates.length >= 18) break;
+    addCand({ entryMode: em });
+  }
+  const evalList = candidates.slice(0, 18);
+
+  function scoreIsMetrics(m) {
+    if (m.trades < 40) return -1e9;
+    const cal = m.netPips / Math.max(120.0, m.maxDdPips);
+    const yrPos = ['2022', '2023', '2024'].reduce((acc, yr) => acc + ((m.byYear[yr]?.netPips || 0) > 0 ? 1 : 0), 0);
+    const sign = m.netPips >= 0 ? 1 : -1;
+    const baseScore = (m.profitFactor - 1.0) * 100.0 + cal * 15.0 + yrPos * 12.0 + Math.min(m.trades, 1200) * 0.01;
+    return sign > 0 ? baseScore : baseScore - 150.0;
+  }
+
+  const scored = evalList.map((cand, idx) => {
+    const res = idx === 0 ? baseIsRes : runBacktest(symbol, cand);
+    const m = res.metrics;
+    return {
+      score: Number(scoreIsMetrics(m).toFixed(2)),
+      params: res.params,
+      isMetrics: {
+        trades: m.trades,
+        winRate: m.winRate,
+        profitFactor: m.profitFactor,
+        netPips: m.netPips,
+        maxDdPips: m.maxDdPips,
+        maxDdPct: m.maxDdPct,
+        tradesPerDay: m.tradesPerDay,
+        dailyReturnOnBasePct: m.dailyReturnOnBasePct,
+        avgDailyProfitDollars: m.avgDailyProfitDollars,
+      },
+      summary: {
+        entryMode: res.params.entryMode,
+        stretchAtrM15: res.params.stretchAtrM15,
+        maxAtrM3Pips: res.params.maxAtrM3Pips,
+        maxAtrM3Bps: res.params.maxAtrM3Bps,
+        oversoldRsiM3: res.params.oversoldRsiM3,
+        useBreakEven: res.params.useBreakEven,
+        beTriggerPips: res.params.beTriggerPips,
+        beLockPips: res.params.beLockPips,
+        minEntrySpacingBars: res.params.minEntrySpacingBars,
+        maxPositions: res.params.maxPositions,
+      },
+    };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const winner = scored[0];
+
+  const fullStart = baseParams.startDate || '2022-01-01';
+  const fullEnd = baseParams.endDate || '2026-12-26';
+  const baselineFull = runBacktest(symbol, {
+    ...bp,
+    goldPipMode: baseParams.goldPipMode,
+    startDate: fullStart,
+    endDate: fullEnd,
+    fastMode: false,
+  });
+  const winnerFull = runBacktest(symbol, {
+    ...winner.params,
+    goldPipMode: baseParams.goldPipMode,
+    startDate: fullStart,
+    endDate: fullEnd,
+    fastMode: false,
+  });
+
+  const elapsedMs = Number(process.hrtime.bigint() - t0) / 1e6;
+  return {
+    symbol: winnerFull.symbol,
+    candidatesTested: evalList.length,
+    latencyMs: Number(elapsedMs.toFixed(1)),
+    baselineScore: Number(scoreIsMetrics(baseIsRes.metrics).toFixed(2)),
+    winnerScore: winner.score,
+    improved: winner.score > scoreIsMetrics(baseIsRes.metrics),
+    bestParams: winner.params,
+    topCandidates: scored.slice(0, 6).map(({ summary, score, isMetrics }) => ({ score, ...summary, isMetrics })),
+    baselineFull,
+    winnerFull,
+  };
+}
+
+// ---------- Live 14-Pair Shared-Account Portfolio Simulator ----------
+
+const PORTFOLIO_TRADES_PATH = path.join(DATA_DIR, 'portfolio_trades.json');
+let portfolioDataCache = null;
+
+function loadPortfolioTrades() {
+  if (!portfolioDataCache) {
+    portfolioDataCache = JSON.parse(fs.readFileSync(PORTFOLIO_TRADES_PATH, 'utf8'));
+  }
+  return portfolioDataCache;
+}
+
+function simulatePortfolioLive(opts = {}) {
+  const t0 = process.hrtime.bigint();
+  const data = loadPortfolioTrades();
+  const { symbols, baseRisks, defaultSlots = 12, trades } = data;
+
+  const initialBalance = clampNum(opts.initialBalance, 10000.0, 100, 100000000);
+  const reinvestPct = clampNum(opts.reinvestPct, 100.0, 0, 100);
+  const maxRiskDollars = clampNum(opts.maxRiskDollars, 0.0, 0, 100000000);
+  const riskMultiplier = clampNum(opts.riskMultiplier, 1.0, 0.1, 3.0);
+  const maxAccountSlots = Math.round(clampNum(opts.maxAccountSlots, defaultSlots, 1, 28));
+  const maxDailyLossPct = clampNum(opts.maxDailyLossPct, 4.5, 0, 30);
+  const tradingDays = Math.round(clampNum(opts.tradingDays, data.tradingDays || 1298, 1, 5000));
+
+  const TS_2025 = 1735689600;
+  const TS_2026 = 1767225600;
+
+  // Match Python chronological concurrency filter exactly
+  let activeExits = [];
+  const events = [];
+  for (let idx = 0; idx < trades.length; idx++) {
+    const tr = trades[idx];
+    const entT = tr[0];
+    const extT = tr[1];
+    const symIdx = tr[2];
+    const dir = tr[3];
+    const pips = tr[4];
+    const reason = tr[5]; // 0=SL, 1=TP, 2=BE, 3=EOD
+    const holdBars = tr[6] || 0;
+    activeExits = activeExits.filter((et) => et > entT);
+    if (activeExits.length >= maxAccountSlots) continue;
+    activeExits.push(extT);
+    const riskPct = (baseRisks[symIdx] || 1.0) * riskMultiplier;
+    events.push([entT, extT, symIdx, dir, pips, riskPct, reason, holdBars]);
+  }
+
+  const evq = new Array(events.length * 2);
+  for (let i = 0; i < events.length; i++) {
+    evq[i * 2] = [events[i][0], 0, i];
+    evq[i * 2 + 1] = [events[i][1], 1, i];
+  }
+  evq.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+
+  let bal = initialBalance;
+  let pk = bal;
+  let mdd = 0.0;
+  let cumPips = 0.0;
+  let pkPips = 0.0;
+  let mddPips = 0.0;
+  let gp = 0.0;
+  let gl = 0.0;
+  let wins = 0;
+  let tpTrades = 0;
+  let beTrades = 0;
+  let slTrades = 0;
+  let accepted = 0;
+  let sumHoldMins = 0;
+  let consecLosses = 0;
+  let maxConsecLosses = 0;
+
+  let oosTrades = 0;
+  let oosPips = 0.0;
+  let oos25Trades = 0;
+  let oos25Pips = 0.0;
+  let oos26Trades = 0;
+  let oos26Pips = 0.0;
+  let oosStartBal = null;
+  let oos26StartBal = null;
+
+  let curDay = -1;
+  let dayStartBal = bal;
+  let dayPnl = 0.0;
+  const dayEndBal = new Map();
+  const riskDollarsArr = new Float64Array(events.length);
+  const curveRaw = [];
+
+  for (let k = 0; k < evq.length; k++) {
+    const ts = evq[k][0];
+    const kind = evq[k][1];
+    const i = evq[k][2];
+    const dk = Math.floor(ts / 86400);
+    if (dk !== curDay) {
+      curDay = dk;
+      dayStartBal = bal;
+      dayPnl = 0.0;
+    }
+    if (oosStartBal === null && ts >= TS_2025) oosStartBal = bal;
+    if (oos26StartBal === null && ts >= TS_2026) oos26StartBal = bal;
+
+    if (kind === 0) {
+      if (maxDailyLossPct > 0 && dayStartBal > 0 && dayPnl <= -dayStartBal * (maxDailyLossPct / 100.0)) {
+        riskDollarsArr[i] = 0.0;
+        continue;
+      }
+      let sizingEq = bal;
+      if (reinvestPct < 99.999 && bal > initialBalance) {
+        sizingEq = initialBalance + (Math.max(0.0, reinvestPct) / 100.0) * (bal - initialBalance);
+      }
+      let rd = sizingEq * (events[i][5] / 100.0);
+      if (maxRiskDollars > 0 && rd > maxRiskDollars) rd = maxRiskDollars;
+      riskDollarsArr[i] = rd;
+    } else {
+      const rd = riskDollarsArr[i];
+      if (rd <= 0.0) continue;
+      const ev = events[i];
+      const pips = ev[4];
+      const reason = ev[6];
+      const pnl = rd * (pips / 20.0);
+      bal += pnl;
+      dayPnl += pnl;
+      accepted++;
+      sumHoldMins += ev[7];
+      cumPips += pips;
+      if (reason === 1) tpTrades++;
+      else if (reason === 2) beTrades++;
+      else if (reason === 0) slTrades++;
+
+      if (pips > 0) {
+        gp += pips;
+        wins++;
+        consecLosses = 0;
+      } else {
+        gl -= pips;
+        consecLosses++;
+        if (consecLosses > maxConsecLosses) maxConsecLosses = consecLosses;
+      }
+
+      const entTs = ev[0];
+      if (entTs >= TS_2025) {
+        oosTrades++;
+        oosPips += pips;
+        if (entTs < TS_2026) {
+          oos25Trades++;
+          oos25Pips += pips;
+        } else {
+          oos26Trades++;
+          oos26Pips += pips;
+        }
+      }
+      if (bal > pk) pk = bal;
+      const dd = pk > 0 ? ((pk - bal) / pk) * 100.0 : 0.0;
+      if (dd > mdd) mdd = dd;
+      if (cumPips > pkPips) pkPips = cumPips;
+      const ddp = pkPips - cumPips;
+      if (ddp > mddPips) mddPips = ddp;
+      dayEndBal.set(dk, bal);
+      curveRaw.push([ts, bal, cumPips, dd]);
+    }
+  }
+
+  let prevB = initialBalance;
+  const sortedDays = Array.from(dayEndBal.keys()).sort((a, b) => a - b);
+  let profDays = 0;
+  let dailySum = 0.0;
+  for (let d = 0; d < sortedDays.length; d++) {
+    const b = dayEndBal.get(sortedDays[d]);
+    const r = prevB > 0 ? ((b - prevB) / prevB) * 100.0 : 0.0;
+    dailySum += r;
+    if (r > 0) profDays++;
+    prevB = b;
+  }
+
+  const netRetPct = ((bal - initialBalance) / initialBalance) * 100.0;
+  const avgDailyPct = netRetPct / Math.max(1, tradingDays);
+  const avgDailyDollars = (bal - initialBalance) / Math.max(1, tradingDays);
+  const geoDailyPct = bal > 0 && initialBalance > 0
+    ? (Math.pow(bal / initialBalance, 1.0 / Math.max(1, tradingDays)) - 1.0) * 100.0
+    : 0.0;
+  const oos25Ret = oosStartBal && oos26StartBal ? ((oos26StartBal - oosStartBal) / oosStartBal) * 100.0 : 0.0;
+  const oos26Ret = oos26StartBal ? ((bal - oos26StartBal) / oos26StartBal) * 100.0 : 0.0;
+  const oosRet = oosStartBal ? ((bal - oosStartBal) / oosStartBal) * 100.0 : 0.0;
+
+  const curve = [{ t: 1640995200, eq: initialBalance, pips: 0, dd: 0 }];
+  const step = Math.max(1, Math.floor(curveRaw.length / 220));
+  for (let i = 0; i < curveRaw.length; i++) {
+    if (i % step === 0 || i === curveRaw.length - 1) {
+      const c = curveRaw[i];
+      curve.push({
+        t: c[0],
+        eq: Number(c[1].toFixed(2)),
+        pips: Number(c[2].toFixed(1)),
+        dd: Number(c[3].toFixed(2)),
+      });
+    }
+  }
+
+  const elapsedMs = Number(process.hrtime.bigint() - t0) / 1e6;
+  return {
+    params: { initialBalance, reinvestPct, maxRiskDollars, riskMultiplier, maxAccountSlots, maxDailyLossPct, tradingDays },
+    latencyMs: Number(elapsedMs.toFixed(1)),
+    symbolsCount: symbols.length,
+    trades: accepted,
+    tradesPerDay: Number((accepted / Math.max(1, tradingDays)).toFixed(2)),
+    winRate: accepted > 0 ? Number(((100.0 * wins) / accepted).toFixed(2)) : 0,
+    profitFactor: gl > 0 ? Number((gp / gl).toFixed(2)) : gp > 0 ? 99.9 : 0,
+    netPips: Number(cumPips.toFixed(1)),
+    tpTrades,
+    beTrades,
+    slTrades,
+    avgHoldMins: accepted > 0 ? Number((sumHoldMins / accepted).toFixed(1)) : 0,
+    maxConsecLosses,
+    initialBalance,
+    finalBalance: Number(bal.toFixed(2)),
+    returnPct: Number(netRetPct.toFixed(2)),
+    avgDailyProfitPct: Number(avgDailyPct.toFixed(3)),
+    avgDailyProfitDollars: Number(avgDailyDollars.toFixed(2)),
+    geoDailyReturnPct: Number(geoDailyPct.toFixed(4)),
+    meanActiveDayPct: sortedDays.length > 0 ? Number((dailySum / sortedDays.length).toFixed(3)) : 0,
+    profitableDays: profDays,
+    activeTradingDays: sortedDays.length,
+    profitableDayPct: sortedDays.length > 0 ? Number(((100.0 * profDays) / sortedDays.length).toFixed(1)) : 0,
+    maxDdPct: Number(mdd.toFixed(2)),
+    maxDdPips: Number(mddPips.toFixed(1)),
+    outOfSample: { trades: oosTrades, netPips: Number(oosPips.toFixed(1)), returnPct: Number(oosRet.toFixed(2)) },
+    oos2025: { trades: oos25Trades, netPips: Number(oos25Pips.toFixed(1)), returnPct: Number(oos25Ret.toFixed(2)) },
+    oos2026: { trades: oos26Trades, netPips: Number(oos26Pips.toFixed(1)), returnPct: Number(oos26Ret.toFixed(2)) },
+    equityCurve: curve,
+  };
+}
+
+module.exports = { getManifest, loadDataset, runBacktest, optimizeSymbolIS, simulatePortfolioLive };
+

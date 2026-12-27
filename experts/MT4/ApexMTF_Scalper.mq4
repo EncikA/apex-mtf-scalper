@@ -1,12 +1,22 @@
 //+------------------------------------------------------------------+
 //|                                              ApexMTF_Scalper.mq4 |
-//|   v8.0 — 24/5 14/14 OOS-Profitable Full-Compounding MTF (SynthM3)|
+//|   v9.0 — 24/5 Shrinkage Risk-Parity 5-Tier MTF (SynthM3)|
 //|   No Offline Charts Required — Real-Time In-Memory M3 Aggregator |
 //+------------------------------------------------------------------+
 #property copyright "Apex MTF Scalper Quantitative Research"
-#property version   "8.00"
-#property description "24/5 14/14 OOS-Profitable Full-Compounding 14-Pair M1+Synthetic M3 Scalping EA for MT4 (8-Mode Causal Router + Per-Symbol Break-Even Lock) and 30p TP / 20p SL."
+#property version   "9.00"
+#property description "24/5 Shrinkage Risk-Parity 14-Pair M1+Synthetic M3 Scalping EA for MT4 (8-Mode Router + Per-Symbol BE + 5 Risk Tiers + Floating Equity Guard), 30p TP / 20p SL."
 #property strict
+
+enum ENUM_RISK_TIER
+{
+   TIER_CUSTOM_INPUTS    = 0, // Custom (Use InpProfitReinvestPct & InpMaxRiskDollars)
+   TIER_FULL_COMPOUND_100 = 1, // Tier 1: Full Compound (100% Reinvest, No Cap)
+   TIER_ECN_100LOT_CAP   = 2, // Tier 2: ECN 100-Lot Cap (100% Reinvest, $20k max risk/slot)
+   TIER_HALF_KELLY_50    = 3, // Tier 3: Half-Kelly (50% Reinvest, 50% Vaulted)
+   TIER_PROFIT_VAULT_20  = 4, // Tier 4: Profit-Vault (20% Reinvest, 80% Locked)
+   TIER_FIXED_BASE_0     = 5  // Tier 5: Fixed-Base (0% Reinvest, Linear Risk)
+};
 
 enum ENUM_GOLD_PIP_MODE
 {
@@ -26,8 +36,8 @@ enum ENUM_ENTRY_MODE
    MODE_TREND_PULSE = 7  // TrendPulse 24/5 (Snap + Range + M3 EMA21 Pullback)
 };
 
-//--- Inputs: General, Compounding Risk & v8 Multi-Slot Controls
-input bool               InpAutoSymbolPreset     = true;          // Auto-load v8 walk-forward preset by symbol name (14/14 OOS profitable)
+//--- Inputs: General, 5-Tier Risk & v9 Multi-Slot Controls
+input bool               InpAutoSymbolPreset     = true;          // Auto-load v9 walk-forward preset by symbol name (14/14 OOS profitable)
 input bool               InpUsePresetRisk        = true;          // Use IS-calibrated risk % per symbol when auto-preset is on
 input ENUM_GOLD_PIP_MODE InpGoldPipMode          = GOLD_PIP_010;  // Gold (XAUUSD) pip scale
 input double             InpTakeProfitPips       = 30.0;          // Take Profit (pips)
@@ -35,7 +45,10 @@ input double             InpStopLossPips         = 20.0;          // Stop Loss (
 input double             InpRiskPercent          = 0.80;          // Manual risk per slot (% sizing capital; 0 = Fixed Lots)
 input double             InpFixedLots            = 0.0;           // Fixed Lots per slot (used only if RiskPercent <= 0)
 input double             InpBaseCapital          = 0.0;           // Profit-Vault base capital (0 = snapshot equity on OnInit)
+input ENUM_RISK_TIER     InpRiskTier             = TIER_CUSTOM_INPUTS; // Built-in portfolio risk tier (0 = use manual Reinvest & MaxRisk below)
 input double             InpProfitReinvestPct    = 100.0;          // Reinvest % of gains above base (100 = full compound, 20 = 80% vaulted, 0 = fixed-base)
+input double             InpMaxRiskDollars       = 0.0;            // Max risk cap per slot in account currency (0 = uncapped, 20000 = ECN 100-lot cap)
+input double             InpMaxFloatingDdPct     = 0.0;            // Optional daily closed+floating equity guard % (0 = off, closes symbol orders)
 input double             InpDailyProfitTargetPct = 0.0;           // Optional daily realized profit target lock (%, 0 = uncapped)
 input int                InpMaxAccountOpenTrades = 12;            // Max concurrent open trades across ALL charts with this Magic
 input int                InpMaxConcurrentTrades  = 4;             // Max concurrent same-direction slots on this symbol (1-8)
@@ -197,11 +210,11 @@ void LoadActiveConfig()
    string u = Symbol();
    StringToUpper(u);
 
-   // v8.0 24/5 Full-Compounding 14-Pair Walk-Forward Frozen Presets (IS: 2022-2024, Unseen OOS: 2025-2026 through 2026-12-26 — 14/14 Profitable!)
+   // v9.0 24/5 Shrinkage Risk-Parity 14-Pair Walk-Forward Frozen Presets (IS: 2022-2024, Unseen OOS: 2025-2026 through 2026-12-26 — 14/14 Profitable, OOS26 +28.07%!)
    if(StringFind(u, "EURUSD") >= 0)
    {
-      g_cfg.presetName      = "EURUSD v8 (1269t/0.82d | +972p | PF 1.08 | OOS+148p | BE18/2.0)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 0.84;
+      g_cfg.presetName      = "EURUSD v9 (1268t/0.82d | +942p | PF 1.08 | OOS+148p | BE18/2.0)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.28;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_WICKSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -218,8 +231,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "GBPUSD") >= 0)
    {
-      g_cfg.presetName      = "GBPUSD v8 (739t/0.48d | +962p | PF 1.15 | OOS+232p | BE17/2.0)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.32;
+      g_cfg.presetName      = "GBPUSD v9 (739t/0.48d | +962p | PF 1.15 | OOS+232p | BE17/2.0)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.40;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -236,8 +249,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "USDJPY") >= 0)
    {
-      g_cfg.presetName      = "USDJPY v8 (556t/0.36d | +1630p | PF 1.27 | OOS+490p | NoBE)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.56;
+      g_cfg.presetName      = "USDJPY v9 (567t/0.37d | +1710p | PF 1.28 | OOS+440p | NoBE)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.62;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -256,9 +269,9 @@ void LoadActiveConfig()
    {
       g_cfg.presetName      = (InpGoldPipMode == GOLD_PIP_001)
                               ? "XAUUSD $0.01-pip (Warning: spread eats 60% of TP!)"
-                              : "XAUUSD v8 (491t/0.32d | +554p | PF 1.13 | OOS+6p | BE16/2.0)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 0.86;
-      g_cfg.maxSpreadPips   = (InpGoldPipMode == GOLD_PIP_001) ? 30.0 : 3.0;
+                              : "XAUUSD v9 (490t/0.32d | +574p | PF 1.13 | OOS+26p | BE16/2.0)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.29;
+      g_cfg.maxSpreadPips   = 2.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 4.0; g_cfg.evalEveryM1 = true;
@@ -266,18 +279,16 @@ void LoadActiveConfig()
       g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.00;
       g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.00;
       g_cfg.m15MinEr = 0.28; g_cfg.m15MaxEr = 0.42;
-      g_cfg.m3MinAtr = (InpGoldPipMode == GOLD_PIP_001) ? 10.0 : 1.0;
-      g_cfg.m3MaxAtr = (InpGoldPipMode == GOLD_PIP_001) ? 78.0 : 7.8;
-      g_cfg.m3MaxAtrBps = 4.30;
+      g_cfg.m3MinAtr = 1.00; g_cfg.m3MaxAtr = 7.80; g_cfg.m3MaxAtrBps = 4.30;
       g_cfg.m3StretchAtr = 1.00; g_cfg.m3MaxStretchAtr = 3.20; g_cfg.m3RsiExtreme = 38.0;
       g_cfg.m3Donchian = 20; g_cfg.m3MaxBoxAtr = 3.50;
       g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.20; g_cfg.rangeTrendGuard = true;
-      g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = (InpGoldPipMode == GOLD_PIP_001) ? 180.0 : 18.0; g_cfg.m1MicroBreak = false;
+      g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 18.0; g_cfg.m1MicroBreak = false;
    }
    else if(StringFind(u, "AUDUSD") >= 0)
    {
-      g_cfg.presetName      = "AUDUSD v8 (242t/0.16d | +558p | PF 1.29 | OOS+312p | BE15/1.5)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.17;
+      g_cfg.presetName      = "AUDUSD v9 (242t/0.16d | +558p | PF 1.29 | OOS+312p | BE15/1.5)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.37;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -294,8 +305,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "USDCAD") >= 0)
    {
-      g_cfg.presetName      = "USDCAD v8 (1285t/0.83d | +3200p | PF 1.23 | OOS+1630p | NoBE)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.19;
+      g_cfg.presetName      = "USDCAD v9 (1285t/0.83d | +3200p | PF 1.23 | OOS+1630p | NoBE)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.38;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -312,8 +323,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "USDCHF") >= 0)
    {
-      g_cfg.presetName      = "USDCHF v8 (807t/0.52d | +1460p | PF 1.16 | OOS+500p | NoBE)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.09;
+      g_cfg.presetName      = "USDCHF v9 (807t/0.52d | +1460p | PF 1.16 | OOS+500p | NoBE)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.35;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -330,8 +341,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "NZDUSD") >= 0)
    {
-      g_cfg.presetName      = "NZDUSD v8 (404t/0.26d | +1101p | PF 1.38 | OOS+107p | BE14/1.5)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.56;
+      g_cfg.presetName      = "NZDUSD v9 (404t/0.26d | +1101p | PF 1.38 | OOS+107p | BE14/1.5)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.67;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -348,8 +359,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "EURJPY") >= 0)
    {
-      g_cfg.presetName      = "EURJPY v8 (818t/0.53d | +2190p | PF 1.24 | OOS+680p | NoBE)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 2.56;
+      g_cfg.presetName      = "EURJPY v9 (847t/0.55d | +2510p | PF 1.27 | OOS+850p | NoBE)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.67;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -366,8 +377,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "GBPJPY") >= 0)
    {
-      g_cfg.presetName      = "GBPJPY v8 (982t/0.64d | +2910p | PF 1.27 | OOS+1500p | NoBE)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.78;
+      g_cfg.presetName      = "GBPJPY v9 (1001t/0.65d | +2930p | PF 1.27 | OOS+1500p | NoBE)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.49;
       g_cfg.maxSpreadPips   = 1.9;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -384,8 +395,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "AUDJPY") >= 0)
    {
-      g_cfg.presetName      = "AUDJPY v8 (1255t/0.81d | +2414p | PF 1.24 | OOS+1290p | BE16/2.0)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 1.42;
+      g_cfg.presetName      = "AUDJPY v9 (1255t/0.81d | +2414p | PF 1.24 | OOS+1290p | BE16/2.0)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.43;
       g_cfg.maxSpreadPips   = 1.6;
       g_cfg.entryMode       = MODE_WICK_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -402,8 +413,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "CADJPY") >= 0)
    {
-      g_cfg.presetName      = "CADJPY v8 (616t/0.40d | +930p | PF 1.13 | OOS+270p | NoBE)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 0.96;
+      g_cfg.presetName      = "CADJPY v9 (616t/0.40d | +930p | PF 1.13 | OOS+270p | NoBE)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.32;
       g_cfg.maxSpreadPips   = 1.6;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -420,8 +431,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "EURGBP") >= 0)
    {
-      g_cfg.presetName      = "EURGBP v8 (360t/0.23d | +309p | PF 1.11 | OOS+34p | BE14/1.5)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 0.80;
+      g_cfg.presetName      = "EURGBP v9 (360t/0.23d | +309p | PF 1.11 | OOS+34p | BE14/1.5)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.27;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -438,8 +449,8 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "EURCHF") >= 0)
    {
-      g_cfg.presetName      = "EURCHF v8 (412t/0.27d | +510p | PF 1.11 | OOS+110p | NoBE)";
-      if(InpUsePresetRisk) g_cfg.riskPct = 0.74;
+      g_cfg.presetName      = "EURCHF v9 (412t/0.27d | +510p | PF 1.11 | OOS+110p | NoBE)";
+      if(InpUsePresetRisk) g_cfg.riskPct = 1.25;
       g_cfg.maxSpreadPips   = 1.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
@@ -693,6 +704,54 @@ void ManageBreakEven()
    }
 }
 
+void ResolveRiskTier(double &effReinv, double &effMaxRiskUsd, string &tierTag)
+{
+   switch(InpRiskTier)
+   {
+      case TIER_FULL_COMPOUND_100: effReinv = 100.0; effMaxRiskUsd = 0.0;     tierTag = "Full100%";  break;
+      case TIER_ECN_100LOT_CAP:    effReinv = 100.0; effMaxRiskUsd = 20000.0; tierTag = "ECN100Lot"; break;
+      case TIER_HALF_KELLY_50:     effReinv = 50.0;  effMaxRiskUsd = 0.0;     tierTag = "Half50%";   break;
+      case TIER_PROFIT_VAULT_20:   effReinv = 20.0;  effMaxRiskUsd = 0.0;     tierTag = "Vault20%";  break;
+      case TIER_FIXED_BASE_0:      effReinv = 0.0;   effMaxRiskUsd = 0.0;     tierTag = "Fixed0%";   break;
+      default:                     effReinv = InpProfitReinvestPct; effMaxRiskUsd = InpMaxRiskDollars; tierTag = "Custom"; break;
+   }
+}
+
+bool CheckFloatingEquityGuard(double dailyClosedPnl)
+{
+   if(InpMaxFloatingDdPct <= 0.0 || g_dayStartEquity <= 0.0) return false;
+   double floatPnl = 0.0;
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) continue;
+      if(OrderMagicNumber() == InpMagicNumber && OrderType() <= OP_SELL)
+         floatPnl += OrderProfit() + OrderSwap() + OrderCommission();
+   }
+   double totalDailyPnl = dailyClosedPnl + floatPnl;
+   if(totalDailyPnl <= -g_dayStartEquity * (InpMaxFloatingDdPct / 100.0))
+   {
+      RefreshRates();
+      for(int i = OrdersTotal() - 1; i >= 0; i--)
+      {
+         if(!OrderSelect(i, SELECT_BY_POS, MODE_TRADES)) continue;
+         if(OrderSymbol() != Symbol() || OrderMagicNumber() != InpMagicNumber) continue;
+         if(OrderType() == OP_BUY)
+         {
+            if(!OrderClose(OrderTicket(), OrderLots(), Bid, InpSlippagePoints, clrCrimson))
+               Print("Floating guard close BUY err: ", GetLastError());
+         }
+         else if(OrderType() == OP_SELL)
+         {
+            if(!OrderClose(OrderTicket(), OrderLots(), Ask, InpSlippagePoints, clrCrimson))
+               Print("Floating guard close SELL err: ", GetLastError());
+         }
+      }
+      g_lastStatus = "Floating DD Guard Tripped";
+      return true;
+   }
+   return false;
+}
+
 double CalculateLotSize(double slDistPrice)
 {
    double minLot  = MarketInfo(Symbol(), MODE_MINLOT);
@@ -703,14 +762,20 @@ double CalculateLotSize(double slDistPrice)
    double lots = InpFixedLots;
    if(g_cfg.riskPct > 0.0)
    {
+      double effReinv = InpProfitReinvestPct;
+      double effMaxRiskUsd = InpMaxRiskDollars;
+      string tierTag = "";
+      ResolveRiskTier(effReinv, effMaxRiskUsd, tierTag);
       double equity = AccountEquity();
       double sizingEq = equity;
-      if(InpProfitReinvestPct < 99.999 && g_baseCapital > 0.0 && equity > g_baseCapital)
+      if(effReinv < 99.999 && g_baseCapital > 0.0 && equity > g_baseCapital)
       {
-         double effReinv = MathMax(0.0, InpProfitReinvestPct);
-         sizingEq = g_baseCapital + (effReinv / 100.0) * (equity - g_baseCapital);
+         double clampedReinv = MathMax(0.0, effReinv);
+         sizingEq = g_baseCapital + (clampedReinv / 100.0) * (equity - g_baseCapital);
       }
       double riskMoney = sizingEq * (g_cfg.riskPct / 100.0);
+      if(effMaxRiskUsd > 0.0 && riskMoney > effMaxRiskUsd)
+         riskMoney = effMaxRiskUsd;
       double tickVal   = MarketInfo(Symbol(), MODE_TICKVALUE);
       double tickSize  = MarketInfo(Symbol(), MODE_TICKSIZE);
       if(tickVal <= 0.0 || tickSize <= 0.0 || slDistPrice <= 0.0) return minLot;
@@ -728,9 +793,10 @@ void UpdateHUD(int openCount, int acctOpen, double todayPct, double spreadPips, 
    string evalTag = g_cfg.evalEveryM1 ? "Every M1" : "Fresh M3";
 
    string lines[9];
-   lines[0] = "APEX MTF SCALPER v8.0 (MT4 + SynthM3 • Full-Compounding 14/14 OOS)";
+   double hReinv = 0.0, hCap = 0.0; string hTier = ""; ResolveRiskTier(hReinv, hCap, hTier);
+   lines[0] = "APEX MTF SCALPER v9.0 (MT4 + SynthM3 • Shrinkage Risk-Parity 14/14 OOS)";
    lines[1] = "Preset: " + g_cfg.presetName;
-   lines[2] = StringFormat("TP/SL: %.1fp / %.1fp | Risk: %.2f%%/slot | Reinv: %.0f%% | BE: %s", InpTakeProfitPips, InpStopLossPips, g_cfg.riskPct, InpProfitReinvestPct, g_cfg.useBreakEven ? "ON" : "OFF");
+   lines[2] = StringFormat("TP/SL: %.1fp/%.1fp | Risk: %.2f%% | Tier: %s (%.0f%%) | BE: %s", InpTakeProfitPips, InpStopLossPips, g_cfg.riskPct, hTier, hReinv, g_cfg.useBreakEven ? "ON" : "OFF");
    lines[3] = StringFormat("Slots: %d/%d sym | %d/%d acct | Dist >= %.1fp | Eval: %s", openCount, g_cfg.maxPositions, acctOpen, InpMaxAccountOpenTrades, g_cfg.minSlotDistPips, evalTag);
    lines[4] = StringFormat("Today PnL: %+.2f%% (LossCap %.1f%% | Target %.1f%%)", todayPct, InpMaxDailyLossPct, InpDailyProfitTargetPct);
    lines[5] = StringFormat("Spread: %.2fp (max %.1fp) | SynthM3 ATR: %.2fp (cap %.1fp, %.1fbps)", spreadPips, g_cfg.maxSpreadPips, m3AtrPips, maxAtrCap, g_cfg.m3MaxAtrBps);
@@ -762,7 +828,7 @@ int OnInit()
    g_baseCapital = (InpBaseCapital > 0.0) ? InpBaseCapital : AccountEquity();
    g_dayStartEquity = AccountEquity();
    g_lastStatus = "Ready (Attach to M1 chart)";
-   PrintFormat("ApexMTF_Scalper v8 MT4 initialized on %s | Preset=%s | Risk=%.2f%% | Reinv=%.0f%% Base=%.2f | BE=%s@%.1f/%.1f | Slots=%d/%d | PipSize=%.5f",
+   PrintFormat("ApexMTF_Scalper v9 MT4 initialized on %s | Preset=%s | Risk=%.2f%% | Reinv=%.0f%% Base=%.2f | BE=%s@%.1f/%.1f | Slots=%d/%d | PipSize=%.5f",
                Symbol(), g_cfg.presetName, g_cfg.riskPct, InpProfitReinvestPct, g_baseCapital, g_cfg.useBreakEven ? "ON" : "OFF", g_cfg.beTriggerPips, g_cfg.beLockPips, g_cfg.maxPositions, InpMaxAccountOpenTrades, g_pipSize);
    return INIT_SUCCEEDED;
 }
@@ -775,6 +841,12 @@ void OnDeinit(const int reason)
 void OnTick()
 {
    ManageBreakEven();
+   if(InpMaxFloatingDdPct > 0.0 && g_dayStartEquity > 0.0)
+   {
+      datetime gtTick = TimeGMT();
+      datetime dsTick = TimeCurrent() - (TimeHour(gtTick) * 3600 + TimeMinute(gtTick) * 60 + TimeSeconds(gtTick));
+      if(CheckFloatingEquityGuard(CalcAccountDailyClosedPnL(dsTick))) return;
+   }
    datetime m1BarOpen = Time[0];
    if(m1BarOpen == 0 || m1BarOpen == g_lastM1BarTime) return;
    g_lastM1BarTime = m1BarOpen;
@@ -860,6 +932,11 @@ void OnTick()
    if(g_lastEntryTime > 0 && (int)((m1BarOpen - g_lastEntryTime) / 60) < g_cfg.minSpacingBars) { g_lastStatus = "Slot Spacing Active"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
    if(openCount == 0 && g_cfg.cooldownBars > 0 && g_lastExitTime > 0 && (int)((m1BarOpen - g_lastExitTime) / 60) < g_cfg.cooldownBars) { g_lastStatus = "Cooldown Active"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
 
+   if(CheckFloatingEquityGuard(dailyPnl))
+   {
+      UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt);
+      return;
+   }
    if(InpMaxDailyLossPct > 0.0 && g_dayStartEquity > 0.0 && dailyPnl <= -g_dayStartEquity * (InpMaxDailyLossPct / 100.0))
    {
       g_lastStatus = "Daily Loss Breaker Tripped";
@@ -1084,7 +1161,7 @@ void OnTick()
    }
 
    double lots = CalculateLotSize(slDist);
-   string comment = "ApexMTFv8_" + setupTag;
+   string comment = "ApexMTFv9_" + setupTag;
    int ticket = -1;
 
    if(sig == 1)

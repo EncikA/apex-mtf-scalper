@@ -736,8 +736,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Universal Master Account Risk-Tier Presets (Recommended — 5 Files)</h2>
-                <p class="card-sub">Keep <code>InpAutoSymbolPreset=true</code> and load one master tier <code>.set</code> onto every M1 chart to switch the entire 14-pair portfolio between compounding, ECN 100-lot cap, Half-Kelly, Profit-Vault, or Fixed-Base.</p>
+                <h2 class="card-title">Universal Master Account &amp; Single-Chart 14-Pair Presets (v9.10 — 6 Files)</h2>
+                <p class="card-sub">Keep <code>InpAutoSymbolPreset=true</code> and load one master tier <code>.set</code> onto your M1 chart(s). Use <code>ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set</code> to run <strong>all 14 pairs together from ONE single MT5 chart or Strategy Tester run</strong> (auto-adapts spread &amp; supports <code>?tier=</code> risk rewriting).</p>
               </div>
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <a class="btn btn-primary" href="/api/ea/mq5?download=1" download="ApexMTF_Scalper.mq5">Download MT5 (.mq5)</a>
@@ -750,8 +750,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Per-Symbol v9.0 Presets (15 Files &times; 5 Risk Tiers = 75 Downloads)</h2>
-                <p class="card-sub">Select a risk tier below to dynamically patch <code>InpRiskTier</code>, <code>InpProfitReinvestPct</code>, and <code>InpMaxRiskDollars</code> into every per-symbol <code>.set</code> download.</p>
+                <h2 class="card-title">Per-Symbol v9.10 Presets (15 Files &times; 5 Risk Tiers = 75 Downloads)</h2>
+                <p class="card-sub">Select a risk tier below to dynamically patch <code>InpRiskTier</code>, <code>InpProfitReinvestPct</code>, and <code>InpMaxRiskDollars</code>. Every v9.10 preset sets <code>InpMaxSpreadPips=0.0</code> (Auto rollover-safe cap) and <code>InpPresetTargetSymbol</code> (auto-switches if you change chart symbols).</p>
               </div>
             </div>
             <div class="tier-chips" id="preset-tier-chips" style="margin-block-end:0.8rem;">
@@ -767,8 +767,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Source Code Inspector (v9.00)</h2>
-                <p class="card-sub">Inspect the full causal MT5 (native M3) or MT4 (real-time Synthetic M3 aggregator) implementation</p>
+                <h2 class="card-title">Source Code Inspector (v9.10)</h2>
+                <p class="card-sub">Inspect the full execution-hardened MT5 (native M3 + 14-pair mode) or MT4 (real-time Synthetic M3 aggregator) source</p>
               </div>
               <div class="seg-group">
                 <button type="button" class="seg-btn" data-code-tab="mq5" aria-pressed="true">ApexMTF_Scalper.mq5</button>
@@ -779,13 +779,14 @@
           </div>
 
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation Guide (MT5 &amp; MT4 v9.00)</h2>
+            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation &amp; Zero-Trade Troubleshooting Guide (MT5 &amp; MT4 v9.10)</h2>
             <ol style="margin:0;padding-inline-start:1.25rem;font-size:0.86rem;line-height:1.7;">
               <li><strong>Copy EA file:</strong> Open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>. Place <code>ApexMTF_Scalper.mq5</code> in <code>MQL5/Experts/</code> (or <code>ApexMTF_Scalper.mq4</code> in <code>MQL4/Experts/</code>).</li>
-              <li><strong>Copy presets:</strong> Place downloaded <code>.set</code> files inside <code>MQL5/Presets/</code> (or <code>MQL4/Presets/</code>). Use a <strong>Universal Master Account Tier</strong> file to trade all 14 pairs with auto-selected symbol presets and one consistent risk tier.</li>
+              <li><strong>Copy presets:</strong> Place downloaded <code>.set</code> files inside <code>MQL5/Presets/</code> (or <code>MQL4/Presets/</code>). In MT5, load <strong><code>ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set</code></strong> to trade all 14 pairs from a single chart or Strategy Tester run.</li>
               <li><strong>Compile:</strong> Open MetaEditor (<code>F4</code>), open the EA file, and press Compile (<code>F7</code>). Verify zero errors.</li>
-              <li><strong>Attach to M1 chart:</strong> Open an <strong>M1</strong> chart for any of the 14 pairs, drag Apex MTF Scalper onto the chart, enable <em>Algo Trading</em>, and optionally set <code>InpMaxFloatingDdPct</code> (e.g. <code>6.0</code>) for intra-day floating equity protection.</li>
-              <li><strong>Gold pip scale note:</strong> Always use <code>GOLD_PIP_010</code> (<code>1 pip = $0.10</code>, so <code>30 pips = $3.00 TP</code> and <code>20 pips = $2.00 SL</code>) on Gold. Verify your broker’s server-to-GMT offset matches <code>TimeGMT()</code>.</li>
+              <li><strong>Strategy Tester settings (MT5):</strong> Set Period to <strong><code>M1</code></strong>, Modeling to <em>Every tick</em> (or <em>1 minute OHLC</em>), and Spread to <strong><code>6–15</code> points</strong> for realistic ECN parity (default <code>"Current"</code> weekend spreads now auto-adapt when <code>InpMaxSpreadPips=0.0</code>).</li>
+              <li><strong>Live/Demo troubleshooting:</strong> Ensure <em>Algo Trading</em> is enabled (toolbar + EA Common tab). Optionally toggle <code>InpBrokerExecutionSelfTest=true</code> for a 1-shot min-lot open/close check, and read the <code>Diag:</code> HUD line or <em>Experts/Journal</em> summary printed on stop/deinit.</li>
+              <li><strong>Gold pip scale note:</strong> Always use <code>GOLD_PIP_010</code> (<code>1 pip = $0.10</code>, so <code>30 pips = $3.00 TP</code> and <code>20 pips = $2.00 SL</code>) on Gold.</li>
             </ol>
           </div>
         </div>

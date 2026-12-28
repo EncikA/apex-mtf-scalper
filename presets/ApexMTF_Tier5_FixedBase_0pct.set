@@ -1,4 +1,4 @@
-; Apex MTF Scalper v9.0 — Universal Master Account Preset: Fixed-Base (0% Reinvest)
+; Apex MTF Scalper v9.10 — Universal Master Account Preset: Fixed-Base (0% Reinvest)
 ; Attach to ANY of the 14 M1 charts with InpAutoSymbolPreset=true
 InpAutoSymbolPreset=true
 InpUsePresetRisk=true
@@ -18,3 +18,7 @@ InpMaxDailyLossPct=4.5
 InpSlippagePoints=20
 InpMagicNumber=20261224
 InpShowHUD=true
+InpMaxSpreadPips=0.0
+InpPresetTargetSymbol=
+InpPortfolioAll14Pairs=false
+InpBrokerExecutionSelfTest=false

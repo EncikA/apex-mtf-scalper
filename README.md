@@ -70,14 +70,15 @@ In-Sample parameter selection and **James-Stein Shrinkage Risk-Parity** calibrat
 
 ---
 
-## MetaTrader 5 & 4 Installation (v9.00)
+## MetaTrader 5 & 4 Installation (v9.10 Execution-Hardened)
 
 1. Copy `experts/MT5/ApexMTF_Scalper.mq5` into `MQL5/Experts/` (or `experts/MT4/ApexMTF_Scalper.mq4` into `MQL4/Experts/`).
-2. Copy the desired `.set` files from `presets/` into `MQL5/Presets/` (or `MQL4/Presets/`). **20 files included:**
-   - **5 Universal Master Account Tier files** (`ApexMTF_Tier1_FullCompound_100pct.set` .. `ApexMTF_Tier5_FixedBase_0pct.set`) — keep `InpAutoSymbolPreset=true` and attach to any of the 14 M1 charts.
-   - **15 per-symbol presets** (13 FX + `ApexMTF_XAUUSD_010pip.set` + `ApexMTF_XAUUSD_001pip.set`) — also dynamically downloadable in all 5 risk tiers (`75` combinations) from the web terminal via `?tier=full100|ecn100Lot|half50|vault20|fixed0`.
+2. Copy the desired `.set` files from `presets/` into `MQL5/Presets/` (or `MQL4/Presets/`). **21 files included:**
+   - **6 Universal Master Account presets** (`ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set` for **single-chart 14-pair MT5 trading/Strategy Tester**, plus `ApexMTF_Tier1_FullCompound_100pct.set` .. `ApexMTF_Tier5_FixedBase_0pct.set`). `Tier0` also supports `?tier=` dynamic rewriting.
+   - **15 per-symbol presets** (13 FX + `ApexMTF_XAUUSD_010pip.set` + `ApexMTF_XAUUSD_001pip.set`) — all v9.10 presets default to `InpMaxSpreadPips=0.0` (Auto rollover-safe cap: `4.5p` FX / `5.0p` Cross / `6.5p` Gold) and set `InpPresetTargetSymbol` to prevent cross-symbol `.set` lockouts.
 3. Open **MetaEditor** (`F4`), compile (`F7`), and verify zero errors *(Linux cannot run MetaEditor natively, so manual compile verification is required on Windows/macOS MetaTrader)*.
-4. Attach to an **M1** chart with **Algo Trading** enabled. Optionally set `InpMaxFloatingDdPct` (e.g., `6.0`) to close symbol positions if daily closed + floating equity drawdown hits that limit.
+4. **Strategy Tester (MT5):** Set Period to **`M1`** and Spread to **`6–15` points** for realistic ECN parity (`"Spread: Current"` weekend spreads now auto-adapt when `InpMaxSpreadPips=0.0`). Use `ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set` (`InpPortfolioAll14Pairs=true`) to test all 14 pairs together from one chart.
+5. **Live/Demo Troubleshooting:** Enable **Algo Trading** (toolbar + EA Common tab). Optionally set `InpBrokerExecutionSelfTest=true` for a 1-shot min-lot open/close check, and read the `Diag:` HUD line or `OnDeinit()` Journal gate summary.
 
 ---
 
@@ -85,11 +86,12 @@ In-Sample parameter selection and **James-Stein Shrinkage Risk-Parity** calibrat
 
 - `research/fast_bt.c` — Compiled 5-year C causal MTF backtest kernel (`-O3 -Wall -Wextra`, 8-mode router, causal Break-Even, `max_risk_dollars` ECN cap)
 - `research/optimize_and_backtest.py` — Strictly IS-only (`2022–2024`) James-Stein Shrinkage Risk-Parity walk-forward trainer & 5-tier shared-account simulator (exports `data/benchmark_report.json` + `data/portfolio_trades.json`)
+- `research/mt5_trial_simulator.py` — Adversarial 10-scenario MT5 zero-trade trial-and-error emulator (`--mode=before` / `--mode=after`)
 - `research/verify_parity.js` — Bit-for-bit C ↔ Node.js parity check (`14/14 [PASS]`, `\$0.00` diff)
 - `engine.js` & `server.js` — Live remote backtest engine, `POST /api/optimize` (IS optimizer), `POST /api/portfolio-sim` (14-pair simulator), and dynamic `?tier=` `.set` generator
-- `public/` — Web quantitative terminal (5-tier switcher, portfolio curves, Trade Closure & Drawdown Anatomy card, v6→v9 history table, fixed `step="any"` live auto-run Lab, collapsible advanced params, IS optimizer UI, live portfolio simulator, Tab 4 5-tier downloads)
-- `experts/MT5/ApexMTF_Scalper.mq5` & `experts/MT4/ApexMTF_Scalper.mq4` — Production **v9.00** Expert Advisors (`ENUM_RISK_TIER`, `InpMaxRiskDollars`, `InpMaxFloatingDdPct`, `ResolveRiskTier`, `CheckFloatingEquityGuard`)
-- `presets/*.set` — All **20** v9.0 `.set` files (`15` per-symbol + `5` Universal Master Account Tiers)
+- `public/` — Web quantitative terminal (5-tier switcher, portfolio curves, Trade Closure & Drawdown Anatomy card, v6→v9 history table, fixed `step="any"` live auto-run Lab, collapsible advanced params, IS optimizer UI, live portfolio simulator, Tab 4 downloads & v9.10 troubleshooting guide)
+- `experts/MT5/ApexMTF_Scalper.mq5` & `experts/MT4/ApexMTF_Scalper.mq4` — Production **v9.10** execution-hardened Expert Advisors (auto/respected spread caps, cross-symbol `.set` guard, sync-safe MTF indicator checks, multi-filling `FOK/IOC/RETURN`, 2-step Exchange SL/TP fallback, free-margin lot clamping, tick-size rounding, stops auto-widen, single-chart 14-pair MT5 mode, self-test, and `OnDeinit()` gate diagnostics)
+- `presets/*.set` — All **21** v9.10 `.set` files (`15` per-symbol + `6` Universal Master / 14-Pair Portfolio presets)
 - `data/portfolio_trades.json` — Compact `401.2 KB` 10,293-trade dataset powering the live 14-pair portfolio simulator
 
 *Disclaimer: Historical walk-forward backtests (2022–2026 through 26 Dec 2026) are provided for quantitative research only and do not guarantee future trading results. Always validate spreads, slippage, max lot limits, and broker stop levels on a demo account before risking live capital.*

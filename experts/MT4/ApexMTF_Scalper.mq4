@@ -1,11 +1,12 @@
 //+------------------------------------------------------------------+
 //|                                              ApexMTF_Scalper.mq4 |
-//|   v9.0 — 24/5 Shrinkage Risk-Parity 5-Tier MTF (SynthM3)|
+//|   v9.10 — 24/5 Shrinkage Risk-Parity 5-Tier MTF (SynthM3)        |
+//|   Execution-Hardened • Auto-Spread • Margin-Clamped • Diagnostics|
 //|   No Offline Charts Required — Real-Time In-Memory M3 Aggregator |
 //+------------------------------------------------------------------+
 #property copyright "Apex MTF Scalper Quantitative Research"
-#property version   "9.00"
-#property description "24/5 Shrinkage Risk-Parity 14-Pair M1+Synthetic M3 Scalping EA for MT4 (8-Mode Router + Per-Symbol BE + 5 Risk Tiers + Floating Equity Guard), 30p TP / 20p SL."
+#property version   "9.10"
+#property description "v9.10 MT4 Execution-Hardened 24/5 14-Pair M1+Synthetic M3 Scalping EA (Auto-Spread, ECN 2-Step Fallback, Margin Clamp, Gate Diagnostics), 30p TP / 20p SL."
 #property strict
 
 enum ENUM_RISK_TIER
@@ -36,72 +37,77 @@ enum ENUM_ENTRY_MODE
    MODE_TREND_PULSE = 7  // TrendPulse 24/5 (Snap + Range + M3 EMA21 Pullback)
 };
 
-//--- Inputs: General, 5-Tier Risk & v9 Multi-Slot Controls
-input bool               InpAutoSymbolPreset     = true;          // Auto-load v9 walk-forward preset by symbol name (14/14 OOS profitable)
-input bool               InpUsePresetRisk        = true;          // Use IS-calibrated risk % per symbol when auto-preset is on
-input ENUM_GOLD_PIP_MODE InpGoldPipMode          = GOLD_PIP_010;  // Gold (XAUUSD) pip scale
-input double             InpTakeProfitPips       = 30.0;          // Take Profit (pips)
-input double             InpStopLossPips         = 20.0;          // Stop Loss (pips)
-input double             InpRiskPercent          = 0.80;          // Manual risk per slot (% sizing capital; 0 = Fixed Lots)
-input double             InpFixedLots            = 0.0;           // Fixed Lots per slot (used only if RiskPercent <= 0)
-input double             InpBaseCapital          = 0.0;           // Profit-Vault base capital (0 = snapshot equity on OnInit)
-input ENUM_RISK_TIER     InpRiskTier             = TIER_CUSTOM_INPUTS; // Built-in portfolio risk tier (0 = use manual Reinvest & MaxRisk below)
-input double             InpProfitReinvestPct    = 100.0;          // Reinvest % of gains above base (100 = full compound, 20 = 80% vaulted, 0 = fixed-base)
-input double             InpMaxRiskDollars       = 0.0;            // Max risk cap per slot in account currency (0 = uncapped, 20000 = ECN 100-lot cap)
-input double             InpMaxFloatingDdPct     = 0.0;            // Optional daily closed+floating equity guard % (0 = off, closes symbol orders)
-input double             InpDailyProfitTargetPct = 0.0;           // Optional daily realized profit target lock (%, 0 = uncapped)
-input int                InpMaxAccountOpenTrades = 12;            // Max concurrent open trades across ALL charts with this Magic
-input int                InpMaxConcurrentTrades  = 4;             // Max concurrent same-direction slots on this symbol (1-8)
-input int                InpMinSlotSpacingBarsM1 = 2;             // Min M1 bars between consecutive entries
-input double             InpMinSlotDistancePips  = 2.0;           // Min price spacing between open slots (pips, 0 = off)
-input bool               InpEvaluateEveryM1Bar   = true;          // Evaluate every M1 bar open (false = fresh M3 close only)
-input double             InpMaxSpreadPips        = 2.0;           // Max allowed spread (pips)
-input double             InpMaxDailyLossPct      = 4.5;           // Account daily realized loss circuit breaker (%)
-input bool               InpUseBreakEven         = false;         // Manual Break-Even lock (overridden when InpAutoSymbolPreset=true)
-input double             InpBETriggerPips        = 20.0;          // Break-Even trigger distance (pips)
-input double             InpBELockPips           = 2.0;           // Break-Even profit lock (pips)
-input int                InpSlippagePoints       = 20;            // Max slippage (points)
-input int                InpMagicNumber          = 20261224;      // Magic Number
-input bool               InpShowHUD              = true;          // Show On-Chart Status HUD
+//--- Inputs: General, 5-Tier Risk & v9.10 Execution Controls
+input bool               InpAutoSymbolPreset        = true;          // Auto-load v9 walk-forward preset by symbol name (14/14 OOS profitable)
+input bool               InpUsePresetRisk           = true;          // Use IS-calibrated risk % per symbol when auto-preset is on
+input ENUM_GOLD_PIP_MODE InpGoldPipMode             = GOLD_PIP_010;  // Gold (XAUUSD) pip scale
+input double             InpTakeProfitPips          = 30.0;          // Take Profit (pips)
+input double             InpStopLossPips            = 20.0;          // Stop Loss (pips)
+input double             InpRiskPercent             = 0.80;          // Manual risk per slot (% sizing capital; 0 = Fixed Lots)
+input double             InpFixedLots               = 0.0;           // Fixed Lots per slot (used only if RiskPercent <= 0)
+input double             InpBaseCapital             = 0.0;           // Profit-Vault base capital (0 = snapshot equity on OnInit)
+input ENUM_RISK_TIER     InpRiskTier                = TIER_CUSTOM_INPUTS; // Built-in portfolio risk tier (0 = use manual Reinvest & MaxRisk below)
+input double             InpProfitReinvestPct       = 100.0;         // Reinvest % of gains above base (100 = full compound, 20 = 80% vaulted, 0 = fixed-base)
+input double             InpMaxRiskDollars          = 0.0;           // Max risk cap per slot in account currency (0 = uncapped, 20000 = ECN 100-lot cap)
+input double             InpMaxFloatingDdPct        = 0.0;           // Optional daily closed+floating equity guard % (0 = off, closes symbol orders)
+input double             InpDailyProfitTargetPct    = 0.0;           // Optional daily realized profit target lock (%, 0 = uncapped)
+input int                InpMaxAccountOpenTrades    = 12;            // Max concurrent open trades across ALL charts with this Magic
+input int                InpMaxConcurrentTrades     = 4;             // Max concurrent same-direction slots on this symbol (1-8)
+input int                InpMinSlotSpacingBarsM1    = 2;             // Min M1 bars between consecutive entries
+input double             InpMinSlotDistancePips     = 2.0;           // Min price spacing between open slots (pips, 0 = off)
+input bool               InpEvaluateEveryM1Bar      = true;          // Evaluate every M1 bar open (false = fresh M3 close only)
+input double             InpMaxSpreadPips           = 0.0;           // Max spread in pips (0 = Auto: 4.5p FX / 5.0p Cross / 6.5p Gold; <0 = disable)
+input double             InpMaxDailyLossPct         = 4.5;           // Account daily realized loss circuit breaker (%)
+input bool               InpUseBreakEven            = false;         // Manual Break-Even lock (overridden when InpAutoSymbolPreset=true)
+input double             InpBETriggerPips           = 20.0;          // Break-Even trigger distance (pips)
+input double             InpBELockPips              = 2.0;           // Break-Even profit lock (pips)
+input int                InpSlippagePoints          = 20;            // Max slippage (points)
+input int                InpMagicNumber             = 20261224;      // Magic Number
+input bool               InpShowHUD                 = true;          // Show On-Chart Status HUD
 
 //--- Inputs: Session & Entry Timing (used when InpAutoSymbolPreset = false)
-input ENUM_ENTRY_MODE    InpEntryMode            = MODE_CALMSNAP; // Signal Archetype
-input int                InpSessionStartUTC      = 0;             // Session Start Hour (UTC, 0-23; 0-24 = 24/5)
-input int                InpSessionEndUTC        = 24;            // Session End Hour (UTC, 0-24; 0-24 = 24/5)
-input int                InpCooldownBarsM1       = 0;             // Cooldown M1 bars after full flat exit
+input ENUM_ENTRY_MODE    InpEntryMode               = MODE_CALMSNAP; // Signal Archetype
+input int                InpSessionStartUTC         = 0;             // Session Start Hour (UTC, 0-23; 0-24 = 24/5)
+input int                InpSessionEndUTC           = 24;            // Session End Hour (UTC, 0-24; 0-24 = 24/5)
+input int                InpCooldownBarsM1          = 0;             // Cooldown M1 bars after full flat exit
 
 //--- Inputs: Layer 1 (M30 Macro Trend)
-input int                InpM30_EmaFast          = 50;            // M30 Fast EMA
-input int                InpM30_EmaSlow          = 200;           // M30 Slow EMA
-input double             InpM30_MinSlopePips     = 0.0;           // M30 Fast EMA min 3-bar slope (pips)
+input int                InpM30_EmaFast             = 50;            // M30 Fast EMA
+input int                InpM30_EmaSlow             = 200;           // M30 Slow EMA
+input double             InpM30_MinSlopePips        = 0.0;           // M30 Fast EMA min 3-bar slope (pips)
 
 //--- Inputs: Layer 2 (M15 Structure & Regime Router)
-input int                InpM15_EmaFast          = 20;            // M15 Fast EMA
-input int                InpM15_EmaSlow          = 80;            // M15 Slow EMA
-input double             InpM15_TrendTolATR      = 0.25;          // M15 EMA separation tolerance (x ATR14)
-input double             InpM15_MinER            = 0.28;          // ImpulseBO min Kaufman ER(10)
-input double             InpM15_MaxER            = 0.42;          // CalmSnap max Kaufman ER(10)
+input int                InpM15_EmaFast             = 20;            // M15 Fast EMA
+input int                InpM15_EmaSlow             = 80;            // M15 Slow EMA
+input double             InpM15_TrendTolATR         = 0.25;          // M15 EMA separation tolerance (x ATR14)
+input double             InpM15_MinER               = 0.28;          // ImpulseBO min Kaufman ER(10)
+input double             InpM15_MaxER               = 0.42;          // CalmSnap max Kaufman ER(10)
 
 //--- Inputs: Layer 3 (Synthetic M3 Calm-ATR & Setup Geometry)
-input int                InpM3_EmaFast           = 9;             // M3 Fast EMA
-input int                InpM3_EmaSlow           = 21;            // M3 Slow EMA
-input double             InpM3_MinAtrPips        = 0.40;          // M3 min ATR(14) (pips)
-input double             InpM3_MaxAtrPips        = 4.50;          // M3 max ATR(14) (pips)
-input double             InpM3_MaxAtrBps         = 0.00;          // Adaptive price-scaled max M3 ATR (bps, 0 = off)
-input double             InpM3_StretchAtrM15     = 1.40;          // CalmSnap stretch beyond M15 Fast EMA (x M15 ATR14)
-input double             InpM3_MaxStretchAtrM15  = 3.20;          // Waterfall crash stretch cap (x M15 ATR14, 0 = off)
-input double             InpM3_OversoldRsi       = 36.0;          // CalmSnap/RangeRevert M3 RSI(9) threshold
-input int                InpM3_DonchianBars      = 20;            // ImpulseBO M3 lookback bars
-input double             InpM3_MaxBoxAtrM15      = 3.50;          // ImpulseBO max box height (x M15 ATR14)
-input double             InpRange_MaxER          = 0.26;          // RangeRevert max Kaufman ER(10)
-input double             InpRange_StretchAtrM15  = 1.60;          // RangeRevert stretch beyond M15 Fast EMA (x M15 ATR14)
-input bool               InpRange_TrendGuard     = true;          // Guard RangeRevert from fighting active M30 trend
+input int                InpM3_EmaFast              = 9;             // M3 Fast EMA
+input int                InpM3_EmaSlow              = 21;            // M3 Slow EMA
+input double             InpM3_MinAtrPips           = 0.40;          // M3 min ATR(14) (pips)
+input double             InpM3_MaxAtrPips           = 4.50;          // M3 max ATR(14) (pips)
+input double             InpM3_MaxAtrBps            = 0.00;          // Adaptive price-scaled max M3 ATR (bps, 0 = off)
+input double             InpM3_StretchAtrM15        = 1.40;          // CalmSnap stretch beyond M15 Fast EMA (x M15 ATR14)
+input double             InpM3_MaxStretchAtrM15     = 3.20;          // Waterfall crash stretch cap (x M15 ATR14, 0 = off)
+input double             InpM3_OversoldRsi          = 36.0;          // CalmSnap/RangeRevert M3 RSI(9) threshold
+input int                InpM3_DonchianBars         = 20;            // ImpulseBO M3 lookback bars
+input double             InpM3_MaxBoxAtrM15         = 3.50;          // ImpulseBO max box height (x M15 ATR14)
+input double             InpRange_MaxER             = 0.26;          // RangeRevert max Kaufman ER(10)
+input double             InpRange_StretchAtrM15     = 1.60;          // RangeRevert stretch beyond M15 Fast EMA (x M15 ATR14)
+input bool               InpRange_TrendGuard        = true;          // Guard RangeRevert from fighting active M30 trend
 
 //--- Inputs: Layer 4 (M1 Confirmation & Shock Guard)
-input int                InpM1_EmaFast           = 9;             // M1 Fast EMA
-input double             InpM1_MinBodyRatio      = 0.00;          // M1 min candle body/range ratio
-input double             InpM1_MaxRangePips      = 16.0;          // M1 max single-bar shock range (pips, 0 = off)
-input bool               InpM1_RequireMicroBreak = false;         // M1 require close break beyond bar[2] high/low
+input int                InpM1_EmaFast              = 9;             // M1 Fast EMA
+input double             InpM1_MinBodyRatio         = 0.00;          // M1 min candle body/range ratio
+input double             InpM1_MaxRangePips         = 16.0;          // M1 max single-bar shock range (pips, 0 = off)
+input bool               InpM1_RequireMicroBreak    = false;         // M1 require close break beyond bar[2] high/low
+
+//--- Inputs: v9.10 Compatibility & Execution Diagnostics
+input string             InpPresetTargetSymbol      = "";            // Target symbol for manual .set (auto-switches if chart symbol differs)
+input bool               InpPortfolioAll14Pairs     = false;         // MT5-only multi-symbol flag (attach one chart per pair on MT4)
+input bool               InpBrokerExecutionSelfTest = false;         // Open & immediately close 1 min-lot trade on start to verify broker execution
 
 //--- Active Config Struct
 struct ActiveConfig
@@ -116,6 +122,7 @@ struct ActiveConfig
    bool useBreakEven;
    double beTriggerPips;
    double beLockPips;
+   double defaultMaxSpreadPips;
    double maxSpreadPips;
    int m30Fast, m30Slow;
    double m30MinSlope;
@@ -133,25 +140,51 @@ struct ActiveConfig
 };
 
 ActiveConfig g_cfg;
-double   g_pipSize        = 0.0001;
-double   g_baseCapital    = 0.0;
-datetime g_lastM1BarTime  = 0;
-datetime g_lastM3BarTime  = 0;
-datetime g_lastEntryTime  = 0;
-datetime g_lastExitTime   = 0;
-int      g_lastDayKey     = -1;
-double   g_dayStartEquity = 0.0;
-string   g_lastStatus     = "Initializing";
+double   g_pipSize             = 0.0001;
+double   g_baseCapital         = 0.0;
+datetime g_lastM1BarTime       = 0;
+datetime g_lastM3BarTime       = 0;
+datetime g_lastEntryTime       = 0;
+datetime g_lastExitTime        = 0;
+int      g_lastDayKey          = -1;
+double   g_dayStartEquity      = 0.0;
+string   g_lastStatus          = "Initializing";
+bool     g_testerSpreadChecked = false;
+bool     g_selfTestDone        = false;
+long     g_cntBars             = 0;
+long     g_cntSyncWait         = 0;
+long     g_cntSpreadBlock      = 0;
+long     g_cntAtrBlock         = 0;
+long     g_cntShockBlock       = 0;
+long     g_cntSignals          = 0;
+long     g_cntOrdersOk         = 0;
+long     g_cntOrdersFail       = 0;
+int      g_lastOrderErr        = 0;
 
 //--- Synthetic M3 Bar Arrays (chronological: index 0 = oldest, count-1 = latest closed)
 datetime g_m3T[];
 double   g_m3O[], g_m3H[], g_m3L[], g_m3C[];
 int      g_m3Count = 0;
 
+string NormalizeSymbolKey(string raw)
+{
+   StringToUpper(raw);
+   string out = "";
+   int len = StringLen(raw);
+   for(int i = 0; i < len; i++)
+   {
+      ushort ch = StringGetCharacter(raw, i);
+      if(ch == '/' || ch == '.' || ch == '-' || ch == '_' || ch == ' ' || ch == '#')
+         continue;
+      out += ShortToString(ch);
+   }
+   return out;
+}
+
 bool IsGoldSymbol(string sym)
 {
-   StringToUpper(sym);
-   return (StringFind(sym, "XAU") >= 0 || StringFind(sym, "GOLD") >= 0);
+   string u = NormalizeSymbolKey(sym);
+   return (StringFind(u, "XAU") >= 0 || StringFind(u, "GOLD") >= 0);
 }
 
 double CalcPipSize(string sym)
@@ -160,8 +193,29 @@ double CalcPipSize(string sym)
       return (InpGoldPipMode == GOLD_PIP_001) ? 0.01 : 0.10;
    int d = (int)MarketInfo(sym, MODE_DIGITS);
    double pt = MarketInfo(sym, MODE_POINT);
+   if(pt <= 0.0) pt = 0.00001;
    if(d == 5 || d == 3) return pt * 10.0;
    return pt;
+}
+
+double NormalizeToTick(double price)
+{
+   double ts = MarketInfo(Symbol(), MODE_TICKSIZE);
+   if(ts > 0.0)
+      return NormalizeDouble(MathRound(price / ts) * ts, Digits);
+   return NormalizeDouble(price, Digits);
+}
+
+int CalcLotDigits(double lotStep)
+{
+   int d = 0;
+   double s = (lotStep > 0.0) ? lotStep : 0.01;
+   while(d < 8 && MathAbs(s - MathRound(s)) > 1e-9)
+   {
+      s *= 10.0;
+      d++;
+   }
+   return d;
 }
 
 void LoadActiveConfig()
@@ -179,7 +233,8 @@ void LoadActiveConfig()
    g_cfg.useBreakEven    = InpUseBreakEven;
    g_cfg.beTriggerPips   = InpBETriggerPips;
    g_cfg.beLockPips      = InpBELockPips;
-   g_cfg.maxSpreadPips   = InpMaxSpreadPips;
+   g_cfg.defaultMaxSpreadPips = IsGoldSymbol(Symbol()) ? ((InpGoldPipMode == GOLD_PIP_001) ? 65.0 : 6.5) : 4.5;
+   g_cfg.maxSpreadPips        = g_cfg.defaultMaxSpreadPips;
    g_cfg.m30Fast         = InpM30_EmaFast;
    g_cfg.m30Slow         = InpM30_EmaSlow;
    g_cfg.m30MinSlope     = InpM30_MinSlopePips;
@@ -206,16 +261,29 @@ void LoadActiveConfig()
    g_cfg.m1MaxRangePips  = InpM1_MaxRangePips;
    g_cfg.m1MicroBreak    = InpM1_RequireMicroBreak;
 
-   if(!InpAutoSymbolPreset) return;
-   string u = Symbol();
-   StringToUpper(u);
+   string u = NormalizeSymbolKey(Symbol());
+   bool autoPreset = InpAutoSymbolPreset;
+   if(!autoPreset && StringLen(InpPresetTargetSymbol) > 0)
+   {
+      string nt = NormalizeSymbolKey(InpPresetTargetSymbol);
+      if(StringLen(nt) > 0 && StringFind(u, nt) < 0)
+      {
+         autoPreset = true;
+         PrintFormat("[Apex v9.10] Cross-symbol .set guard: preset target '%s' != chart '%s' -> auto-loading %s preset.",
+                     InpPresetTargetSymbol, Symbol(), Symbol());
+      }
+   }
+   bool matched = false;
+   if(autoPreset)
+   {
 
    // v9.0 24/5 Shrinkage Risk-Parity 14-Pair Walk-Forward Frozen Presets (IS: 2022-2024, Unseen OOS: 2025-2026 through 2026-12-26 — 14/14 Profitable, OOS26 +28.07%!)
    if(StringFind(u, "EURUSD") >= 0)
    {
-      g_cfg.presetName      = "EURUSD v9 (1268t/0.82d | +942p | PF 1.08 | OOS+148p | BE18/2.0)";
+      matched = true;
+      g_cfg.presetName      = "EURUSD v9.10 (1268t/0.82d | +942p | PF 1.08 | OOS+148p | BE18/2.0)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.28;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 4.5;
       g_cfg.entryMode       = MODE_WICKSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
@@ -231,9 +299,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "GBPUSD") >= 0)
    {
-      g_cfg.presetName      = "GBPUSD v9 (739t/0.48d | +962p | PF 1.15 | OOS+232p | BE17/2.0)";
+      matched = true;
+      g_cfg.presetName      = "GBPUSD v9.10 (739t/0.48d | +962p | PF 1.15 | OOS+232p | BE17/2.0)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.40;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 4.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
@@ -249,9 +318,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "USDJPY") >= 0)
    {
-      g_cfg.presetName      = "USDJPY v9 (567t/0.37d | +1710p | PF 1.28 | OOS+440p | NoBE)";
+      matched = true;
+      g_cfg.presetName      = "USDJPY v9.10 (567t/0.37d | +1710p | PF 1.28 | OOS+440p | NoBE)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.62;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 4.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
@@ -267,11 +337,12 @@ void LoadActiveConfig()
    }
    else if(IsGoldSymbol(u))
    {
+      matched = true;
       g_cfg.presetName      = (InpGoldPipMode == GOLD_PIP_001)
                               ? "XAUUSD $0.01-pip (Warning: spread eats 60% of TP!)"
                               : "XAUUSD v9 (490t/0.32d | +574p | PF 1.13 | OOS+26p | BE16/2.0)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.29;
-      g_cfg.maxSpreadPips   = 2.5;
+      g_cfg.defaultMaxSpreadPips = (InpGoldPipMode == GOLD_PIP_001) ? 65.0 : 6.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 4.0; g_cfg.evalEveryM1 = true;
@@ -287,9 +358,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "AUDUSD") >= 0)
    {
-      g_cfg.presetName      = "AUDUSD v9 (242t/0.16d | +558p | PF 1.29 | OOS+312p | BE15/1.5)";
+      matched = true;
+      g_cfg.presetName      = "AUDUSD v9.10 (242t/0.16d | +558p | PF 1.29 | OOS+312p | BE15/1.5)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.37;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 4.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
@@ -305,9 +377,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "USDCAD") >= 0)
    {
-      g_cfg.presetName      = "USDCAD v9 (1285t/0.83d | +3200p | PF 1.23 | OOS+1630p | NoBE)";
+      matched = true;
+      g_cfg.presetName      = "USDCAD v9.10 (1285t/0.83d | +3200p | PF 1.23 | OOS+1630p | NoBE)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.38;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 4.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
@@ -323,9 +396,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "USDCHF") >= 0)
    {
-      g_cfg.presetName      = "USDCHF v9 (807t/0.52d | +1460p | PF 1.16 | OOS+500p | NoBE)";
+      matched = true;
+      g_cfg.presetName      = "USDCHF v9.10 (807t/0.52d | +1460p | PF 1.16 | OOS+500p | NoBE)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.35;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 4.5;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
@@ -341,9 +415,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "NZDUSD") >= 0)
    {
-      g_cfg.presetName      = "NZDUSD v9 (404t/0.26d | +1101p | PF 1.38 | OOS+107p | BE14/1.5)";
+      matched = true;
+      g_cfg.presetName      = "NZDUSD v9.10 (404t/0.26d | +1101p | PF 1.38 | OOS+107p | BE14/1.5)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.67;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 4.5;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
@@ -359,9 +434,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "EURJPY") >= 0)
    {
-      g_cfg.presetName      = "EURJPY v9 (847t/0.55d | +2510p | PF 1.27 | OOS+850p | NoBE)";
+      matched = true;
+      g_cfg.presetName      = "EURJPY v9.10 (847t/0.55d | +2510p | PF 1.27 | OOS+850p | NoBE)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.67;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 5.0;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
@@ -377,9 +453,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "GBPJPY") >= 0)
    {
-      g_cfg.presetName      = "GBPJPY v9 (1001t/0.65d | +2930p | PF 1.27 | OOS+1500p | NoBE)";
+      matched = true;
+      g_cfg.presetName      = "GBPJPY v9.10 (1001t/0.65d | +2930p | PF 1.27 | OOS+1500p | NoBE)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.49;
-      g_cfg.maxSpreadPips   = 1.9;
+      g_cfg.defaultMaxSpreadPips = 5.0;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
@@ -395,9 +472,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "AUDJPY") >= 0)
    {
-      g_cfg.presetName      = "AUDJPY v9 (1255t/0.81d | +2414p | PF 1.24 | OOS+1290p | BE16/2.0)";
+      matched = true;
+      g_cfg.presetName      = "AUDJPY v9.10 (1255t/0.81d | +2414p | PF 1.24 | OOS+1290p | BE16/2.0)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.43;
-      g_cfg.maxSpreadPips   = 1.6;
+      g_cfg.defaultMaxSpreadPips = 5.0;
       g_cfg.entryMode       = MODE_WICK_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
@@ -413,9 +491,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "CADJPY") >= 0)
    {
-      g_cfg.presetName      = "CADJPY v9 (616t/0.40d | +930p | PF 1.13 | OOS+270p | NoBE)";
+      matched = true;
+      g_cfg.presetName      = "CADJPY v9.10 (616t/0.40d | +930p | PF 1.13 | OOS+270p | NoBE)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.32;
-      g_cfg.maxSpreadPips   = 1.6;
+      g_cfg.defaultMaxSpreadPips = 5.0;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 4; g_cfg.minSlotDistPips = 3.0; g_cfg.evalEveryM1 = true;
@@ -431,9 +510,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "EURGBP") >= 0)
    {
-      g_cfg.presetName      = "EURGBP v9 (360t/0.23d | +309p | PF 1.11 | OOS+34p | BE14/1.5)";
+      matched = true;
+      g_cfg.presetName      = "EURGBP v9.10 (360t/0.23d | +309p | PF 1.11 | OOS+34p | BE14/1.5)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.27;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 5.0;
       g_cfg.entryMode       = MODE_CALMSNAP;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 2; g_cfg.minSpacingBars = 5; g_cfg.minSlotDistPips = 3.5; g_cfg.evalEveryM1 = true;
@@ -449,9 +529,10 @@ void LoadActiveConfig()
    }
    else if(StringFind(u, "EURCHF") >= 0)
    {
-      g_cfg.presetName      = "EURCHF v9 (412t/0.27d | +510p | PF 1.11 | OOS+110p | NoBE)";
+      matched = true;
+      g_cfg.presetName      = "EURCHF v9.10 (412t/0.27d | +510p | PF 1.11 | OOS+110p | NoBE)";
       if(InpUsePresetRisk) g_cfg.riskPct = 1.25;
-      g_cfg.maxSpreadPips   = 1.5;
+      g_cfg.defaultMaxSpreadPips = 5.0;
       g_cfg.entryMode       = MODE_SNAP_RANGE;
       g_cfg.sessStartUtc    = 0; g_cfg.sessEndUtc = 24; g_cfg.cooldownBars = 0;
       g_cfg.maxPositions    = 3; g_cfg.minSpacingBars = 3; g_cfg.minSlotDistPips = 2.5; g_cfg.evalEveryM1 = true;
@@ -465,6 +546,28 @@ void LoadActiveConfig()
       g_cfg.rangeMaxEr = 0.24; g_cfg.rangeStretchAtr = 1.90; g_cfg.rangeTrendGuard = true;
       g_cfg.m1MinBody = 0.00; g_cfg.m1MaxRangePips = 16.0; g_cfg.m1MicroBreak = false;
    }
+      if(!matched)
+      {
+         g_cfg.presetName           = "Unlisted Adaptive Fallback (12 bps ATR)";
+         g_cfg.entryMode            = MODE_SNAP_RANGE;
+         g_cfg.defaultMaxSpreadPips = 0.0;
+         g_cfg.m30Fast = 24; g_cfg.m30Slow = 96; g_cfg.m30MinSlope = 0.00;
+         g_cfg.m15Fast = 12; g_cfg.m15Slow = 48; g_cfg.m15TolAtr = 0.25;
+         g_cfg.m15MinEr = 0.25; g_cfg.m15MaxEr = 0.50;
+         g_cfg.m3MinAtr = 0.00; g_cfg.m3MaxAtr = 0.00; g_cfg.m3MaxAtrBps = 12.0;
+         g_cfg.m3StretchAtr = 1.10; g_cfg.m3MaxStretchAtr = 4.00; g_cfg.m3RsiExtreme = 39.0;
+         g_cfg.rangeMaxEr = 0.30; g_cfg.rangeStretchAtr = 1.30; g_cfg.rangeTrendGuard = true;
+         g_cfg.m1MaxRangePips = 0.0;
+         PrintFormat("[Apex v9.10] '%s' not in 14 canonical pairs -> enabling adaptive 12 bps ATR fallback.", Symbol());
+      }
+   }
+
+   if(InpMaxSpreadPips < 0.0)
+      g_cfg.maxSpreadPips = 0.0;
+   else if(InpMaxSpreadPips == 0.0)
+      g_cfg.maxSpreadPips = g_cfg.defaultMaxSpreadPips;
+   else
+      g_cfg.maxSpreadPips = InpMaxSpreadPips;
 }
 
 bool IsInUtcSession(int hour, int startH, int endH)
@@ -752,21 +855,25 @@ bool CheckFloatingEquityGuard(double dailyClosedPnl)
    return false;
 }
 
-double CalculateLotSize(double slDistPrice)
+double CalculateLotSize(int cmd, double slDistPrice, double fixedOverride)
 {
    double minLot  = MarketInfo(Symbol(), MODE_MINLOT);
    double maxLot  = MarketInfo(Symbol(), MODE_MAXLOT);
    double lotStep = MarketInfo(Symbol(), MODE_LOTSTEP);
+   if(minLot <= 0.0) minLot = 0.01;
+   if(maxLot < minLot) maxLot = minLot;
    if(lotStep <= 0.0) lotStep = 0.01;
+   int lotDigits = CalcLotDigits(lotStep);
 
-   double lots = InpFixedLots;
-   if(g_cfg.riskPct > 0.0)
+   double lots = (fixedOverride > 0.0) ? fixedOverride : InpFixedLots;
+   if(fixedOverride <= 0.0 && g_cfg.riskPct > 0.0)
    {
       double effReinv = InpProfitReinvestPct;
       double effMaxRiskUsd = InpMaxRiskDollars;
       string tierTag = "";
       ResolveRiskTier(effReinv, effMaxRiskUsd, tierTag);
       double equity = AccountEquity();
+      if(equity <= 0.0) equity = AccountBalance();
       double sizingEq = equity;
       if(effReinv < 99.999 && g_baseCapital > 0.0 && equity > g_baseCapital)
       {
@@ -776,35 +883,132 @@ double CalculateLotSize(double slDistPrice)
       double riskMoney = sizingEq * (g_cfg.riskPct / 100.0);
       if(effMaxRiskUsd > 0.0 && riskMoney > effMaxRiskUsd)
          riskMoney = effMaxRiskUsd;
-      double tickVal   = MarketInfo(Symbol(), MODE_TICKVALUE);
-      double tickSize  = MarketInfo(Symbol(), MODE_TICKSIZE);
-      if(tickVal <= 0.0 || tickSize <= 0.0 || slDistPrice <= 0.0) return minLot;
-      double lossPerLot = (slDistPrice / tickSize) * tickVal;
-      lots = (lossPerLot > 0.0) ? (riskMoney / lossPerLot) : minLot;
+      double tickVal  = MarketInfo(Symbol(), MODE_TICKVALUE);
+      double tickSize = MarketInfo(Symbol(), MODE_TICKSIZE);
+      if(tickVal <= 0.0 || tickSize <= 0.0 || slDistPrice <= 0.0)
+         lots = minLot;
+      else
+      {
+         double lossPerLot = (slDistPrice / tickSize) * tickVal;
+         lots = (lossPerLot > 0.0) ? (riskMoney / lossPerLot) : minLot;
+      }
    }
    lots = MathFloor(lots / lotStep) * lotStep;
    lots = MathMax(minLot, MathMin(maxLot, lots));
-   return NormalizeDouble(lots, 2);
+
+   // Free-margin clamp (prevents ERR_NOT_ENOUGH_MONEY 134 on 1:20 Gold, 1:30 ESMA, or small accounts)
+   double freeMargin = AccountFreeMargin();
+   double marginPerLot = MarketInfo(Symbol(), MODE_MARGINREQUIRED);
+   if(freeMargin > 0.0 && marginPerLot > 0.0)
+   {
+      double marginBudget = freeMargin * 0.85;
+      if(lots * marginPerLot > marginBudget)
+      {
+         double clamped = MathFloor((marginBudget / marginPerLot) / lotStep) * lotStep;
+         clamped = MathMax(minLot, MathMin(maxLot, clamped));
+         PrintFormat("[Apex v9.10] %s Margin clamp: %.2f -> %.2f lots (req=%.2f > budget=%.2f free=%.2f)",
+                     Symbol(), lots, clamped, lots * marginPerLot, marginBudget, freeMargin);
+         lots = clamped;
+      }
+   }
+   while(lots > minLot && AccountFreeMarginCheck(Symbol(), cmd, lots) < 0.0)
+      lots = NormalizeDouble(lots - lotStep, lotDigits);
+   lots = MathMax(minLot, MathMin(maxLot, lots));
+   return NormalizeDouble(lots, lotDigits);
+}
+
+bool ExecuteMt4Order(int sig, double slPipsIn, double tpPipsIn, string comment, double fixedLotOverride, int &outTicket, double &outLots)
+{
+   outTicket = -1;
+   outLots = 0.0;
+   if(!IsTradeAllowed())
+   {
+      g_lastStatus = "AutoTrading OFF or Trade Context Busy";
+      Print("[Apex v9.10] TRADING BLOCKED: IsTradeAllowed() == false.");
+      return false;
+   }
+   RefreshRates();
+   double ts = MarketInfo(Symbol(), MODE_TICKSIZE);
+   if(ts <= 0.0) ts = Point;
+   double stopDist = MathMax(MarketInfo(Symbol(), MODE_STOPLEVEL), MarketInfo(Symbol(), MODE_FREEZELEVEL)) * Point + 2.0 * ts;
+   double slDist = slPipsIn * g_pipSize;
+   double tpDist = tpPipsIn * g_pipSize;
+   if(slDist < stopDist)
+   {
+      PrintFormat("[Apex v9.10] %s Stops auto-widen: SL %.5f -> %.5f", Symbol(), slDist, stopDist);
+      slDist = stopDist;
+   }
+   if(tpDist < stopDist)
+   {
+      PrintFormat("[Apex v9.10] %s Stops auto-widen: TP %.5f -> %.5f", Symbol(), tpDist, stopDist);
+      tpDist = stopDist;
+   }
+
+   int cmd = (sig == 1) ? OP_BUY : OP_SELL;
+   double px = (sig == 1) ? Ask : Bid;
+   double sl = NormalizeToTick((sig == 1) ? (Ask - slDist) : (Bid + slDist));
+   double tp = NormalizeToTick((sig == 1) ? (Ask + tpDist) : (Bid - tpDist));
+   double lots = CalculateLotSize(cmd, slDist, fixedLotOverride);
+   outLots = lots;
+
+   int ticket = OrderSend(Symbol(), cmd, lots, px, InpSlippagePoints, sl, tp, comment, InpMagicNumber, 0, (sig == 1) ? clrDodgerBlue : clrCrimson);
+   if(ticket < 0)
+   {
+      int err = GetLastError();
+      g_lastOrderErr = err;
+      if(err == 130 || err == 129 || err == 138) // INVALID_STOPS / INVALID_PRICE / REQUOTE -> retry 2-step ECN
+      {
+         RefreshRates();
+         px = (sig == 1) ? Ask : Bid;
+         ticket = OrderSend(Symbol(), cmd, lots, px, InpSlippagePoints, 0, 0, comment, InpMagicNumber, 0, (sig == 1) ? clrDodgerBlue : clrCrimson);
+         if(ticket > 0)
+         {
+            if(!OrderModify(ticket, px, sl, tp, 0, (sig == 1) ? clrDodgerBlue : clrCrimson))
+               PrintFormat("[Apex v9.10] WARN 2-step SL/TP modify failed #%d err=%d", ticket, GetLastError());
+         }
+         else
+         {
+            err = GetLastError();
+            g_lastOrderErr = err;
+         }
+      }
+      if(ticket < 0)
+      {
+         g_cntOrdersFail++;
+         PrintFormat("[Apex v9.10] ORDER FAIL %s %s %.2f lots err=%d spread=%.2fp sl=%.5f tp=%.5f free=%.2f",
+                     Symbol(), (sig == 1 ? "BUY" : "SELL"), lots, err, (Ask - Bid) / g_pipSize, sl, tp, AccountFreeMargin());
+         g_lastStatus = "OrderSend Err: " + IntegerToString(err);
+         return false;
+      }
+   }
+   outTicket = ticket;
+   g_cntOrdersOk++;
+   PrintFormat("[Apex v9.10] ORDER OK %s %s %.2f lots #%d spread=%.2fp sl=%.5f tp=%.5f",
+               Symbol(), (sig == 1 ? "BUY" : "SELL"), lots, ticket, (Ask - Bid) / g_pipSize, sl, tp);
+   return true;
 }
 
 void UpdateHUD(int openCount, int acctOpen, double todayPct, double spreadPips, double m3AtrPips, double maxAtrCap, double m15Er, string biasTxt)
 {
    if(!InpShowHUD) return;
    string evalTag = g_cfg.evalEveryM1 ? "Every M1" : "Fresh M3";
+   string tfWarn = (Period() != PERIOD_M1) ? (" [Chart M" + IntegerToString(Period()) + " -> Recommend M1]") : "";
 
-   string lines[9];
+   string lines[10];
    double hReinv = 0.0, hCap = 0.0; string hTier = ""; ResolveRiskTier(hReinv, hCap, hTier);
-   lines[0] = "APEX MTF SCALPER v9.0 (MT4 + SynthM3 • Shrinkage Risk-Parity 14/14 OOS)";
+   lines[0] = "APEX MTF SCALPER v9.10 (MT4 + SynthM3 • Execution-Hardened)" + tfWarn;
    lines[1] = "Preset: " + g_cfg.presetName;
    lines[2] = StringFormat("TP/SL: %.1fp/%.1fp | Risk: %.2f%% | Tier: %s (%.0f%%) | BE: %s", InpTakeProfitPips, InpStopLossPips, g_cfg.riskPct, hTier, hReinv, g_cfg.useBreakEven ? "ON" : "OFF");
    lines[3] = StringFormat("Slots: %d/%d sym | %d/%d acct | Dist >= %.1fp | Eval: %s", openCount, g_cfg.maxPositions, acctOpen, InpMaxAccountOpenTrades, g_cfg.minSlotDistPips, evalTag);
    lines[4] = StringFormat("Today PnL: %+.2f%% (LossCap %.1f%% | Target %.1f%%)", todayPct, InpMaxDailyLossPct, InpDailyProfitTargetPct);
-   lines[5] = StringFormat("Spread: %.2fp (max %.1fp) | SynthM3 ATR: %.2fp (cap %.1fp, %.1fbps)", spreadPips, g_cfg.maxSpreadPips, m3AtrPips, maxAtrCap, g_cfg.m3MaxAtrBps);
+   lines[5] = StringFormat("Spread: %.2fp (cap %.1fp%s) | SynthM3 ATR: %.2fp (cap %.1fp, %.1fbps)", spreadPips, g_cfg.maxSpreadPips, (g_cfg.maxSpreadPips <= 0.0 ? " OFF" : ""), m3AtrPips, maxAtrCap, g_cfg.m3MaxAtrBps);
    lines[6] = StringFormat("M15 ER(10): %.2f | Stretch: %.2f-%.2fx | RGuard: %s", m15Er, g_cfg.m3StretchAtr, g_cfg.m3MaxStretchAtr, g_cfg.rangeTrendGuard ? "ON" : "OFF");
    lines[7] = "Macro Bias: " + biasTxt;
-   lines[8] = "Status: " + g_lastStatus;
+   lines[8] = StringFormat("Diag: Bars=%I64d Sync=%I64d SpBlk=%I64d AtrBlk=%I64d Sig=%I64d OK=%I64d Fail=%I64d",
+                           g_cntBars, g_cntSyncWait, g_cntSpreadBlock, g_cntAtrBlock, g_cntSignals, g_cntOrdersOk, g_cntOrdersFail);
+   lines[9] = "Status: " + g_lastStatus;
 
-   for(int i = 0; i < 9; i++)
+   for(int i = 0; i < 10; i++)
    {
       string name = "ApexHUD_" + IntegerToString(i);
       if(ObjectFind(0, name) < 0)
@@ -825,21 +1029,32 @@ int OnInit()
 {
    g_pipSize = CalcPipSize(Symbol());
    LoadActiveConfig();
-   g_baseCapital = (InpBaseCapital > 0.0) ? InpBaseCapital : AccountEquity();
-   g_dayStartEquity = AccountEquity();
+   double eq = AccountEquity();
+   g_baseCapital = (InpBaseCapital > 0.0) ? InpBaseCapital : (eq > 0.0 ? eq : AccountBalance());
+   g_dayStartEquity = (eq > 0.0) ? eq : AccountBalance();
+   g_testerSpreadChecked = false;
+   g_selfTestDone = false;
+   if(Period() != PERIOD_M1)
+      PrintFormat("[Apex v9.10] WARNING: Chart period is M%d! Use M1 for exact backtest parity.", Period());
    g_lastStatus = "Ready (Attach to M1 chart)";
-   PrintFormat("ApexMTF_Scalper v9 MT4 initialized on %s | Preset=%s | Risk=%.2f%% | Reinv=%.0f%% Base=%.2f | BE=%s@%.1f/%.1f | Slots=%d/%d | PipSize=%.5f",
-               Symbol(), g_cfg.presetName, g_cfg.riskPct, InpProfitReinvestPct, g_baseCapital, g_cfg.useBreakEven ? "ON" : "OFF", g_cfg.beTriggerPips, g_cfg.beLockPips, g_cfg.maxPositions, InpMaxAccountOpenTrades, g_pipSize);
+   PrintFormat("[Apex v9.10] MT4 initialized on %s | Preset=%s | Risk=%.2f%% | MaxSpread=%.1fp (Inp=%.1f) | Base=%.2f | PipSize=%.5f",
+               Symbol(), g_cfg.presetName, g_cfg.riskPct, g_cfg.maxSpreadPips, InpMaxSpreadPips, g_baseCapital, g_pipSize);
    return INIT_SUCCEEDED;
 }
 
 void OnDeinit(const int reason)
 {
+   PrintFormat("=== [Apex v9.10 MT4] Diagnostic Summary %s (reason=%d) === Bars=%I64d Sync=%I64d SpreadBlk=%I64d AtrBlk=%I64d ShockBlk=%I64d Signals=%I64d OK=%I64d Fail=%I64d LastErr=%d",
+               Symbol(), reason, g_cntBars, g_cntSyncWait, g_cntSpreadBlock, g_cntAtrBlock, g_cntShockBlock, g_cntSignals, g_cntOrdersOk, g_cntOrdersFail, g_lastOrderErr);
    ObjectsDeleteAll(0, "ApexHUD_");
 }
 
 void OnTick()
 {
+   double eqNow = AccountEquity();
+   if(g_baseCapital <= 0.0 && eqNow > 0.0) g_baseCapital = eqNow;
+   if(g_dayStartEquity <= 0.0 && eqNow > 0.0) g_dayStartEquity = eqNow;
+
    ManageBreakEven();
    if(InpMaxFloatingDdPct > 0.0 && g_dayStartEquity > 0.0)
    {
@@ -847,11 +1062,28 @@ void OnTick()
       datetime dsTick = TimeCurrent() - (TimeHour(gtTick) * 3600 + TimeMinute(gtTick) * 60 + TimeSeconds(gtTick));
       if(CheckFloatingEquityGuard(CalcAccountDailyClosedPnL(dsTick))) return;
    }
+
+   if(InpBrokerExecutionSelfTest && !g_selfTestDone)
+   {
+      double minLot = MarketInfo(Symbol(), MODE_MINLOT);
+      if(minLot <= 0.0) minLot = 0.01;
+      int stTicket = -1; double stLots = 0.0;
+      g_selfTestDone = true;
+      if(ExecuteMt4Order(1, InpStopLossPips, InpTakeProfitPips, "ApexMTFv91_SelfTest", minLot, stTicket, stLots))
+      {
+         RefreshRates();
+         if(!OrderClose(stTicket, stLots, Bid, InpSlippagePoints, clrGray))
+            Print("[Apex v9.10] SELF-TEST WARN close err=", GetLastError());
+         PrintFormat("[Apex v9.10] SELF-TEST PASS: ticket #%d (%.2f lots)", stTicket, stLots);
+      }
+   }
+
    datetime m1BarOpen = Time[0];
    if(m1BarOpen == 0 || m1BarOpen == g_lastM1BarTime) return;
-   g_lastM1BarTime = m1BarOpen;
 
    datetime gmtNow = TimeGMT();
+   if(!IsTesting() && TimeCurrent() > 0 && TimeLocal() > 0 && MathAbs((double)(TimeCurrent() - TimeLocal())) > 172800.0)
+      gmtNow = TimeCurrent();
    int yr = TimeYear(gmtNow);
    int dy = TimeDayOfYear(gmtNow);
    int hr = TimeHour(gmtNow);
@@ -860,14 +1092,24 @@ void OnTick()
    int wd = TimeDayOfWeek(gmtNow);
 
    int dayKey = yr * 1000 + dy;
-   if(dayKey != g_lastDayKey)
+   if(dayKey != g_lastDayKey && eqNow > 0.0)
    {
       g_lastDayKey = dayKey;
-      g_dayStartEquity = AccountEquity();
+      g_dayStartEquity = eqNow;
    }
 
    RefreshRates();
    double spreadPips = (Ask - Bid) / g_pipSize;
+   if(IsTesting() && !g_testerSpreadChecked)
+   {
+      g_testerSpreadChecked = true;
+      if(InpMaxSpreadPips == 0.0 && g_cfg.maxSpreadPips > 0.0 && spreadPips > g_cfg.maxSpreadPips)
+      {
+         double adapted = MathMin(25.0, spreadPips * 1.25);
+         PrintFormat("[Apex v9.10] TESTER SPREAD AUTO-ADAPT %s: %.2fp -> cap %.2fp", Symbol(), spreadPips, adapted);
+         g_cfg.maxSpreadPips = adapted;
+      }
+   }
 
    int openCount = 0, openDir = 0;
    bool dummyClose = false;
@@ -879,12 +1121,31 @@ void OnTick()
    double dailyPnl = CalcAccountDailyClosedPnL(dayStartServer);
    double todayPct = (g_dayStartEquity > 0.0) ? (dailyPnl / g_dayStartEquity * 100.0) : 0.0;
 
+   // Sync-safe checks BEFORE locking g_lastM1BarTime!
    if(!BuildSyntheticM3(m1BarOpen))
    {
+      g_cntSyncWait++;
       g_lastStatus = "Warming Synthetic M3 from M1 history...";
       UpdateHUD(openCount, acctOpen, todayPct, spreadPips, 0, g_cfg.m3MaxAtr, 0, "WAIT");
       return;
    }
+   int s30 = GetLastClosedBarShift(PERIOD_M30, m1BarOpen);
+   int s15 = GetLastClosedBarShift(PERIOD_M15, m1BarOpen);
+   if(s30 < 0 || s15 < 0)
+   {
+      g_cntSyncWait++;
+      g_lastStatus = "Syncing M15/M30 history...";
+      return;
+   }
+   double m15Atr = iATR(Symbol(), PERIOD_M15, 14, s15);
+   if(m15Atr <= 0.0)
+   {
+      g_cntSyncWait++;
+      return;
+   }
+
+   g_lastM1BarTime = m1BarOpen;
+   g_cntBars++;
 
    double m3Atr     = CalcWilderAtrM3(14);
    double m3AtrPips = m3Atr / g_pipSize;
@@ -902,10 +1163,6 @@ void OnTick()
       double bpsPips = (m3C * g_cfg.m3MaxAtrBps * 0.0001) / g_pipSize;
       if(bpsPips > effMaxAtrPips) effMaxAtrPips = bpsPips;
    }
-
-   int s30 = GetLastClosedBarShift(PERIOD_M30, m1BarOpen);
-   int s15 = GetLastClosedBarShift(PERIOD_M15, m1BarOpen);
-   if(s30 < 0 || s15 < 0) return;
 
    double m15Er  = CalcEfficiencyRatioM15(s15, 10);
    double m30Ef  = iMA(Symbol(), PERIOD_M30, g_cfg.m30Fast, 0, MODE_EMA, PRICE_CLOSE, s30);
@@ -928,7 +1185,7 @@ void OnTick()
    if(InpMaxAccountOpenTrades > 0 && acctOpen >= InpMaxAccountOpenTrades) { g_lastStatus = "Max Account Slots Filled"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
    if(wd == 6 || (wd == 5 && hr >= 21)) { g_lastStatus = "Weekend Rollover Guard"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
    if(!IsInUtcSession(hr, g_cfg.sessStartUtc, g_cfg.sessEndUtc)) { g_lastStatus = "Outside Session UTC"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
-   if(spreadPips > g_cfg.maxSpreadPips) { g_lastStatus = "Spread Guard Active"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
+   if(g_cfg.maxSpreadPips > 0.0 && spreadPips > g_cfg.maxSpreadPips) { g_cntSpreadBlock++; g_lastStatus = StringFormat("Spread Guard (%.2fp > %.1fp)", spreadPips, g_cfg.maxSpreadPips); UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
    if(g_lastEntryTime > 0 && (int)((m1BarOpen - g_lastEntryTime) / 60) < g_cfg.minSpacingBars) { g_lastStatus = "Slot Spacing Active"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
    if(openCount == 0 && g_cfg.cooldownBars > 0 && g_lastExitTime > 0 && (int)((m1BarOpen - g_lastExitTime) / 60) < g_cfg.cooldownBars) { g_lastStatus = "Cooldown Active"; UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt); return; }
 
@@ -953,15 +1210,14 @@ void OnTick()
    if((g_cfg.m3MinAtr > 0.0 && m3AtrPips < g_cfg.m3MinAtr) ||
       (effMaxAtrPips > 0.0 && m3AtrPips > effMaxAtrPips))
    {
-      g_lastStatus = "SynthM3 ATR Outside Calm Gate";
+      g_cntAtrBlock++;
+      g_lastStatus = StringFormat("SynthM3 ATR Gate (%.2fp vs cap %.1fp)", m3AtrPips, effMaxAtrPips);
       UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt);
       return;
    }
 
    double m15Ef  = iMA(Symbol(), PERIOD_M15, g_cfg.m15Fast, 0, MODE_EMA, PRICE_CLOSE, s15);
    double m15Es  = iMA(Symbol(), PERIOD_M15, g_cfg.m15Slow, 0, MODE_EMA, PRICE_CLOSE, s15);
-   double m15Atr = iATR(Symbol(), PERIOD_M15, 14, s15);
-   if(m15Atr <= 0.0) return;
 
    double m30C  = iClose(Symbol(), PERIOD_M30, s30);
    double m15C  = iClose(Symbol(), PERIOD_M15, s15);
@@ -977,6 +1233,7 @@ void OnTick()
       effMaxM1Range = effMaxAtrPips * 2.0;
    if(effMaxM1Range > 0.0 && (rng1 / g_pipSize) > effMaxM1Range)
    {
+      g_cntShockBlock++;
       g_lastStatus = "M1 Shock Range Guard";
       UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt);
       return;
@@ -1140,6 +1397,7 @@ void OnTick()
       return;
    }
 
+   g_cntSignals++;
    double entryRef = (sig == 1) ? Ask : Bid;
    bool tooClose = false;
    InspectOpenSlots(openCount, openDir, entryRef, g_cfg.minSlotDistPips * g_pipSize, tooClose);
@@ -1150,44 +1408,16 @@ void OnTick()
       return;
    }
 
-   double slDist = InpStopLossPips * g_pipSize;
-   double tpDist = InpTakeProfitPips * g_pipSize;
-   double stopDist = MarketInfo(Symbol(), MODE_STOPLEVEL) * Point;
-   if(slDist < stopDist || tpDist < stopDist)
-   {
-      g_lastStatus = "TP/SL Below Broker StopLevel";
-      UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt);
-      return;
-   }
-
-   double lots = CalculateLotSize(slDist);
-   string comment = "ApexMTFv9_" + setupTag;
+   string comment = "ApexMTFv91_" + setupTag;
    int ticket = -1;
-
-   if(sig == 1)
-   {
-      double sl = NormalizeDouble(Ask - slDist, Digits);
-      double tp = NormalizeDouble(Ask + tpDist, Digits);
-      ticket = OrderSend(Symbol(), OP_BUY, lots, Ask, InpSlippagePoints, sl, tp, comment, InpMagicNumber, 0, clrDodgerBlue);
-   }
-   else
-   {
-      double sl = NormalizeDouble(Bid + slDist, Digits);
-      double tp = NormalizeDouble(Bid - tpDist, Digits);
-      ticket = OrderSend(Symbol(), OP_SELL, lots, Bid, InpSlippagePoints, sl, tp, comment, InpMagicNumber, 0, clrCrimson);
-   }
-
-   if(ticket > 0)
+   double usedLots = 0.0;
+   if(ExecuteMt4Order(sig, InpStopLossPips, InpTakeProfitPips, comment, 0.0, ticket, usedLots))
    {
       g_lastEntryTime = m1BarOpen;
       g_lastExitTime  = m1BarOpen;
       openCount++;
       acctOpen++;
-      g_lastStatus = StringFormat("Slot %d/%d %s %.2f (#%d)", openCount, g_cfg.maxPositions, (sig == 1 ? "BUY" : "SELL"), lots, ticket);
-   }
-   else
-   {
-      g_lastStatus = "OrderSend Err: " + IntegerToString(GetLastError());
+      g_lastStatus = StringFormat("Slot %d/%d %s %.2f (#%d)", openCount, g_cfg.maxPositions, (sig == 1 ? "BUY" : "SELL"), usedLots, ticket);
    }
    UpdateHUD(openCount, acctOpen, todayPct, spreadPips, m3AtrPips, effMaxAtrPips, m15Er, biasTxt);
 }

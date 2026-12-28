@@ -1,4 +1,4 @@
-; Apex MTF Scalper v9.0 Preset — XAUUSD (GOLD_PIP_001 — Warning)
+; Apex MTF Scalper v9.10 Preset — XAUUSD (GOLD_PIP_001 — Warning)
 ; Walk-Forward 2022-2026 through 2026-12-26 | 14/14 OOS Profitable
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
@@ -18,7 +18,7 @@ InpMaxConcurrentTrades=3
 InpMinSlotSpacingBarsM1=4
 InpMinSlotDistancePips=4.0
 InpEvaluateEveryM1Bar=true
-InpMaxSpreadPips=22.4
+InpMaxSpreadPips=0.0
 InpMaxDailyLossPct=4.5
 InpUseBreakEven=true
 InpBETriggerPips=16.0
@@ -55,3 +55,6 @@ InpM1_EmaFast=9
 InpM1_MinBodyRatio=0.00
 InpM1_MaxRangePips=160.0
 InpM1_RequireMicroBreak=false
+InpPresetTargetSymbol=XAUUSD
+InpPortfolioAll14Pairs=false
+InpBrokerExecutionSelfTest=false

@@ -1,33 +1,38 @@
-; Apex MTF Scalper v10.10 Preset — EURUSD
-; EURUSD v10.10 (1299t/0.84d | +1126p | PF 1.09 | OOS-224p | BE18/2.0 TR25/10+Ext)
+; Apex MTF Scalper v11.00 — EURUSD — TP 35p / SL 21p + Nearest-TP (L=20, r>=0.65)
+; 5Y: 1290t | WR 53.57% | PF 1.09 | Net +1166.9p | OOS 2025-26: -163.4p
 InpAutoSymbolPreset=false
+InpUsePresetTpSl=false
 InpUsePresetRisk=false
-InpRiskTier=0
+InpRiskTier=6
 InpGoldPipMode=0
-InpTakeProfitPips=30.0
-InpStopLossPips=20.0
-InpRiskPercent=1.23
+InpTakeProfitPips=35.0
+InpStopLossPips=21.0
+InpUseNearestTP=true
+InpNearestTPLookbackM3=20
+InpNearestTPBufferPips=1.0
+InpNearestTPMinRatio=0.65
+InpRiskPercent=0.73
 InpFixedLots=0.00
 InpBaseCapital=0.0
-InpProfitReinvestPct=100.0
+InpProfitReinvestPct=35.0
 InpMaxRiskDollars=0.0
 InpMaxFloatingDdPct=0.0
 InpDailyProfitTargetPct=0.00
-InpMaxAccountOpenTrades=12
+InpMaxAccountOpenTrades=8
 InpMaxConcurrentTrades=2
 InpMinSlotSpacingBarsM1=5
 InpMinSlotDistancePips=3.5
 InpEvaluateEveryM1Bar=true
 InpMaxSpreadPips=0.0
-InpMaxDailyLossPct=4.5
+InpMaxDailyLossPct=4.0
 InpUseBreakEven=true
-InpBETriggerPips=18.0
+InpBETriggerPips=18.6
 InpBELockPips=2.0
 InpUseTrailingStop=true
-InpTrailStartPips=25.0
+InpTrailStartPips=25.9
 InpTrailDistancePips=10.0
 InpTrailStepPips=10.0
-InpTrailExtendTP=true
+InpTrailExtendTP=false
 InpUseValidSetupReEntry=true
 InpReEntryWindowBarsM1=90
 InpSlippagePoints=20

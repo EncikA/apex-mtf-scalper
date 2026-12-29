@@ -1,33 +1,38 @@
-; Apex MTF Scalper v10.10 Preset — GBPJPY
-; GBPJPY v10.10 (1028t/0.66d | +2290p | PF 1.21 | OOS+770p | NoBE TR28/10+Ext)
+; Apex MTF Scalper v11.00 — GBPJPY — TP 42p / SL 27p + Nearest-TP (L=16, r>=0.76)
+; 5Y: 1251t | WR 60.75% | PF 1.29 | Net +3901.6p | OOS 2025-26: +683.6p
 InpAutoSymbolPreset=false
+InpUsePresetTpSl=false
 InpUsePresetRisk=false
-InpRiskTier=0
+InpRiskTier=6
 InpGoldPipMode=0
-InpTakeProfitPips=30.0
-InpStopLossPips=20.0
-InpRiskPercent=1.26
+InpTakeProfitPips=42.0
+InpStopLossPips=27.0
+InpUseNearestTP=true
+InpNearestTPLookbackM3=16
+InpNearestTPBufferPips=1.0
+InpNearestTPMinRatio=0.76
+InpRiskPercent=0.91
 InpFixedLots=0.00
 InpBaseCapital=0.0
-InpProfitReinvestPct=100.0
+InpProfitReinvestPct=35.0
 InpMaxRiskDollars=0.0
 InpMaxFloatingDdPct=0.0
 InpDailyProfitTargetPct=0.00
-InpMaxAccountOpenTrades=12
-InpMaxConcurrentTrades=3
-InpMinSlotSpacingBarsM1=3
-InpMinSlotDistancePips=2.5
+InpMaxAccountOpenTrades=8
+InpMaxConcurrentTrades=4
+InpMinSlotSpacingBarsM1=2
+InpMinSlotDistancePips=2.0
 InpEvaluateEveryM1Bar=true
 InpMaxSpreadPips=0.0
-InpMaxDailyLossPct=4.5
-InpUseBreakEven=false
-InpBETriggerPips=20.0
+InpMaxDailyLossPct=4.0
+InpUseBreakEven=true
+InpBETriggerPips=22.3
 InpBELockPips=2.0
 InpUseTrailingStop=true
-InpTrailStartPips=28.0
+InpTrailStartPips=35.3
 InpTrailDistancePips=10.0
 InpTrailStepPips=10.0
-InpTrailExtendTP=true
+InpTrailExtendTP=false
 InpUseValidSetupReEntry=true
 InpReEntryWindowBarsM1=90
 InpSlippagePoints=20

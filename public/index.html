@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Apex MTF Scalper v10.1 — Quantitative Terminal &amp; Live Lab</title>
+  <title>Apex MTF Scalper v11.0 — Quantitative Terminal &amp; Live Lab</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -16,13 +16,13 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">M1/3</div>
         <div>
-          <h1>Apex MTF Scalper v10.1</h1>
-          <p class="brand-sub">10-Pip Step Trailing SL + 2-Step Runner TP &bull; Valid-Setup Continuation Re-Entry &bull; M15 + M30 Macro Alignment &bull; 5 Risk Tiers &bull; Live IS Optimizer</p>
+          <h1>Apex MTF Scalper v11.0</h1>
+          <p class="brand-sub">14 Distinct Per-Pair Empirical TP/SL (17–42p / 15–27p) &bull; Causal Nearest-TP Snap &bull; 1–10%/Day Low-DD Vault (+3.18%/d, 19.77% DD) &bull; 10K–50K Cent &amp; USD Ready</p>
         </div>
       </div>
       <div class="top-actions">
         <span class="pill pill-accent" id="data-coverage-pill">14 Pairs • Through 26 Dec 2026</span>
-        <span class="pill pill-pos" id="headline-badge">14/14 OOS Profitable &bull; Trail 10p + ReEntry &bull; Base TP 30p / SL 20p</span>
+        <span class="pill pill-pos" id="headline-badge">14/14 5Y Profitable &bull; Nearest-TP + Per-Pair TP/SL &bull; +3.18%/d Low-DD</span>
         <button type="button" class="btn btn-sm" id="theme-toggle" aria-pressed="false" aria-label="Toggle color theme">Theme: Auto</button>
       </div>
     </header>
@@ -32,7 +32,7 @@
         <button type="button" role="tab" id="tab-overview" aria-selected="true" focusgroupstart>Performance &amp; Walk-Forward</button>
         <button type="button" role="tab" id="tab-lab" aria-selected="false">Live Backtest Lab &amp; Optimizer</button>
         <button type="button" role="tab" id="tab-arch" aria-selected="false">MTF Architecture &amp; Ledger</button>
-        <button type="button" role="tab" id="tab-ea" aria-selected="false">EA Downloads &amp; 5-Tier Sets</button>
+        <button type="button" role="tab" id="tab-ea" aria-selected="false">EA Downloads &amp; 10K–50K Sets</button>
       </div>
 
       <!-- TAB 1: EXECUTIVE PERFORMANCE & WALK-FORWARD -->
@@ -41,16 +41,17 @@
           <div class="tier-bar" role="group" aria-label="Shared-account risk tier selector">
             <span class="tier-bar-label">Account Risk Tier (Same Frozen Signals)</span>
             <div class="tier-chips" id="overview-tier-chips">
-              <button type="button" class="tier-chip" data-tier-key="full100" aria-pressed="true">Full Compound (100%)</button>
+              <button type="button" class="tier-chip" data-tier-key="optimum" aria-pressed="true">★ Optimum Vault (35% • 1–10%/d Low-DD)</button>
+              <button type="button" class="tier-chip" data-tier-key="vault20" aria-pressed="false">Profit-Vault (20% • 1.5%/d)</button>
+              <button type="button" class="tier-chip" data-tier-key="half50" aria-pressed="false">Half-Kelly (50% • 6.9%/d)</button>
               <button type="button" class="tier-chip" data-tier-key="ecn100Lot" aria-pressed="false">ECN 100-Lot Cap ($20k/tr)</button>
-              <button type="button" class="tier-chip" data-tier-key="half50" aria-pressed="false">Half-Kelly (50%)</button>
-              <button type="button" class="tier-chip" data-tier-key="vault20" aria-pressed="false">Profit-Vault (20%)</button>
+              <button type="button" class="tier-chip" data-tier-key="full100" aria-pressed="false">Full Compound (100%)</button>
               <button type="button" class="tier-chip" data-tier-key="fixed0" aria-pressed="false">Fixed-Base (0%)</button>
             </div>
           </div>
 
           <div class="kpi-grid" id="portfolio-kpis" aria-label="Shared-account 14-pair portfolio metrics">
-            <div class="kpi"><div class="kpi-label">Avg Daily Profit (vs $10k)</div><div class="kpi-value text-pos" id="pf-daily">—</div><div class="kpi-note" id="pf-daily-note">Shared $10k Account</div></div>
+            <div class="kpi"><div class="kpi-label">Avg Daily Profit (vs Start)</div><div class="kpi-value text-pos" id="pf-daily">—</div><div class="kpi-note" id="pf-daily-note">Shared $10k Account</div></div>
             <div class="kpi"><div class="kpi-label">5-Year Return</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
             <div class="kpi"><div class="kpi-label">Unseen OOS 2025–26</div><div class="kpi-value" id="pf-oos">—</div><div class="kpi-note" id="pf-oos-note">Strictly Held-Out Out-of-Sample</div></div>
             <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">WR: <span id="pf-wr">—</span> &bull; <span id="pf-trades">—</span> trades</div></div>
@@ -58,6 +59,31 @@
           </div>
 
           <div class="pair-grid" id="pair-cards" aria-label="Portfolio and instrument walk-forward summary cards"></div>
+
+          <div class="card" id="starting-accounts-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Ready Starting-Account Benchmarks — 10K / 20K / 35K / 50K Cent &amp; $50K Standard (Optimum Low-DD Vault)</h2>
+                <p class="card-sub">Real 5-year M1 walk-forward results (`2022-01-01` to `2026-12-26`, zero mock data) with direct `.set` downloads ready for Cent (`100 USC = $1 USD`) and Standard USD accounts</p>
+              </div>
+            </div>
+            <div class="table-scroll" role="region" aria-label="Starting account benchmarks and preset downloads" tabindex="0">
+              <table id="starting-accounts-table" style="min-inline-size:760px;">
+                <thead>
+                  <tr>
+                    <th scope="col">Starting Account</th>
+                    <th scope="col">Start Capital</th>
+                    <th scope="col">Final Balance (5Y)</th>
+                    <th scope="col">USD Equivalent</th>
+                    <th scope="col">Avg Daily Profit</th>
+                    <th scope="col">Max Drawdown</th>
+                    <th scope="col">Ready .set File</th>
+                  </tr>
+                </thead>
+                <tbody id="starting-accounts-tbody"></tbody>
+              </table>
+            </div>
+          </div>
 
           <div class="two-col">
             <div class="card">
@@ -67,8 +93,8 @@
                   <p class="card-sub" id="equity-chart-sub">Strict zero-lookahead 5-year comparison (2022–2024 In-Sample | 2025–2026 Out-of-Sample)</p>
                 </div>
                 <div class="seg-group" aria-label="Chart metric mode">
-                  <button type="button" class="seg-btn" data-chart-mode="pips" aria-pressed="true">Cum. Pips</button>
-                  <button type="button" class="seg-btn" data-chart-mode="eq" aria-pressed="false">Equity ($)</button>
+                  <button type="button" class="seg-btn" data-chart-mode="pips" aria-pressed="false">Cum. Pips</button>
+                  <button type="button" class="seg-btn" data-chart-mode="eq" aria-pressed="true">Equity ($)</button>
                   <button type="button" class="seg-btn" data-chart-mode="dd" aria-pressed="false">Drawdown %</button>
                 </div>
               </div>
@@ -97,16 +123,16 @@
           <div class="card" id="exit-anatomy-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Trade Closure &amp; Drawdown Anatomy (Does Equity Drop Continuously?)</h2>
-                <p class="card-sub" id="exit-anatomy-sub">Exact breakdown of closed positions: hard +30p TP wins, 10-pip step Trailing SL exits, causal Break-Even locked wins, and capped -20p SL losses</p>
+                <h2 class="card-title">Trade Closure &amp; Drawdown Anatomy (Per-Pair TP/SL + Nearest-TP Snap)</h2>
+                <p class="card-sub" id="exit-anatomy-sub">Exact breakdown of closed positions: Nearest-TP / Per-Pair TP wins, step Trailing SL exits, causal Break-Even locked wins, and capped per-pair SL losses</p>
               </div>
               <span class="pill pill-accent" id="exit-anatomy-scope">Portfolio</span>
             </div>
             <div class="exit-bar" id="exit-bar" role="img" aria-label="Stacked breakdown of TP, Trailing SL, Break-Even, and SL trade exits">
-              <div class="exit-seg-tp" id="exit-seg-tp" style="inline-size:20%;"></div>
-              <div class="exit-seg-trail" id="exit-seg-trail" style="inline-size:25%;"></div>
-              <div class="exit-seg-be" id="exit-seg-be" style="inline-size:10%;"></div>
-              <div class="exit-seg-sl" id="exit-seg-sl" style="inline-size:45%;"></div>
+              <div class="exit-seg-tp" id="exit-seg-tp" style="inline-size:29%;"></div>
+              <div class="exit-seg-trail" id="exit-seg-trail" style="inline-size:18%;"></div>
+              <div class="exit-seg-be" id="exit-seg-be" style="inline-size:9%;"></div>
+              <div class="exit-seg-sl" id="exit-seg-sl" style="inline-size:44%;"></div>
             </div>
             <div class="exit-stats" id="exit-stats"></div>
             <p class="card-sub" id="exit-anatomy-note" style="margin-block-start:0.65rem;line-height:1.45;"></p>
@@ -115,8 +141,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Version Evolution (v6.0 &rarr; v7.0 &rarr; v8.0 &rarr; v9.0 &rarr; v10.0 &rarr; v10.1)</h2>
-                <p class="card-sub">Historical walk-forward results preserved verbatim alongside v10.1 2-Step Runner TP + Continuation Re-Entry (all run through 26 Dec 2026)</p>
+                <h2 class="card-title">Version Evolution (v6.0 &rarr; v7.0 &rarr; v8.0 &rarr; v9.0 &rarr; v10.0 &rarr; v10.1 &rarr; v11.0)</h2>
+                <p class="card-sub">Historical walk-forward results preserved verbatim alongside v11.0 Per-Pair Empirical TP/SL + Causal Nearest-TP Snap + 1–10%/Day Low-DD Vault (all run through 26 Dec 2026)</p>
               </div>
             </div>
             <div class="table-scroll" role="region" aria-label="Version history comparison" tabindex="0">
@@ -142,8 +168,8 @@
           </div>
 
           <div class="callout" id="compounding-callout">
-            <strong>Compounding Reality Check &amp; Companion Risk Tiers (100% Full Compound vs ECN 100-Lot Cap vs 50% Half-Kelly vs 20% Vault vs 0% Base):</strong>
-            <span id="compounding-note">Loading v10.1 risk tier breakdown…</span>
+            <strong>1%–10%/Day Low-DD Optimum Vault &amp; Companion Risk Tiers (35% Optimum vs 20% Vault vs 50% Half-Kelly vs ECN 100-Lot Cap vs 100% Full):</strong>
+            <span id="compounding-note">Loading v11.0 risk tier breakdown…</span>
           </div>
 
           <div class="callout" id="gold-pip-callout">
@@ -155,7 +181,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">Head-to-Head Baseline Comparison (Same 2022–2026 Data &amp; Spread Costs)</h2>
-                <p class="card-sub">Every strategy tested with identical 30-pip TP / 20-pip SL, Bid/Ask spread + slippage, and SL-first pessimistic fills</p>
+                <p class="card-sub">Every strategy tested on the exact same real M1 bars, pair-specific TP/SL, Bid/Ask spread + slippage, and SL-first pessimistic fills</p>
               </div>
             </div>
             <div class="table-scroll" role="region" aria-labelledby="baseline-caption" tabindex="0">
@@ -226,7 +252,8 @@
                 <div class="field full">
                   <label for="lab-preset-ver">Preset Baseline Version</label>
                   <select id="lab-preset-ver" name="presetVersion">
-                    <option value="v10">v10.1 Optimal (10p Step Trail + 2-Step Runner TP)</option>
+                    <option value="v11">v11.0 Optimal (Per-Pair TP/SL + Nearest-TP Snap)</option>
+                    <option value="v10_1">v10.1 Legacy (10p Step Trail + 2-Step Runner TP)</option>
                     <option value="v10_0">v10.0 Legacy (Step Trail v10.0)</option>
                     <option value="v9">v9.0 Legacy (IS Shrinkage Risk-Parity)</option>
                     <option value="v8">v8.0 Legacy (Full Compound Baseline)</option>
@@ -235,8 +262,8 @@
                 <div class="field full" id="lab-gold-wrap" hidden>
                   <label for="lab-gold-pip">Gold Pip Scale</label>
                   <select id="lab-gold-pip" name="goldPipMode">
-                    <option value="0.10">1 pip = $0.10 (TP $3.00 / SL $2.00)</option>
-                    <option value="0.01">1 pip = $0.01 (TP $0.30 / SL $0.20)</option>
+                    <option value="0.10">1 pip = $0.10 (TP $3.70 / SL $2.30)</option>
+                    <option value="0.01">1 pip = $0.01 (Micro-Pip Benchmark)</option>
                   </select>
                 </div>
                 <div class="field">
@@ -250,22 +277,23 @@
               </fieldset>
 
               <fieldset>
-                <legend>Capital, Risk Tier &amp; TP/SL</legend>
+                <legend>Capital, Risk Tier, Per-Pair TP/SL &amp; Nearest-TP</legend>
                 <div class="field full">
                   <label for="lab-tier-select">Risk Tier Quick-Select</label>
                   <select id="lab-tier-select" name="tierQuickSelect">
-                    <option value="full100">Tier 1 — Full Compound (100% Reinvest, No Cap)</option>
-                    <option value="ecn100Lot">Tier 2 — ECN 100-Lot Cap ($20,000 max risk/slot)</option>
-                    <option value="half50">Tier 3 — Half-Kelly (50% Reinvest)</option>
+                    <option value="optimum">Tier 6 — Optimum Vault (35% Reinvest • 1–10%/d Low-DD)</option>
                     <option value="vault20">Tier 4 — Profit-Vault (20% Reinvest, 80% Locked)</option>
+                    <option value="half50">Tier 3 — Half-Kelly (50% Reinvest)</option>
+                    <option value="ecn100Lot">Tier 2 — ECN 100-Lot Cap ($20,000 max risk/slot)</option>
+                    <option value="full100">Tier 1 — Full Compound (100% Reinvest, No Cap)</option>
                     <option value="fixed0">Tier 5 — Fixed-Base (0% Reinvest)</option>
                     <option value="custom">Custom Risk Inputs</option>
                   </select>
                 </div>
                 <div class="field">
-                  <label for="lab-init-bal">Initial Capital ($)</label>
+                  <label for="lab-init-bal">Initial Capital ($ / USC)</label>
                   <input type="number" id="lab-init-bal" name="initialBalance" value="10000" min="100" max="10000000" step="any" required>
-                  <span class="field-err">Enter $100 – $10M</span>
+                  <span class="field-err">Enter 100 – 10M</span>
                 </div>
                 <div class="field">
                   <label for="lab-max-risk-usd">Max Risk Cap ($/slot)</label>
@@ -273,12 +301,28 @@
                   <span class="field-err">0 = uncapped</span>
                 </div>
                 <div class="field">
-                  <label for="lab-tp">Take Profit (pips)</label>
-                  <input type="number" id="lab-tp" name="tpPips" value="30" min="2" max="300" step="any" required>
+                  <label for="lab-tp">Base Take Profit (pips)</label>
+                  <input type="number" id="lab-tp" name="tpPips" value="35" min="2" max="300" step="any" required>
                 </div>
                 <div class="field">
                   <label for="lab-sl">Stop Loss (pips)</label>
-                  <input type="number" id="lab-sl" name="slPips" value="20" min="2" max="300" step="any" required>
+                  <input type="number" id="lab-sl" name="slPips" value="21" min="2" max="300" step="any" required>
+                </div>
+                <div class="check-row">
+                  <input type="checkbox" id="lab-nearest-tp" name="useNearestTp" checked>
+                  <label for="lab-nearest-tp">Snap to Nearest Structural TP (Closed M3 Pivots)</label>
+                </div>
+                <div class="field">
+                  <label for="lab-ntp-lookback">Nearest-TP M3 Bars</label>
+                  <input type="number" id="lab-ntp-lookback" name="nearestTpLookbackM3" value="20" min="5" max="120" step="1">
+                </div>
+                <div class="field">
+                  <label for="lab-ntp-buf">Nearest-TP Buffer (pips)</label>
+                  <input type="number" id="lab-ntp-buf" name="nearestTpBufferPips" value="1.0" min="0" max="10" step="any">
+                </div>
+                <div class="field full">
+                  <label for="lab-ntp-ratio">Nearest-TP Min Ratio (0.50–0.98 &times; Base TP)</label>
+                  <input type="number" id="lab-ntp-ratio" name="nearestTpMinRatio" value="0.65" min="0.35" max="0.98" step="0.01">
                 </div>
                 <div class="field">
                   <label for="lab-spread">Spread (pips)</label>
@@ -290,15 +334,15 @@
                 </div>
                 <div class="field">
                   <label for="lab-risk">Risk / Slot (%)</label>
-                  <input type="number" id="lab-risk" name="riskPct" value="1.40" min="0.1" max="10" step="any" required>
+                  <input type="number" id="lab-risk" name="riskPct" value="0.73" min="0.1" max="10" step="any" required>
                 </div>
                 <div class="field">
                   <label for="lab-reinvest">Profit Reinvest (%)</label>
-                  <input type="number" id="lab-reinvest" name="reinvestPct" value="100" min="0" max="100" step="any">
+                  <input type="number" id="lab-reinvest" name="reinvestPct" value="35" min="0" max="100" step="any">
                 </div>
                 <div class="field">
                   <label for="lab-daily-loss">Daily Loss Cap (%)</label>
-                  <input type="number" id="lab-daily-loss" name="maxDailyLossPct" value="4.5" min="0" max="25" step="any">
+                  <input type="number" id="lab-daily-loss" name="maxDailyLossPct" value="4.0" min="0" max="25" step="any">
                 </div>
                 <div class="field">
                   <label for="lab-daily-target">Daily Profit Lock (%)</label>
@@ -310,7 +354,7 @@
                 </div>
                 <div class="field">
                   <label for="lab-be-trig">BE Trigger (pips)</label>
-                  <input type="number" id="lab-be-trig" name="beTriggerPips" value="20" min="1" max="400" step="any">
+                  <input type="number" id="lab-be-trig" name="beTriggerPips" value="18.6" min="1" max="400" step="any">
                 </div>
                 <div class="field">
                   <label for="lab-be-lock">BE Lock (pips)</label>
@@ -318,11 +362,11 @@
                 </div>
                 <div class="check-row">
                   <input type="checkbox" id="lab-trail" name="useTrailing" checked>
-                  <label for="lab-trail">Enable 10-Pip Step Trailing SL</label>
+                  <label for="lab-trail">Enable Step Trailing SL</label>
                 </div>
                 <div class="field">
                   <label for="lab-trail-start">Trail Start (pips)</label>
-                  <input type="number" id="lab-trail-start" name="trailStartPips" value="25" min="5" max="200" step="any">
+                  <input type="number" id="lab-trail-start" name="trailStartPips" value="25.9" min="5" max="200" step="any">
                 </div>
                 <div class="field">
                   <label for="lab-trail-dist">Trail Distance (pips)</label>
@@ -334,7 +378,7 @@
                 </div>
                 <div class="check-row">
                   <input type="checkbox" id="lab-trail-ext-tp" name="trailExtendTp">
-                  <label for="lab-trail-ext-tp">Extend Runner TP (+40p / +50p Steps)</label>
+                  <label for="lab-trail-ext-tp">Extend Runner TP (+2 Steps)</label>
                 </div>
                 <div class="check-row">
                   <input type="checkbox" id="lab-reentry" name="useReEntry" checked>
@@ -347,7 +391,7 @@
               </fieldset>
 
               <fieldset>
-                <legend>v10.1 24/5 Multi-Slot &amp; Signal Controls</legend>
+                <legend>v11.0 24/5 Multi-Slot &amp; Signal Controls</legend>
                 <div class="field full">
                   <label for="lab-mode">Entry Archetype</label>
                   <select id="lab-mode" name="entryMode">
@@ -498,7 +542,7 @@
               </details>
 
               <div class="check-row" style="padding-inline:0.2rem;">
-                <input type="checkbox" id="lab-auto-run" checked>
+                <input type="checkbox" id="lab-auto-run" name="autoRun" checked>
                 <label for="lab-auto-run">Auto-Run Live on Parameter Change (300ms debounce)</label>
               </div>
 
@@ -532,14 +576,14 @@
                   <button type="button" class="btn btn-primary btn-sm" id="opt-apply-btn">Apply Optimized Parameters</button>
                 </div>
                 <div id="opt-summary" style="font-size:0.82rem;margin-block-end:0.5rem;"></div>
-                <div class="table-scroll" tabindex="0">
+                <div class="table-scroll" role="region" aria-label="In-sample optimizer candidate ranking" tabindex="0">
                   <table style="min-inline-size:600px;font-size:0.78rem;">
                     <thead>
                       <tr>
                         <th scope="col">Rank</th>
                         <th scope="col">Score</th>
-                        <th scope="col">Mode / Stretch / ATR / RSI</th>
-                        <th scope="col">Trail / BE / Spacing</th>
+                        <th scope="col">TP/SL &bull; Mode / Stretch / ATR / RSI</th>
+                        <th scope="col">Nearest-TP / Trail / BE</th>
                         <th scope="col">IS Trades</th>
                         <th scope="col">IS WR / PF</th>
                         <th scope="col">IS Net Pips</th>
@@ -593,7 +637,7 @@
 
               <div class="card">
                 <h2 class="card-title" style="margin-block-end:0.45rem;">Recent Live Simulation Trades (Last 15)</h2>
-                <div class="table-scroll" tabindex="0">
+                <div class="table-scroll" role="region" aria-label="Recent live simulation trades" tabindex="0">
                   <table style="min-inline-size:620px;font-size:0.78rem;">
                     <thead>
                       <tr>
@@ -616,45 +660,53 @@
               <div class="opt-panel" id="pf-sim-card">
                 <div class="card-header" style="margin-block-end:0.6rem;">
                   <div>
-                    <h2 class="card-title">Live 14-Pair Shared-Account Portfolio Simulator</h2>
-                    <p class="card-sub">Replays all frozen v10.1 trades chronologically in ~15 ms with your custom capital, compounding tier, lot cap, risk multiplier &amp; slot limit</p>
+                    <h2 class="card-title">Live 14-Pair Shared-Account Portfolio Simulator (10K–50K Cent &amp; USD Ready)</h2>
+                    <p class="card-sub">Replays all frozen v11.0 per-pair TP/SL + Nearest-TP trades chronologically in ~15 ms with your starting account, Profit-Vault reinvestment, lot cap, risk multiplier &amp; slot limit</p>
                   </div>
                   <span class="pill pill-accent mono" id="pf-sim-latency">—</span>
+                </div>
+                <div class="tier-chips" id="sim-acct-chips" role="group" aria-label="Quick starting account presets" style="margin-block-end:0.65rem;">
+                  <button type="button" class="tier-chip" data-sim-acct="10000|cent" aria-pressed="true">10K Cent ($100 USD)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="20000|cent" aria-pressed="false">20K Cent ($200 USD)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="35000|cent" aria-pressed="false">35K Cent ($350 USD)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="50000|cent" aria-pressed="false">50K Cent ($500 USD)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="50000|usd" aria-pressed="false">50K Standard ($50k USD)</button>
                 </div>
                 <div class="sim-controls">
                   <div class="field">
                     <label for="sim-tier">Risk Tier Preset</label>
-                    <select id="sim-tier">
-                      <option value="full100">Full Compound (100%)</option>
-                      <option value="ecn100Lot">ECN 100-Lot Cap ($20k)</option>
-                      <option value="half50">Half-Kelly (50%)</option>
+                    <select id="sim-tier" name="simTier">
+                      <option value="optimum">Optimum Vault (35% • 1–10%/d)</option>
                       <option value="vault20">Profit-Vault (20%)</option>
+                      <option value="half50">Half-Kelly (50%)</option>
+                      <option value="ecn100Lot">ECN 100-Lot Cap ($20k)</option>
+                      <option value="full100">Full Compound (100%)</option>
                       <option value="fixed0">Fixed-Base (0%)</option>
                     </select>
                   </div>
                   <div class="field">
-                    <label for="sim-init-bal">Initial Capital ($)</label>
-                    <input type="number" id="sim-init-bal" value="10000" min="100" max="100000000" step="any">
+                    <label for="sim-init-bal">Starting Capital (USC / $)</label>
+                    <input type="number" id="sim-init-bal" name="simInitialBalance" value="10000" min="100" max="100000000" step="any">
                   </div>
                   <div class="field">
                     <label for="sim-reinv">Reinvest %</label>
-                    <input type="number" id="sim-reinv" value="100" min="0" max="100" step="any">
+                    <input type="number" id="sim-reinv" name="simReinvestPct" value="35" min="0" max="100" step="any">
                   </div>
                   <div class="field">
                     <label for="sim-max-risk">Max Risk Cap ($/tr)</label>
-                    <input type="number" id="sim-max-risk" value="0" min="0" max="100000000" step="any">
+                    <input type="number" id="sim-max-risk" name="simMaxRiskDollars" value="0" min="0" max="100000000" step="any">
                   </div>
                   <div class="field">
                     <label for="sim-risk-mult">Risk Multiplier (&times;)</label>
-                    <input type="number" id="sim-risk-mult" value="1.0" min="0.1" max="3.0" step="any">
+                    <input type="number" id="sim-risk-mult" name="simRiskMultiplier" value="1.0" min="0.1" max="3.0" step="any">
                   </div>
                   <div class="field">
                     <label for="sim-slots">Account Slots Cap</label>
-                    <input type="number" id="sim-slots" value="12" min="1" max="28" step="1">
+                    <input type="number" id="sim-slots" name="simMaxSlots" value="8" min="1" max="28" step="1">
                   </div>
                   <div class="field">
                     <label for="sim-daily-loss">Daily Loss Cap (%)</label>
-                    <input type="number" id="sim-daily-loss" value="4.5" min="0" max="30" step="any">
+                    <input type="number" id="sim-daily-loss" name="simMaxDailyLossPct" value="4.0" min="0" max="30" step="any">
                   </div>
                 </div>
                 <div class="kpi-grid" id="pf-sim-kpis" style="margin-block-end:0.75rem;">
@@ -677,8 +729,8 @@
       <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.35rem;">v10.1 24/5 Step-Trailing &amp; Continuation Re-Entry Causal MTF Pipeline (Zero Lookahead)</h2>
-            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Adds 10-pip step trailing SL (with optional 2-step +40p/+50p runner TP extension), exact pessimistic MT5 tick-order parity, and valid-setup continuation re-entry after profitable exits or while open slots are risk-free.</p>
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v11.0 Per-Pair Empirical TP/SL &amp; Causal Nearest-TP MTF Pipeline (Zero Lookahead)</h2>
+            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Assigns 14 distinct In-Sample-calibrated <code>(TP, SL)</code> pairs (<code>17–42p</code> TP / <code>15–27p</code> SL), snaps TP to the nearest closed-M3 structural swing resistance/support ahead of entry, and compounds safely via the 35% Low-DD Optimum Profit-Vault.</p>
             <div class="mtf-grid">
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 1 &bull; M30</span>
@@ -700,20 +752,20 @@
               </div>
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 3 &bull; M3</span>
-                <h3>Setup Geometry &amp; Calm ATR</h3>
+                <h3>Nearest-TP &amp; Calm ATR</h3>
                 <ul>
-                  <li><strong>CalmSnap / WickSnap</strong>: closed or 2-bar wick stretch (1.0–3.2&times; ATR) + RSI(9) extreme + reversal candle</li>
-                  <li><strong>RangeRevert / TrendPull</strong>: low-ER quiet-hour reversion &amp; active-trend M3 EMA(21) pullback (ER 0.30–0.72)</li>
-                  <li>Calm ATR(14) cap + proportional bps cap (Gold/EURJPY) protect the 20-pip SL from volatility spikes</li>
+                  <li><strong>14 Distinct Per-Pair TP/SL</strong>: derived from IS MFE/MAE excursion surfaces (<code>EURGBP 17/15p</code> up to <code>GBPJPY 42/27p</code>)</li>
+                  <li><strong>Causal Nearest-TP Snap</strong>: snaps TP inside closed 3-bar M3 swing pivots (bounded by <code>max(6p, TP&times;minRatio, 0.75&times;SL)</code>)</li>
+                  <li>Calm ATR(14) cap + adaptive bps cap (Gold/EURJPY) protect per-pair stops from volatility spikes</li>
                 </ul>
               </div>
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 4 &bull; M1</span>
-                <h3>10p Step Trail &amp; Re-Entry</h3>
+                <h3>Step Trail &amp; 1–10%/d Vault</h3>
                 <ul>
-                  <li>Hard <strong>30.0-pip TP / 20.0-pip SL</strong> + <strong>10-pip step trailing SL</strong> (10p behind profit per 10p move) + causal BE lock</li>
-                  <li><strong>Continuation Re-Entry</strong>: unlocks +1 risk-free free-roll slot &amp; 1-bar spacing after profitable exits (disarms on -20p SL)</li>
-                  <li><strong>5 Built-In Risk Tiers</strong> + <code>InpMaxRiskDollars</code> ECN cap + optional <code>InpMaxFloatingDdPct</code> daily floating equity guard</li>
+                  <li>Proportional <strong>Step Trailing SL</strong> + causal BE lock + <strong>Continuation Re-Entry</strong> (+1 risk-free free-roll slot)</li>
+                  <li><strong>35% Optimum Profit-Vault</strong>: <code>+3.18%/day</code> avg daily profit with <code>19.77%</code> MaxDD &amp; <code>4.0%</code> daily loss breaker</li>
+                  <li><strong>Cent &amp; Standard Ready</strong>: dedicated <code>10K / 20K / 35K / 50K Cent</code> &amp; <code>$50K USD</code> sets + Min-Lot Overshoot Guard</li>
                 </ul>
               </div>
             </div>
@@ -761,18 +813,28 @@
         </div>
       </section>
 
-      <!-- TAB 4: EA DOWNLOADS & 5-TIER PRESETS -->
+      <!-- TAB 4: EA DOWNLOADS & 10K-50K PRESETS -->
       <section role="tabpanel" id="panel-ea" aria-labelledby="tab-ea" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Universal Master Account &amp; Single-Chart 14-Pair Presets (v10.10 — 6 Files)</h2>
-                <p class="card-sub">Keep <code>InpAutoSymbolPreset=true</code> and load one master tier <code>.set</code> onto your M1 chart(s). Use <code>ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set</code> to run <strong>all 14 pairs together from ONE single MT5 chart or Strategy Tester run</strong> (auto-adapts spread &amp; supports <code>?tier=</code> risk rewriting).</p>
+                <h2 class="card-title">Ready Starting-Account Presets — 10K / 20K / 35K / 50K Cent &amp; $50K Standard (v11.00 — 5 Files)</h2>
+                <p class="card-sub">Pre-configured with <code>InpBaseCapital</code> (`10000` / `20000` / `35000` / `50000`), <code>InpRiskTier=6</code> (35% Low-DD Optimum Vault, `+3.18%/d`, `19.77%` MaxDD), <code>InpUsePresetTpSl=true</code> (all 14 distinct per-pair TP/SL + Nearest-TP), and <code>InpPortfolioAll14Pairs=true</code>. On Cent accounts, attach to any M1 Cent chart (e.g. <code>EURUSDc</code> or <code>XAUUSDc</code>).</p>
               </div>
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <a class="btn btn-primary" href="/api/ea/mq5?download=1" download="ApexMTF_Scalper.mq5">Download MT5 (.mq5)</a>
                 <a class="btn btn-primary" href="/api/ea/mq4?download=1" download="ApexMTF_Scalper.mq4">Download MT4 (.mq4)</a>
+              </div>
+            </div>
+            <div class="preset-grid" id="account-preset-downloads"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Universal Master Risk-Tier &amp; Single-Chart 14-Pair Presets (v11.00 — 7 Files)</h2>
+                <p class="card-sub">Keep <code>InpAutoSymbolPreset=true</code> and <code>InpUsePresetTpSl=true</code> (auto-snapshots starting equity when <code>InpBaseCapital=0.0</code>). Load <code>ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set</code> to trade all 14 pairs from a single MT5 M1 chart.</p>
               </div>
             </div>
             <div class="preset-grid" id="master-tier-downloads"></div>
@@ -781,15 +843,16 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Per-Symbol v10.10 Presets (15 Files &times; 5 Risk Tiers = 75 Downloads)</h2>
-                <p class="card-sub">Select a risk tier below to dynamically patch <code>InpRiskTier</code>, <code>InpProfitReinvestPct</code>, and <code>InpMaxRiskDollars</code>. Every v10.10 preset includes all 65 inputs (10-pip step trailing + 2-step runner TP + continuation re-entry), sets <code>InpMaxSpreadPips=0.0</code> (Auto rollover-safe cap), and <code>InpPresetTargetSymbol</code>.</p>
+                <h2 class="card-title">Per-Symbol v11.00 Presets (15 Files &times; 6 Risk Tiers = 90 Downloads)</h2>
+                <p class="card-sub">Each symbol file contains its own empirically calibrated <code>InpTakeProfitPips</code>, <code>InpStopLossPips</code>, <code>InpUseNearestTP</code>, <code>InpNearestTPLookbackM3</code>, <code>InpNearestTPMinRatio</code>, step-trailing SL, and MTF signal filters (all 70 inputs).</p>
               </div>
             </div>
             <div class="tier-chips" id="preset-tier-chips" style="margin-block-end:0.8rem;">
-              <button type="button" class="tier-chip" data-dl-tier="full100" aria-pressed="true">Full Compound (100%)</button>
-              <button type="button" class="tier-chip" data-dl-tier="ecn100Lot" aria-pressed="false">ECN 100-Lot Cap ($20k/tr)</button>
-              <button type="button" class="tier-chip" data-dl-tier="half50" aria-pressed="false">Half-Kelly (50%)</button>
+              <button type="button" class="tier-chip" data-dl-tier="optimum" aria-pressed="true">★ Optimum Vault (35% • 1–10%/d)</button>
               <button type="button" class="tier-chip" data-dl-tier="vault20" aria-pressed="false">Profit-Vault (20%)</button>
+              <button type="button" class="tier-chip" data-dl-tier="half50" aria-pressed="false">Half-Kelly (50%)</button>
+              <button type="button" class="tier-chip" data-dl-tier="ecn100Lot" aria-pressed="false">ECN 100-Lot Cap ($20k/tr)</button>
+              <button type="button" class="tier-chip" data-dl-tier="full100" aria-pressed="false">Full Compound (100%)</button>
               <button type="button" class="tier-chip" data-dl-tier="fixed0" aria-pressed="false">Fixed-Base (0%)</button>
             </div>
             <div class="preset-grid" id="preset-downloads"></div>
@@ -798,8 +861,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Source Code Inspector (v10.10)</h2>
-                <p class="card-sub">Inspect the full execution-hardened MT5 (native M3 + 14-pair mode) or MT4 (real-time Synthetic M3 aggregator) source</p>
+                <h2 class="card-title">Source Code Inspector (v11.00)</h2>
+                <p class="card-sub">Inspect the full execution-hardened MT5 (native M3 + Cent-aware 14-pair resolver + Nearest-TP) or MT4 (real-time Synthetic M3 aggregator + Nearest-TP) source</p>
               </div>
               <div class="seg-group">
                 <button type="button" class="seg-btn" data-code-tab="mq5" aria-pressed="true">ApexMTF_Scalper.mq5</button>
@@ -810,14 +873,13 @@
           </div>
 
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation &amp; Zero-Trade Troubleshooting Guide (MT5 &amp; MT4 v10.10)</h2>
+            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation &amp; Cent / Standard Account Setup Guide (MT5 &amp; MT4 v11.00)</h2>
             <ol style="margin:0;padding-inline-start:1.25rem;font-size:0.86rem;line-height:1.7;">
-              <li><strong>Copy EA file:</strong> Open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>. Place <code>ApexMTF_Scalper.mq5</code> in <code>MQL5/Experts/</code> (or <code>ApexMTF_Scalper.mq4</code> in <code>MQL4/Experts/</code>).</li>
-              <li><strong>Copy presets:</strong> Place downloaded <code>.set</code> files inside <code>MQL5/Presets/</code> (or <code>MQL4/Presets/</code>). In MT5, load <strong><code>ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set</code></strong> to trade all 14 pairs from a single chart or Strategy Tester run.</li>
-              <li><strong>Compile:</strong> Open MetaEditor (<code>F4</code>), open the EA file, and press Compile (<code>F7</code>). Verify zero errors.</li>
-              <li><strong>Strategy Tester settings (MT5):</strong> Set Period to <strong><code>M1</code></strong>, Modeling to <em>Every tick</em> (or <em>1 minute OHLC</em>), and Spread to <strong><code>6–15</code> points</strong> for realistic ECN parity (default <code>"Current"</code> weekend spreads now auto-adapt when <code>InpMaxSpreadPips=0.0</code>).</li>
-              <li><strong>Live/Demo troubleshooting:</strong> Ensure <em>Algo Trading</em> is enabled (toolbar + EA Common tab). Optionally toggle <code>InpBrokerExecutionSelfTest=true</code> for a 1-shot min-lot open/close check, and read the <code>Diag:</code> HUD line or <em>Experts/Journal</em> summary printed on stop/deinit.</li>
-              <li><strong>Gold pip scale note:</strong> Always use <code>GOLD_PIP_010</code> (<code>1 pip = $0.10</code>, so <code>30 pips = $3.00 TP</code> and <code>20 pips = $2.00 SL</code>) on Gold.</li>
+              <li><strong>Copy EA file:</strong> Open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>. Place <code>ApexMTF_Scalper.mq5</code> in <code>MQL5/Experts/</code> (or <code>ApexMTF_Scalper.mq4</code> in <code>MQL4/Experts/</code>) and press Compile (<code>F7</code>) in MetaEditor.</li>
+              <li><strong>Choose your Starting Account <code>.set</code>:</strong> Copy downloaded <code>.set</code> files into <code>MQL5/Presets/</code> (or <code>MQL4/Presets/</code>). Load <code>ApexMTF_Account_10K_Cent_100USD.set</code> ($100), <code>20K_Cent_200USD.set</code> ($200), <code>35K_Cent_350USD.set</code> ($350), <code>50K_Cent_500USD.set</code> ($500), or <code>50K_Standard_USD.set</code> ($50,000).</li>
+              <li><strong>Cent symbol note:</strong> On Cent accounts (<code>USC</code> / <code>1,000</code>-unit micro-cent contracts), attach the EA to your broker's Cent symbol (e.g. <code>EURUSDc</code>, <code>EURUSDm</code>, or <code>XAUUSDc</code>) on <strong><code>PERIOD_M1</code></strong>. In MT5 single-chart mode, the Cent-aware resolver automatically maps all 14 pairs to matching Cent symbols and activates a Min-Lot Risk Overshoot Guard if ever attached to a 100k-unit standard symbol.</li>
+              <li><strong>Strategy Tester settings (MT5):</strong> Set Period to <strong><code>M1</code></strong>, Modeling to <em>Every tick</em> (or <em>1 minute OHLC</em>), Deposit to match your <code>.set</code> (e.g. <code>10000</code>, <code>20000</code>, <code>35000</code>, or <code>50000</code>), and Spread to <strong><code>6–15</code> points</strong>.</li>
+              <li><strong>Gold pip scale note:</strong> Always use <code>GOLD_PIP_010</code> (<code>1 pip = $0.10</code>, so <code>XAUUSD</code> base <code>37p TP / 23p SL = $3.70 TP / $2.30 SL</code>).</li>
             </ol>
           </div>
         </div>

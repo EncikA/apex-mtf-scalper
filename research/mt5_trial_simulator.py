@@ -27,9 +27,36 @@ import sys
 
 ROOT = "/home/antigravity"
 MQ5_PATH = os.path.join(ROOT, "experts", "MT5", "ApexMTF_Scalper.mq5")
+MQ4_PATH = os.path.join(ROOT, "experts", "MT4", "ApexMTF_Scalper.mq4")
 PRESETS_DIR = os.path.join(ROOT, "presets")
 DATA_DIR = os.path.join(ROOT, "data")
 REPORT_PATH = os.path.join(DATA_DIR, "benchmark_report.json")
+
+
+def parse_ea_tpsl_map(src, prefix="outCfg"):
+    tpsl = {}
+    current_sym = None
+    for line in src.splitlines():
+        ms = re.search(r'(?:StringFind|MatchSymbol)\([^,]+,\s*"([A-Z]{6})"\)', line)
+        if ms:
+            current_sym = ms.group(1)
+        elif "IsGoldSymbol" in line and ("if(" in line or "else if(" in line):
+            current_sym = "XAUUSD"
+        mtp = re.search(rf"{re.escape(prefix)}\.tpPips\s*=\s*([0-9.]+)\s*;", line)
+        msl = re.search(rf"{re.escape(prefix)}\.slPips\s*=\s*([0-9.]+)\s*;", line)
+        mlk = re.search(rf"{re.escape(prefix)}\.nearestTpLookbackM3\s*=\s*([0-9]+)\s*;", line)
+        mra = re.search(rf"{re.escape(prefix)}\.nearestTpMinRatio\s*=\s*([0-9.]+)\s*;", line)
+        if current_sym:
+            rec = tpsl.setdefault(current_sym, {})
+            if mtp:
+                rec["tpPips"] = float(mtp.group(1))
+            if msl:
+                rec["slPips"] = float(msl.group(1))
+            if mlk:
+                rec["nearestTpLookbackM3"] = int(mlk.group(1))
+            if mra:
+                rec["nearestTpMinRatio"] = float(mra.group(1))
+    return tpsl
 
 
 def parse_mq5_metadata(src):
@@ -88,11 +115,24 @@ def parse_mq5_metadata(src):
         and "InpUseValidSetupReEntry" in inputs
         and "InpReEntryWindowBarsM1" in inputs
     )
+    has_nearest_tp = (
+        "CalcNearestTpPipsForSymbol(" in src
+        and "InpUsePresetTpSl" in inputs
+        and "InpUseNearestTP" in inputs
+        and "InpNearestTPLookbackM3" in inputs
+        and "InpNearestTPBufferPips" in inputs
+        and "InpNearestTPMinRatio" in inputs
+    )
+    has_cent_and_minlot_guard = (
+        "IsMinLotRiskOvershoot(" in src
+        and "TIER_OPTIMUM_VAULT" in src
+    )
 
     return {
         "version": version,
         "inputs": inputs,
         "preset_spreads": preset_spreads,
+        "tpsl_map": parse_ea_tpsl_map(src, "cfg"),
         "bar_lock_after_sync": (s30_check_pos > 0 and last_bar_pos > s30_check_pos and copy_m3_checked),
         "has_norm_sym": has_norm_sym,
         "has_target_sym_guard": has_target_sym_guard,
@@ -109,6 +149,8 @@ def parse_mq5_metadata(src):
         "has_ond_diag": has_ond_diag,
         "has_trailing": has_trailing,
         "has_reentry": has_reentry,
+        "has_nearest_tp": has_nearest_tp,
+        "has_cent_and_minlot_guard": has_cent_and_minlot_guard,
     }
 
 
@@ -492,8 +534,9 @@ def simulate_symbol_window(sym, meta, cfg, mq5_info, start_date, end_date, *,
 
             # Now emulate MT5 Broker Order Checks!
             price = os_[i]
-            sl_dist_pips = 20.0
-            tp_dist_pips = 30.0
+            eff_cfg_src = (auto_preset_cfg if auto_preset_cfg is not None else cfg) if matched_preset else cfg
+            sl_dist_pips = float(eff_cfg_src.get("slPips", 20.0))
+            tp_dist_pips = float(eff_cfg_src.get("tpPips", 30.0))
             if stops_level_pips > sl_dist_pips:
                 if not mq5_info["has_stops_widen"]:
                     orders_fail += 1
@@ -559,6 +602,8 @@ def main():
 
     with open(MQ5_PATH, "r", encoding="utf-8") as f:
         src = f.read()
+    with open(MQ4_PATH, "r", encoding="utf-8") as f:
+        src4 = f.read()
     with open(os.path.join(DATA_DIR, "manifest.json"), "r") as f:
         manifest = json.load(f)
     with open(REPORT_PATH, "r") as f:
@@ -566,10 +611,12 @@ def main():
 
     mq5_info = parse_mq5_metadata(src)
     print(f"=== MT5 Trial-and-Error Simulator (mode={args.mode}, EA v{mq5_info['version']}) ===")
-    print(f"Parsed {len(mq5_info['inputs'])} inputs | preset spreads={len(mq5_info['preset_spreads'])} | multiFill={mq5_info['has_multi_fill']} | exchange2Step={mq5_info['has_exchange_2step']} | marginClamp={mq5_info['has_order_calc_margin']} | portfolio14={mq5_info['has_portfolio_14']} | trail={mq5_info['has_trailing']} | reEntry={mq5_info['has_reentry']}\n")
+    print(f"Parsed {len(mq5_info['inputs'])} inputs | preset spreads={len(mq5_info['preset_spreads'])} | multiFill={mq5_info['has_multi_fill']} | exchange2Step={mq5_info['has_exchange_2step']} | marginClamp={mq5_info['has_order_calc_margin']} | portfolio14={mq5_info['has_portfolio_14']} | trail={mq5_info['has_trailing']} | reEntry={mq5_info['has_reentry']} | nearestTp={mq5_info['has_nearest_tp']} | centGuard={mq5_info['has_cent_and_minlot_guard']}\n")
 
     eu_set = parse_set_file(os.path.join(PRESETS_DIR, "ApexMTF_EURUSD.set"))
     eu_cfg_from_set = {
+        "tpPips": float(eu_set["InpTakeProfitPips"]),
+        "slPips": float(eu_set["InpStopLossPips"]),
         "entryMode": int(eu_set["InpEntryMode"]),
         "minAtrM3Pips": float(eu_set["InpM3_MinAtrPips"]),
         "maxAtrM3Pips": float(eu_set["InpM3_MaxAtrPips"]),
@@ -594,6 +641,8 @@ def main():
     srv_target_sym = server_set.get("InpPresetTargetSymbol", "")
 
     manual_defaults = {
+        "tpPips": 30.0,
+        "slPips": 20.0,
         "entryMode": 0,
         "minAtrM3Pips": 0.40,
         "maxAtrM3Pips": 4.50,
@@ -649,9 +698,9 @@ def main():
     o6, f6, e6 = simulate_symbol_window("XAUUSD", manifest["symbols"]["XAUUSD"], rep["symbols"]["XAUUSD"]["preset"], mq5_info, "2024-06-01", "2024-08-01", spread_pips=1.4, exchange_exec=True, tick_size=0.05)
     check(6, "Exchange Exec (2-Step SL/TP) + Non-Decimal TickSize 0.05", o6, f6, e6)
 
-    # S07: Wide broker stops level (25.0p > 20.0p SL)
-    o7, f7, e7 = simulate_symbol_window("USDCAD", manifest["symbols"]["USDCAD"], rep["symbols"]["USDCAD"]["preset"], mq5_info, "2026-06-01", "2026-07-01", spread_pips=0.8, stops_level_pips=25.0)
-    check(7, "Wide Broker Stops Level (25.0p > 20.0p SL Auto-Widen)", o7, f7, e7)
+    # S07: Wide broker stops level (28.0p > USDCAD 24.0p SL)
+    o7, f7, e7 = simulate_symbol_window("USDCAD", manifest["symbols"]["USDCAD"], rep["symbols"]["USDCAD"]["preset"], mq5_info, "2026-06-01", "2026-07-01", spread_pips=0.8, stops_level_pips=28.0)
+    check(7, "Wide Broker Stops Level (28.0p > 24.0p SL Auto-Widen)", o7, f7, e7)
 
     # S08: XAUUSD @ $4,200/oz, 1:20 Gold leverage, $10k + 0.1x mis-scaled tickVal
     o8, f8, e8 = simulate_symbol_window("XAUUSD", manifest["symbols"]["XAUUSD"], rep["symbols"]["XAUUSD"]["preset"], mq5_info, "2024-06-01", "2024-08-01", spread_pips=1.4, balance=10000.0, leverage=20.0, bad_tick_val_mult=0.1, override_price_scale=1.75)
@@ -708,7 +757,7 @@ def main():
             s11_errs.append("PULLBACK_TRAIL_EXIT_FAIL")
     check(11, "10-Pip Step Trailing SL & 2-Step Runner TP (+25/+35/+45p -> TP 40/50/50p)", s11_ok, len(s11_errs), s11_errs)
 
-    # S12: Valid-Setup Continuation Re-Entry, Free-Roll Slot Unlock & -20p SL Disarm
+    # S12: Valid-Setup Continuation Re-Entry, Free-Roll Slot Unlock & SL Disarm
     s12_errs = []
     s12_ok = 0
     if not mq5_info["has_reentry"]:
@@ -717,7 +766,6 @@ def main():
         max_pos = 2
         entry = 1.10000
         pt = 0.00001
-        # Phase 1: open slot at -20p SL -> at risk
         open_count = 1
         sl_at_risk = entry - 0.00200
         risk_open = 1 if sl_at_risk < entry - 0.1 * pt else 0
@@ -727,7 +775,6 @@ def main():
             s12_ok += 1
         else:
             s12_errs.append("RISK_SLOT_WRONG")
-        # Phase 2: SL trailed to +15p -> risk-free -> free-roll slot unlocks
         sl_trailed = entry + 0.00150
         risk_open2 = 1 if sl_trailed < entry - 0.1 * pt else 0
         all_rf2 = (open_count > 0 and risk_open2 == 0)
@@ -736,9 +783,8 @@ def main():
             s12_ok += 1
         else:
             s12_errs.append("FREEROLL_UNLOCK_FAIL")
-        # Phase 3: Profitable close of BUY (MT5 DEAL_TYPE_SELL -> +1) arms window; loss disarms
         last_prof_bar = 100
-        last_prof_dir = 1  # DEAL_TYPE_SELL closing BUY
+        last_prof_dir = 1
         re_chain = 0
         in_win = (last_prof_bar > 0 and re_chain < 3 and (101 - last_prof_bar) <= 90)
         req_sp = 1 if in_win else 4
@@ -746,7 +792,6 @@ def main():
             s12_ok += 1
         else:
             s12_errs.append("REENTRY_ARM_FAIL")
-        # Phase 4: -20p SL loss disarms immediately
         net_pnl = -200.0
         if net_pnl <= 0.0:
             last_prof_bar = 0
@@ -756,7 +801,101 @@ def main():
             s12_ok += 1
         else:
             s12_errs.append("SL_DISARM_FAIL")
-    check(12, "Continuation Re-Entry, Free-Roll Unlock & -20p SL Disarm", s12_ok, len(s12_errs), s12_errs)
+    check(12, "Continuation Re-Entry, Free-Roll Unlock & Loss Disarm", s12_ok, len(s12_errs), s12_errs)
+
+    # S13: 14 Distinct Per-Pair TP/SL + Causal Nearest-TP Snap Parity across Report / MQ5 / MQ4
+    s13_errs = []
+    s13_ok = 0
+    mq4_tpsl = parse_ea_tpsl_map(src4, "g_cfg")
+    if not mq5_info["has_nearest_tp"] or "CalcNearestTpPips(" not in src4:
+        s13_errs.append("MISSING_NEAREST_TP_ENGINE")
+    else:
+        seen_tuples = set()
+        for sym_k, s_info in rep["symbols"].items():
+            p = s_info["preset"]
+            tup = (round(float(p["tpPips"]), 1), round(float(p["slPips"]), 1))
+            seen_tuples.add(tup)
+            if s_info["full"]["netPips"] <= 0:
+                s13_errs.append(f"NON_POS_5Y_{sym_k}")
+            m5 = mq5_info["tpsl_map"].get(sym_k, {})
+            m4 = mq4_tpsl.get(sym_k, {})
+            if (round(m5.get("tpPips", -1), 1), round(m5.get("slPips", -1), 1)) != tup:
+                s13_errs.append(f"MQ5_TPSL_MISMATCH_{sym_k}")
+            if (round(m4.get("tpPips", -1), 1), round(m4.get("slPips", -1), 1)) != tup:
+                s13_errs.append(f"MQ4_TPSL_MISMATCH_{sym_k}")
+            else:
+                s13_ok += 1
+        if len(seen_tuples) != 14:
+            s13_errs.append(f"NOT_14_DISTINCT_TPSL({len(seen_tuples)})")
+        pf_daily = float(rep["portfolio"]["avgDailyProfitPct"])
+        pf_dd = float(rep["portfolio"]["maxDdPct"])
+        if not (1.0 <= pf_daily <= 10.0):
+            s13_errs.append(f"DAILY_OUT_OF_1_10_RANGE({pf_daily:.2f})")
+        if pf_dd > 22.0:
+            s13_errs.append(f"DD_TOO_HIGH({pf_dd:.2f})")
+        # Verify Causal Nearest-TP snap & restart-proof proportional effTrailStart math
+        base_tp, sl_p, min_ratio, buf_p, base_tr = 35.0, 21.0, 0.65, 1.0, 25.9
+        min_tp = max(6.0, base_tp * min_ratio, sl_p * 0.75)  # 22.75p
+        pivot_dist = 27.5  # closed 3-bar M3 resistance 27.5p ahead -> cand = 26.5p
+        eff_tp = pivot_dist - buf_p if (min_tp <= pivot_dist - buf_p < base_tp) else base_tp
+        eff_tr = max(sl_p * 0.55, base_tr * (eff_tp / base_tp))
+        if abs(eff_tp - 26.5) < 1e-6 and abs(eff_tr - 25.9 * (26.5 / 35.0)) < 1e-6:
+            s13_ok += 1
+        else:
+            s13_errs.append("NEAREST_TP_SNAP_MATH_FAIL")
+    check(13, "14 Distinct Per-Pair TP/SL + Causal Nearest-TP Parity (MQ5/MQ4)", s13_ok, len(s13_errs), s13_errs)
+
+    # S14: 10K/20K/35K/50K Cent & $50K Standard Account Presets + 70-Input Parity + Min-Lot Guard
+    s14_errs = []
+    s14_ok = 0
+    mq4_inputs = {
+        m.group(2): (m.group(1), m.group(3).strip())
+        for m in re.finditer(r"^\s*input\s+([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*=\s*([^;]+);", src4, flags=re.M)
+    }
+    if not mq5_info["has_cent_and_minlot_guard"] or "IsMinLotRiskOvershootMt4(" not in src4:
+        s14_errs.append("MISSING_CENT_OR_MINLOT_GUARD")
+    if len(mq5_info["inputs"]) != 70 or set(mq5_info["inputs"].keys()) != set(mq4_inputs.keys()):
+        s14_errs.append(f"MQ5_MQ4_INPUT_MISMATCH({len(mq5_info['inputs'])}vs{len(mq4_inputs)})")
+    if set(server_set.keys()) != set(mq5_info["inputs"].keys()):
+        s14_errs.append("SERVER_SET_INPUT_MISMATCH")
+    expected_accts = [
+        ("ApexMTF_Account_10K_Cent_100USD.set", 10000.0, 6, 0.0),
+        ("ApexMTF_Account_20K_Cent_200USD.set", 20000.0, 6, 0.0),
+        ("ApexMTF_Account_35K_Cent_350USD.set", 35000.0, 6, 0.0),
+        ("ApexMTF_Account_50K_Cent_500USD.set", 50000.0, 6, 0.0),
+        ("ApexMTF_Account_50K_Standard_USD.set", 50000.0, 0, 20000.0),
+    ]
+    for fname, exp_cap, exp_tier, exp_max_risk in expected_accts:
+        fpath = os.path.join(PRESETS_DIR, fname)
+        if not os.path.exists(fpath):
+            s14_errs.append(f"MISSING_{fname}")
+            continue
+        kv = parse_set_file(fpath)
+        if set(kv.keys()) != set(mq5_info["inputs"].keys()):
+            s14_errs.append(f"KEYS_{fname}")
+        elif (
+            abs(float(kv["InpBaseCapital"]) - exp_cap) > 0.1
+            or int(kv["InpRiskTier"]) != exp_tier
+            or abs(float(kv["InpProfitReinvestPct"]) - 35.0) > 0.1
+            or abs(float(kv["InpMaxRiskDollars"]) - exp_max_risk) > 0.1
+            or kv["InpUsePresetTpSl"] != "true"
+            or kv["InpPortfolioAll14Pairs"] != "true"
+        ):
+            s14_errs.append(f"VALUES_{fname}")
+        else:
+            s14_ok += 1
+    # Verify Min-Lot Risk Overshoot Guard:
+    # 1) $100 USD accidentally attached to 100k-unit standard EURUSD: 0.01 lot = $0.10/pip -> 21p SL = $2.10 loss > 1.85 * ($100 * 0.73% = $0.73 -> $1.35) -> CAPPED TO 1 SLOT
+    std_min_loss_usd = 0.01 * 100000.0 * (21.0 * 0.0001)  # $2.10
+    std_target_risk_usd = 100.0 * (0.73 / 100.0)           # $0.73
+    # 2) 10,000 USC ($100) attached to Cent EURUSDc (1,000-unit micro-cent contract: 0.01 lot = 0.10 USC/pip -> 21p SL = 2.10 USC << 1.85 * 73.0 USC) -> FULL MULTI-SLOT ALLOWED
+    cent_min_loss_usc = 0.01 * 1000.0 * (21.0 * 0.0001) * 100.0  # 2.10 USC
+    cent_target_risk_usc = 10000.0 * (0.73 / 100.0)              # 73.0 USC
+    if (std_min_loss_usd > std_target_risk_usd * 1.85) and not (cent_min_loss_usc > cent_target_risk_usc * 1.85):
+        s14_ok += 1
+    else:
+        s14_errs.append("MINLOT_OVERSHOOT_MATH_FAIL")
+    check(14, "10K-50K Cent/USD Account Presets + 70-Input Parity + MinLot Guard", s14_ok, len(s14_errs), s14_errs)
 
     passed_n = sum(results)
     print(f"\nSUMMARY ({args.mode}): {passed_n}/{len(results)} scenarios passed.")

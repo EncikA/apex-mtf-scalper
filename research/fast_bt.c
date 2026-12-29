@@ -116,6 +116,12 @@ typedef struct {
     int32_t trail_extend_tp;
     int32_t use_reentry;
     int32_t reentry_window_bars;
+
+    /* v11 Per-Pair TP/SL + Causal Nearest-TP Structural Adjustment */
+    int32_t use_nearest_tp;
+    int32_t nearest_tp_lookback_m3;
+    double nearest_tp_buffer_pips;
+    double nearest_tp_min_ratio;
 } Params;
 
 typedef struct {
@@ -167,6 +173,7 @@ typedef struct {
     double avg_daily_equity_pct;
     int32_t trail_trades;
     int32_t reentry_trades;
+    int32_t nearest_tp_snaps;
 } Metrics;
 
 static inline void epoch_to_ymd_hw(uint32_t t, int *year, int *month, int *day, int *hour, int *wday) {
@@ -474,13 +481,97 @@ typedef struct {
     int setup;
     int be_armed;
     int trailed;
+    int snapped_tp;
     int32_t entry_i;
     uint32_t entry_t;
     double entry_price;
     double sl_price;
     double tp_price;
+    double sl_pips;
+    double tp_pips;
+    double trail_start_pips;
     double risk_dollars;
 } Slot;
+
+static inline double calc_nearest_tp_price(
+    const TFData *m3, int32_t i3, int sig, double fill_price,
+    double spread, double pip, double inv_pip,
+    double base_tp_pips, double sl_pips,
+    int32_t lookback_m3, double buffer_pips, double min_ratio,
+    int *out_snapped
+) {
+    *out_snapped = 0;
+    double base_tp_price = (sig == 1)
+        ? (fill_price + base_tp_pips * pip)
+        : (fill_price - base_tp_pips * pip);
+    if (i3 < 2 || base_tp_pips <= 0.0) return base_tp_price;
+
+    int32_t L = lookback_m3 < 4 ? 4 : (lookback_m3 > 120 ? 120 : lookback_m3);
+    double buf = buffer_pips < 0.0 ? 0.0 : (buffer_pips > 10.0 ? 10.0 : buffer_pips);
+    double mr = (min_ratio > 0.10 && min_ratio < 0.98) ? min_ratio : 0.65;
+    double min_tp_pips = fmax(6.0, fmax(base_tp_pips * mr, sl_pips * 0.75));
+    if (min_tp_pips >= base_tp_pips - 0.1) return base_tp_price;
+
+    int32_t max_k = (i3 - 1 < L) ? (i3 - 1) : L;
+    double best_d = base_tp_pips;
+    double best_price = base_tp_price;
+
+    /* Pass 1: Closed 3-bar local M3 swing pivots (idx-1, idx, idx+1 all <= i3, 100% closed) */
+    for (int32_t k = 1; k <= max_k; k++) {
+        int32_t idx = i3 - k;
+        if (sig == 1) {
+            double h_piv = m3->h[idx];
+            if (h_piv >= m3->h[idx - 1] && h_piv >= m3->h[idx + 1]) {
+                double cand = h_piv - buf * pip;
+                double d = (cand - fill_price) * inv_pip;
+                if (d >= min_tp_pips && d < best_d - 1e-9) {
+                    best_d = d;
+                    best_price = cand;
+                    *out_snapped = 1;
+                }
+            }
+        } else {
+            double l_piv = m3->l[idx];
+            if (l_piv <= m3->l[idx - 1] && l_piv <= m3->l[idx + 1]) {
+                double cand = l_piv + spread + buf * pip;
+                double d = (fill_price - cand) * inv_pip;
+                if (d >= min_tp_pips && d < best_d - 1e-9) {
+                    best_d = d;
+                    best_price = cand;
+                    *out_snapped = 1;
+                }
+            }
+        }
+    }
+
+    /* Pass 2: Closed L-bar M3 range extreme fallback if no 3-bar pivot matched */
+    if (!(*out_snapped)) {
+        if (sig == 1) {
+            double max_h = m3->h[i3];
+            for (int32_t k = 1; k <= max_k; k++) {
+                if (m3->h[i3 - k] > max_h) max_h = m3->h[i3 - k];
+            }
+            double cand = max_h - buf * pip;
+            double d = (cand - fill_price) * inv_pip;
+            if (d >= min_tp_pips && d < best_d - 1e-9) {
+                best_price = cand;
+                *out_snapped = 1;
+            }
+        } else {
+            double min_l = m3->l[i3];
+            for (int32_t k = 1; k <= max_k; k++) {
+                if (m3->l[i3 - k] < min_l) min_l = m3->l[i3 - k];
+            }
+            double cand = min_l + spread + buf * pip;
+            double d = (fill_price - cand) * inv_pip;
+            if (d >= min_tp_pips && d < best_d - 1e-9) {
+                best_price = cand;
+                *out_snapped = 1;
+            }
+        }
+    }
+    return best_price;
+}
 
 static inline int eval_slot_bar(
     Slot *slot, const Params *p, double pip, double inv_pip,
@@ -488,19 +579,21 @@ static inline int eval_slot_bar(
     double o, double h, double l, double c,
     double *out_exit_price, int *out_exit_reason
 ) {
+    double t_start = slot->trail_start_pips;
+    double base_tp = slot->tp_pips > 0.0 ? slot->tp_pips : p->tp_pips;
     if (slot->dir == 1) {
         if (l <= slot->sl_price) {
             *out_exit_price = slot->sl_price;
             *out_exit_reason = slot->trailed ? 3 : (slot->be_armed ? 2 : 0);
             return 1;
         }
-        if (p->strategy_type == 0 && p->use_trailing && p->trail_start_pips > 0.0 && p->trail_dist_pips > 0.0) {
+        if (p->strategy_type == 0 && p->use_trailing && t_start > 0.0 && p->trail_dist_pips > 0.0) {
             double step_p = p->trail_step_pips > 0.1 ? p->trail_step_pips : 10.0;
             double max_fav = p->trail_extend_tp ? h : fmin(h, slot->tp_price - 1e-12);
             double fav_pips = (max_fav - slot->entry_price) * inv_pip;
-            if (fav_pips >= p->trail_start_pips - 1e-9) {
-                double steps = floor((fav_pips - p->trail_start_pips + 1e-9) / step_p);
-                double milestone = p->trail_start_pips + steps * step_p;
+            if (fav_pips >= t_start - 1e-9) {
+                double steps = floor((fav_pips - t_start + 1e-9) / step_p);
+                double milestone = t_start + steps * step_p;
                 double lock_pips = fmax(1.0, milestone - p->trail_dist_pips);
                 double cand_sl = slot->entry_price + lock_pips * pip;
                 if (cand_sl > slot->sl_price + 1e-9) {
@@ -509,7 +602,7 @@ static inline int eval_slot_bar(
                 }
                 if (p->trail_extend_tp) {
                     double ext_steps = fmin(2.0, steps + 1.0);
-                    double cand_tp = slot->entry_price + (p->tp_pips + ext_steps * step_p) * pip;
+                    double cand_tp = slot->entry_price + (base_tp + ext_steps * step_p) * pip;
                     if (cand_tp > slot->tp_price + 1e-9) slot->tp_price = cand_tp;
                 }
             }
@@ -541,13 +634,13 @@ static inline int eval_slot_bar(
             *out_exit_reason = slot->trailed ? 3 : (slot->be_armed ? 2 : 0);
             return 1;
         }
-        if (p->strategy_type == 0 && p->use_trailing && p->trail_start_pips > 0.0 && p->trail_dist_pips > 0.0) {
+        if (p->strategy_type == 0 && p->use_trailing && t_start > 0.0 && p->trail_dist_pips > 0.0) {
             double step_p = p->trail_step_pips > 0.1 ? p->trail_step_pips : 10.0;
             double min_fav = p->trail_extend_tp ? ask_l : fmax(ask_l, slot->tp_price + 1e-12);
             double fav_pips = (slot->entry_price - min_fav) * inv_pip;
-            if (fav_pips >= p->trail_start_pips - 1e-9) {
-                double steps = floor((fav_pips - p->trail_start_pips + 1e-9) / step_p);
-                double milestone = p->trail_start_pips + steps * step_p;
+            if (fav_pips >= t_start - 1e-9) {
+                double steps = floor((fav_pips - t_start + 1e-9) / step_p);
+                double milestone = t_start + steps * step_p;
                 double lock_pips = fmax(1.0, milestone - p->trail_dist_pips);
                 double cand_sl = slot->entry_price - lock_pips * pip;
                 if (cand_sl < slot->sl_price - 1e-9) {
@@ -556,7 +649,7 @@ static inline int eval_slot_bar(
                 }
                 if (p->trail_extend_tp) {
                     double ext_steps = fmin(2.0, steps + 1.0);
-                    double cand_tp = slot->entry_price - (p->tp_pips + ext_steps * step_p) * pip;
+                    double cand_tp = slot->entry_price - (base_tp + ext_steps * step_p) * pip;
                     if (cand_tp < slot->tp_price - 1e-9) slot->tp_price = cand_tp;
                 }
             }
@@ -673,7 +766,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                                        m1->o[i], m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
             if (exited) {
                 double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
-                double pnl = slots[s].risk_dollars * (trade_pips / p->sl_pips);
+                double pnl = slots[s].risk_dollars * (trade_pips / slots[s].sl_pips);
                 balance += pnl;
                 day_closed_pnl += pnl;
                 if (balance > peak_bal) peak_bal = balance;
@@ -689,7 +782,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 sum_hold_bars += (i - slots[s].entry_i);
                 hour_counts[ds->m1_hour[slots[s].entry_i]]++;
                 if (slots[s].dir == 1) out_m->longs++; else out_m->shorts++;
-                if (exit_reason == 2 && trade_pips >= 0.0 && trade_pips < p->tp_pips * 0.5) out_m->be_trades++;
+                if (exit_reason == 2 && trade_pips >= 0.0 && trade_pips < slots[s].tp_pips * 0.5) out_m->be_trades++;
                 if (exit_reason == 3) out_m->trail_trades++;
                 if (slots[s].setup == 6) out_m->reentry_trades++;
                 if (trade_pips > 0.0) {
@@ -1088,7 +1181,29 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 slots[s].entry_t = t;
                 slots[s].entry_price = fill_price;
                 slots[s].sl_price = (sig == 1) ? (fill_price - sl_dist) : (fill_price + sl_dist);
-                slots[s].tp_price = (sig == 1) ? (fill_price + tp_dist) : (fill_price - tp_dist);
+                int snapped_tp = 0;
+                if (p->strategy_type == 0 && p->use_nearest_tp) {
+                    int32_t i3_snap = ds->map3[i];
+                    slots[s].tp_price = calc_nearest_tp_price(
+                        m3, i3_snap, sig, fill_price, spread, pip, inv_pip,
+                        p->tp_pips, p->sl_pips,
+                        p->nearest_tp_lookback_m3, p->nearest_tp_buffer_pips, p->nearest_tp_min_ratio,
+                        &snapped_tp
+                    );
+                } else {
+                    slots[s].tp_price = (sig == 1) ? (fill_price + tp_dist) : (fill_price - tp_dist);
+                }
+                slots[s].snapped_tp = snapped_tp;
+                double eff_tp_pips = fabs(slots[s].tp_price - fill_price) * inv_pip;
+                slots[s].tp_pips = eff_tp_pips;
+                slots[s].sl_pips = p->sl_pips;
+                double eff_t_start = p->trail_start_pips;
+                if (snapped_tp && !p->trail_extend_tp && p->tp_pips > 0.0 && eff_tp_pips < p->tp_pips - 0.05) {
+                    double sc_ts = p->trail_start_pips * (eff_tp_pips / p->tp_pips);
+                    if (sc_ts < eff_t_start) eff_t_start = fmax(4.0, sc_ts);
+                }
+                slots[s].trail_start_pips = eff_t_start;
+                if (snapped_tp) out_m->nearest_tp_snaps++;
                 if (p->strategy_type == 0) {
                     double sizing_bal = balance;
                     if (p->reinvest_pct < 99.999 && balance > p->initial_balance) {
@@ -1113,7 +1228,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
 
                 if (exited) {
                     double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
-                    double pnl = slots[s].risk_dollars * (trade_pips / p->sl_pips);
+                    double pnl = slots[s].risk_dollars * (trade_pips / slots[s].sl_pips);
                     balance += pnl;
                     day_closed_pnl += pnl;
                     if (balance > peak_bal) peak_bal = balance;
@@ -1128,7 +1243,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                     out_m->net_pips += trade_pips;
                     hour_counts[ds->m1_hour[i]]++;
                     if (slots[s].dir == 1) out_m->longs++; else out_m->shorts++;
-                    if (exit_reason == 2 && trade_pips >= 0.0 && trade_pips < p->tp_pips * 0.5) out_m->be_trades++;
+                    if (exit_reason == 2 && trade_pips >= 0.0 && trade_pips < slots[s].tp_pips * 0.5) out_m->be_trades++;
                     if (exit_reason == 3) out_m->trail_trades++;
                     if (slots[s].setup == 6) out_m->reentry_trades++;
                     if (trade_pips > 0.0) {

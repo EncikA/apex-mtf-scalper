@@ -407,7 +407,7 @@ function runBacktest(symbol, rawParams = {}) {
     maxRiskDollars: clampNum(rawParams.maxRiskDollars, 0.0, 0, 100000000),
 
     // v10.0 10-Pip Step Trailing Stop & Valid-Setup Continuation Re-Entry
-    // Default useTrailing/useReEntry to 0 when omitted so legacy v8/v9 presets reproduce historical curves accurately.
+    // Default useTrailing/useReEntry/useNearestTp to 0 when omitted so legacy v8/v9/v10 presets reproduce historical curves accurately.
     useTrailing: rawParams.useTrailing === undefined ? 0 : (rawParams.useTrailing === true || Number(rawParams.useTrailing) === 1 ? 1 : 0),
     trailStartPips: clampNum(rawParams.trailStartPips, 25.0, 0, 400),
     trailDistPips: clampNum(rawParams.trailDistPips, 10.0, 0.5, 200),
@@ -415,6 +415,12 @@ function runBacktest(symbol, rawParams = {}) {
     trailExtendTp: rawParams.trailExtendTp === undefined ? 1 : (rawParams.trailExtendTp === true || Number(rawParams.trailExtendTp) === 1 ? 1 : 0),
     useReEntry: rawParams.useReEntry === undefined ? 0 : (rawParams.useReEntry === true || Number(rawParams.useReEntry) === 1 ? 1 : 0),
     reEntryWindowBars: Math.round(clampNum(rawParams.reEntryWindowBars, 90, 5, 480)),
+
+    // v11.0 Per-Pair TP/SL + Causal Nearest-TP Structural Adjustment
+    useNearestTp: rawParams.useNearestTp === undefined ? 0 : (rawParams.useNearestTp === true || Number(rawParams.useNearestTp) === 1 ? 1 : 0),
+    nearestTpLookbackM3: Math.round(clampNum(rawParams.nearestTpLookbackM3, 24, 4, 120)),
+    nearestTpBufferPips: clampNum(rawParams.nearestTpBufferPips, 1.0, 0, 10),
+    nearestTpMinRatio: clampNum(rawParams.nearestTpMinRatio, 0.65, 0.25, 0.95),
 
     strategyType: Math.round(clampNum(rawParams.strategyType, 0, 0, 3)),
 
@@ -450,6 +456,7 @@ function runBacktest(symbol, rawParams = {}) {
   let slTrades = 0;
   let trailTrades = 0;
   let reEntryTrades = 0;
+  let nearestTpSnaps = 0;
   let longs = 0;
   let shorts = 0;
   let gpPips = 0.0;
@@ -487,11 +494,15 @@ function runBacktest(symbol, rawParams = {}) {
     setup: 0,
     beArmed: false,
     trailed: false,
+    snappedTp: false,
     entryI: 0,
     entryT: 0,
     entryPrice: 0,
     slPrice: 0,
     tpPrice: 0,
+    slPips: p.slPips,
+    tpPips: p.tpPips,
+    trailStartPips: p.trailStartPips,
     riskDollars: 0,
   }));
 
@@ -513,18 +524,90 @@ function runBacktest(symbol, rawParams = {}) {
   const reasons = ['SL', 'TP', 'BE', 'TRAIL', 'EOD'];
   const kinds = ['CalmSnap', 'ImpulseBO', 'RangeRevert', 'Baseline', 'WickSnap', 'TrendPull', 'ReEntry'];
 
+  function calcNearestTpPrice(i3, sig, fillPrice) {
+    const baseTpPrice = sig === 1 ? fillPrice + p.tpPips * pipSize : fillPrice - p.tpPips * pipSize;
+    if (i3 < 2 || p.tpPips <= 0) return { tpPrice: baseTpPrice, snapped: false };
+
+    const L = p.nearestTpLookbackM3 < 4 ? 4 : (p.nearestTpLookbackM3 > 120 ? 120 : p.nearestTpLookbackM3);
+    const buf = p.nearestTpBufferPips < 0 ? 0 : (p.nearestTpBufferPips > 10 ? 10 : p.nearestTpBufferPips);
+    const mr = (p.nearestTpMinRatio > 0.10 && p.nearestTpMinRatio < 0.98) ? p.nearestTpMinRatio : 0.65;
+    const minTpPips = Math.max(6.0, Math.max(p.tpPips * mr, p.slPips * 0.75));
+    if (minTpPips >= p.tpPips - 0.1) return { tpPrice: baseTpPrice, snapped: false };
+
+    const maxK = (i3 - 1 < L) ? (i3 - 1) : L;
+    let bestD = p.tpPips;
+    let bestPrice = baseTpPrice;
+    let snapped = false;
+
+    for (let k = 1; k <= maxK; k++) {
+      const idx = i3 - k;
+      if (sig === 1) {
+        const hPiv = m3.h[idx];
+        if (hPiv >= m3.h[idx - 1] && hPiv >= m3.h[idx + 1]) {
+          const cand = hPiv - buf * pipSize;
+          const d = (cand - fillPrice) * invPip;
+          if (d >= minTpPips && d < bestD - 1e-9) {
+            bestD = d;
+            bestPrice = cand;
+            snapped = true;
+          }
+        }
+      } else {
+        const lPiv = m3.l[idx];
+        if (lPiv <= m3.l[idx - 1] && lPiv <= m3.l[idx + 1]) {
+          const cand = lPiv + spread + buf * pipSize;
+          const d = (fillPrice - cand) * invPip;
+          if (d >= minTpPips && d < bestD - 1e-9) {
+            bestD = d;
+            bestPrice = cand;
+            snapped = true;
+          }
+        }
+      }
+    }
+
+    if (!snapped) {
+      if (sig === 1) {
+        let maxH = m3.h[i3];
+        for (let k = 1; k <= maxK; k++) {
+          if (m3.h[i3 - k] > maxH) maxH = m3.h[i3 - k];
+        }
+        const cand = maxH - buf * pipSize;
+        const d = (cand - fillPrice) * invPip;
+        if (d >= minTpPips && d < bestD - 1e-9) {
+          bestPrice = cand;
+          snapped = true;
+        }
+      } else {
+        let minL = m3.l[i3];
+        for (let k = 1; k <= maxK; k++) {
+          if (m3.l[i3 - k] < minL) minL = m3.l[i3 - k];
+        }
+        const cand = minL + spread + buf * pipSize;
+        const d = (fillPrice - cand) * invPip;
+        if (d >= minTpPips && d < bestD - 1e-9) {
+          bestPrice = cand;
+          snapped = true;
+        }
+      }
+    }
+    return { tpPrice: bestPrice, snapped };
+  }
+
   function evalSlotOnBar(slot, o, h, l, c) {
+    const tStart = slot.trailStartPips;
+    const baseTp = slot.tpPips > 0 ? slot.tpPips : p.tpPips;
     if (slot.dir === 1) {
       if (l <= slot.slPrice) {
         return { exited: true, exitPrice: slot.slPrice, exitReason: slot.trailed ? 3 : (slot.beArmed ? 2 : 0) };
       }
-      if (p.strategyType === 0 && p.useTrailing && p.trailStartPips > 0 && p.trailDistPips > 0) {
+      if (p.strategyType === 0 && p.useTrailing && tStart > 0 && p.trailDistPips > 0) {
         const stepP = p.trailStepPips > 0.1 ? p.trailStepPips : 10.0;
         const maxFav = p.trailExtendTp ? h : Math.min(h, slot.tpPrice - 1e-12);
         const favPips = (maxFav - slot.entryPrice) * invPip;
-        if (favPips >= p.trailStartPips - 1e-9) {
-          const steps = Math.floor((favPips - p.trailStartPips + 1e-9) / stepP);
-          const milestone = p.trailStartPips + steps * stepP;
+        if (favPips >= tStart - 1e-9) {
+          const steps = Math.floor((favPips - tStart + 1e-9) / stepP);
+          const milestone = tStart + steps * stepP;
           const lockPips = Math.max(1.0, milestone - p.trailDistPips);
           const candSl = slot.entryPrice + lockPips * pipSize;
           if (candSl > slot.slPrice + 1e-9) {
@@ -533,7 +616,7 @@ function runBacktest(symbol, rawParams = {}) {
           }
           if (p.trailExtendTp) {
             const extSteps = Math.min(2.0, steps + 1.0);
-            const candTp = slot.entryPrice + (p.tpPips + extSteps * stepP) * pipSize;
+            const candTp = slot.entryPrice + (baseTp + extSteps * stepP) * pipSize;
             if (candTp > slot.tpPrice + 1e-9) slot.tpPrice = candTp;
           }
         }
@@ -559,13 +642,13 @@ function runBacktest(symbol, rawParams = {}) {
       if (askH >= slot.slPrice) {
         return { exited: true, exitPrice: slot.slPrice, exitReason: slot.trailed ? 3 : (slot.beArmed ? 2 : 0) };
       }
-      if (p.strategyType === 0 && p.useTrailing && p.trailStartPips > 0 && p.trailDistPips > 0) {
+      if (p.strategyType === 0 && p.useTrailing && tStart > 0 && p.trailDistPips > 0) {
         const stepP = p.trailStepPips > 0.1 ? p.trailStepPips : 10.0;
         const minFav = p.trailExtendTp ? askL : Math.max(askL, slot.tpPrice + 1e-12);
         const favPips = (slot.entryPrice - minFav) * invPip;
-        if (favPips >= p.trailStartPips - 1e-9) {
-          const steps = Math.floor((favPips - p.trailStartPips + 1e-9) / stepP);
-          const milestone = p.trailStartPips + steps * stepP;
+        if (favPips >= tStart - 1e-9) {
+          const steps = Math.floor((favPips - tStart + 1e-9) / stepP);
+          const milestone = tStart + steps * stepP;
           const lockPips = Math.max(1.0, milestone - p.trailDistPips);
           const candSl = slot.entryPrice - lockPips * pipSize;
           if (candSl < slot.slPrice - 1e-9) {
@@ -574,7 +657,7 @@ function runBacktest(symbol, rawParams = {}) {
           }
           if (p.trailExtendTp) {
             const extSteps = Math.min(2.0, steps + 1.0);
-            const candTp = slot.entryPrice - (p.tpPips + extSteps * stepP) * pipSize;
+            const candTp = slot.entryPrice - (baseTp + extSteps * stepP) * pipSize;
             if (candTp < slot.tpPrice - 1e-9) slot.tpPrice = candTp;
           }
         }
@@ -600,7 +683,7 @@ function runBacktest(symbol, rawParams = {}) {
 
   function recordExit(slot, i, exitPrice, exitReason) {
     const tradePips = slot.dir * (exitPrice - slot.entryPrice) * invPip;
-    const pnl = slot.riskDollars * (tradePips / p.slPips);
+    const pnl = slot.riskDollars * (tradePips / slot.slPips);
     const prevEq = balance;
     balance += pnl;
     dayClosedPnl += pnl;
@@ -620,7 +703,7 @@ function runBacktest(symbol, rawParams = {}) {
     else shorts++;
     if (exitReason === 1) tpTrades++;
     else if (exitReason === 0) slTrades++;
-    else if (exitReason === 2 && tradePips >= 0 && tradePips < p.tpPips * 0.5) beTrades++;
+    else if (exitReason === 2 && tradePips >= 0 && tradePips < slot.tpPips * 0.5) beTrades++;
     else if (exitReason === 3) trailTrades++;
     if (slot.setup === 6) reEntryTrades++;
 
@@ -1091,7 +1174,25 @@ function runBacktest(symbol, rawParams = {}) {
         slot.entryT = t;
         slot.entryPrice = fillPrice;
         slot.slPrice = sig === 1 ? fillPrice - slDist : fillPrice + slDist;
-        slot.tpPrice = sig === 1 ? fillPrice + tpDist : fillPrice - tpDist;
+        let snappedTp = false;
+        if (p.strategyType === 0 && p.useNearestTp) {
+          const snapRes = calcNearestTpPrice(map3[i], sig, fillPrice);
+          slot.tpPrice = snapRes.tpPrice;
+          snappedTp = snapRes.snapped;
+        } else {
+          slot.tpPrice = sig === 1 ? fillPrice + tpDist : fillPrice - tpDist;
+        }
+        slot.snappedTp = snappedTp;
+        const effTpPips = Math.abs(slot.tpPrice - fillPrice) * invPip;
+        slot.tpPips = effTpPips;
+        slot.slPips = p.slPips;
+        let effTStart = p.trailStartPips;
+        if (snappedTp && !p.trailExtendTp && p.tpPips > 0 && effTpPips < p.tpPips - 0.05) {
+          const scTs = p.trailStartPips * (effTpPips / p.tpPips);
+          if (scTs < effTStart) effTStart = Math.max(4.0, scTs);
+        }
+        slot.trailStartPips = effTStart;
+        if (snappedTp) nearestTpSnaps++;
         if (p.strategyType === 0) {
           let sizingBal = balance;
           if (p.reinvestPct < 99.999 && balance > p.initialBalance) {
@@ -1224,6 +1325,7 @@ function runBacktest(symbol, rawParams = {}) {
       beTrades,
       trailTrades,
       reEntryTrades,
+      nearestTpSnaps,
       tpTrades,
       slTrades,
       longs,
@@ -1299,6 +1401,9 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
     const c = { ...bp, ...overrides, startDate: '2022-01-01', endDate: '2024-12-31', fastMode: true, strategyType: 0 };
     const key = [
       c.entryMode,
+      Number(c.tpPips).toFixed(1),
+      Number(c.slPips).toFixed(1),
+      c.useNearestTp,
       Number(c.stretchAtrM15).toFixed(2),
       Number(c.maxAtrM3Pips).toFixed(2),
       Number(c.maxAtrM3Bps).toFixed(2),
@@ -1322,6 +1427,20 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
 
   // Baseline + up to 17 targeted local/structural perturbations (total <= 18 runs)
   addCand({});
+  addCand({ useNearestTp: bp.useNearestTp ? 0 : 1, trailExtendTp: 0 });
+  for (const [dtp, dsl] of [[-3.0, -2.0], [3.0, 2.0], [-4.0, 0.0], [4.0, 2.0]]) {
+    const ntp = Math.max(10.0, Number((bp.tpPips + dtp).toFixed(1)));
+    const nsl = Math.max(9.0, Number((bp.slPips + dsl).toFixed(1)));
+    addCand({
+      tpPips: ntp,
+      slPips: nsl,
+      useNearestTp: 1,
+      trailExtendTp: 0,
+      trailStartPips: Number(Math.max(7.0, ntp * 0.72).toFixed(1)),
+      trailDistPips: Number(Math.max(4.0, Math.min(10.0, ntp * 0.32)).toFixed(1)),
+      trailStepPips: Number(Math.max(4.0, Math.min(10.0, ntp * 0.28)).toFixed(1)),
+    });
+  }
   const useBps = bp.maxAtrM3Bps > 0;
   const rDelta = Number((bp.rangeStretchAtrM15 - bp.stretchAtrM15).toFixed(2));
   for (const dz of [-0.20, 0.20]) {
@@ -1337,15 +1456,11 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
       addCand({ maxAtrM3Pips: Math.max(1.5, Number((bp.maxAtrM3Pips + da).toFixed(2))) });
     }
   }
-  addCand({ useTrailing: 1, trailStartPips: 22.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
-  addCand({ useTrailing: 1, trailStartPips: 25.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 1, useReEntry: 1 });
-  addCand({ useTrailing: 1, trailStartPips: 28.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 1, useReEntry: 1 });
-  addCand({ useTrailing: 1, trailStartPips: 29.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
   for (const dr of [-3.0, 3.0]) {
     addCand({ oversoldRsiM3: Math.max(20.0, Math.min(48.0, Number((bp.oversoldRsiM3 + dr).toFixed(1)))) });
   }
   addCand({ useBreakEven: 0, beTriggerPips: 20.0, beLockPips: 2.0 });
-  addCand({ useBreakEven: 1, beTriggerPips: 16.0, beLockPips: 2.0 });
+  addCand({ useBreakEven: 1, beTriggerPips: Number(Math.max(7.0, bp.tpPips * 0.55).toFixed(1)), beLockPips: 1.5 });
   for (const sp of [2, 4, 5]) {
     addCand({ minEntrySpacingBars: sp });
   }
@@ -1380,11 +1495,15 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
         tradesPerDay: m.tradesPerDay,
         trailTrades: m.trailTrades,
         reEntryTrades: m.reEntryTrades,
+        nearestTpSnaps: m.nearestTpSnaps,
         dailyReturnOnBasePct: m.dailyReturnOnBasePct,
         avgDailyProfitDollars: m.avgDailyProfitDollars,
       },
       summary: {
         entryMode: res.params.entryMode,
+        tpPips: res.params.tpPips,
+        slPips: res.params.slPips,
+        useNearestTp: res.params.useNearestTp,
         stretchAtrM15: res.params.stretchAtrM15,
         maxAtrM3Pips: res.params.maxAtrM3Pips,
         maxAtrM3Bps: res.params.maxAtrM3Bps,
@@ -1455,20 +1574,28 @@ function loadPortfolioTrades() {
 function simulatePortfolioLive(opts = {}) {
   const t0 = process.hrtime.bigint();
   const data = loadPortfolioTrades();
-  const { symbols, baseRisks, defaultSlots = 12, trades } = data;
+  const {
+    symbols,
+    baseRisks,
+    baseSlPips,
+    defaultSlots = 10,
+    defaultReinvestPct = 35.0,
+    defaultMaxDailyLossPct = 3.5,
+    trades,
+  } = data;
 
   const initialBalance = clampNum(opts.initialBalance, 10000.0, 100, 100000000);
-  const reinvestPct = clampNum(opts.reinvestPct, 100.0, 0, 100);
+  const reinvestPct = clampNum(opts.reinvestPct, defaultReinvestPct, 0, 100);
   const maxRiskDollars = clampNum(opts.maxRiskDollars, 0.0, 0, 100000000);
   const riskMultiplier = clampNum(opts.riskMultiplier, 1.0, 0.1, 3.0);
   const maxAccountSlots = Math.round(clampNum(opts.maxAccountSlots, defaultSlots, 1, 28));
-  const maxDailyLossPct = clampNum(opts.maxDailyLossPct, 4.5, 0, 30);
+  const maxDailyLossPct = clampNum(opts.maxDailyLossPct, defaultMaxDailyLossPct, 0, 30);
   const tradingDays = Math.round(clampNum(opts.tradingDays, data.tradingDays || 1298, 1, 5000));
 
   const TS_2025 = 1735689600;
   const TS_2026 = 1767225600;
 
-  // Match Python chronological concurrency filter exactly
+  // Match Python chronological concurrency filter & per-symbol slPips risk scaling exactly
   let activeExits = [];
   const events = [];
   for (let idx = 0; idx < trades.length; idx++) {
@@ -1478,13 +1605,14 @@ function simulatePortfolioLive(opts = {}) {
     const symIdx = tr[2];
     const dir = tr[3];
     const pips = tr[4];
-    const reason = tr[5]; // 0=SL, 1=TP, 2=BE, 3=EOD
+    const reason = tr[5]; // 0=SL, 1=TP, 2=BE, 3=TRAIL, 4=EOD
     const holdBars = tr[6] || 0;
+    const slPips = tr[7] || (baseSlPips && baseSlPips[symIdx]) || 20.0;
     activeExits = activeExits.filter((et) => et > entT);
     if (activeExits.length >= maxAccountSlots) continue;
     activeExits.push(extT);
     const riskPct = (baseRisks[symIdx] || 1.0) * riskMultiplier;
-    events.push([entT, extT, symIdx, dir, pips, riskPct, reason, holdBars]);
+    events.push([entT, extT, symIdx, dir, pips, riskPct, reason, holdBars, slPips]);
   }
 
   const evq = new Array(events.length * 2);
@@ -1559,7 +1687,8 @@ function simulatePortfolioLive(opts = {}) {
       const ev = events[i];
       const pips = ev[4];
       const reason = ev[6];
-      const pnl = rd * (pips / 20.0);
+      const slPips = ev[8] > 0 ? ev[8] : 20.0;
+      const pnl = rd * (pips / slPips);
       bal += pnl;
       dayPnl += pnl;
       accepted++;

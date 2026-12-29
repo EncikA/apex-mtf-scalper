@@ -1,12 +1,12 @@
-; Apex MTF Scalper v9.10 Preset — EURCHF
-; Walk-Forward 2022-2026 through 2026-12-26 | 14/14 OOS Profitable
+; Apex MTF Scalper v10.00 Preset — EURCHF
+; Walk-Forward 2022-2026 | 430t | +322.0p | PF 1.07 | OOS -164.0p | 10p Step-Trail + Re-Entry
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpRiskTier=0
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=1.25
+InpRiskPercent=1.31
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=100.0
@@ -23,6 +23,13 @@ InpMaxDailyLossPct=4.5
 InpUseBreakEven=false
 InpBETriggerPips=20.0
 InpBELockPips=2.0
+InpUseTrailingStop=true
+InpTrailStartPips=26.0
+InpTrailDistancePips=10.0
+InpTrailStepPips=10.0
+InpTrailExtendTP=true
+InpUseValidSetupReEntry=true
+InpReEntryWindowBarsM1=90
 InpSlippagePoints=20
 InpMagicNumber=20261224
 InpShowHUD=true

@@ -1,5 +1,5 @@
-; Apex MTF Scalper v9.10 Preset — CADJPY
-; Walk-Forward 2022-2026 through 2026-12-26 | 14/14 OOS Profitable
+; Apex MTF Scalper v10.00 Preset — CADJPY
+; Walk-Forward 2022-2026 | 628t | +800.0p | PF 1.11 | OOS +224.0p | 10p Step-Trail + Re-Entry
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpRiskTier=0
@@ -23,6 +23,13 @@ InpMaxDailyLossPct=4.5
 InpUseBreakEven=false
 InpBETriggerPips=20.0
 InpBELockPips=2.0
+InpUseTrailingStop=true
+InpTrailStartPips=28.0
+InpTrailDistancePips=10.0
+InpTrailStepPips=10.0
+InpTrailExtendTP=false
+InpUseValidSetupReEntry=true
+InpReEntryWindowBarsM1=90
 InpSlippagePoints=20
 InpMagicNumber=20261224
 InpShowHUD=true

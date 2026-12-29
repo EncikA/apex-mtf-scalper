@@ -870,6 +870,7 @@ details.adv-details[open] summary {
   margin-block: 0.55rem 0.65rem;
 }
 .exit-seg-tp { background: var(--pos); }
+.exit-seg-trail { background: var(--accent); }
 .exit-seg-be { background: var(--warn); }
 .exit-seg-sl { background: var(--neg); }
 .exit-stats {

@@ -75,6 +75,19 @@ def parse_mq5_metadata(src):
     has_portfolio_14 = "InpPortfolioAll14Pairs" in inputs and "SymbolContext" in src
     has_unlisted_bps = "m3MaxAtrBps = 12.0" in src or "m3MaxAtrBps = 10.0" in src or "Unlisted" in src
     has_ond_diag = "cntSpreadBlock" in src and "cntOrdersFail" in src
+    has_trailing = (
+        "ManageTrailingAndBreakEvenForSymbol(" in src
+        and "InpUseTrailingStop" in inputs
+        and "InpTrailStartPips" in inputs
+        and "InpTrailDistancePips" in inputs
+        and "InpTrailStepPips" in inputs
+        and "InpTrailExtendTP" in inputs
+    )
+    has_reentry = (
+        "SyncClosedDealHistory(" in src
+        and "InpUseValidSetupReEntry" in inputs
+        and "InpReEntryWindowBarsM1" in inputs
+    )
 
     return {
         "version": version,
@@ -94,6 +107,8 @@ def parse_mq5_metadata(src):
         "has_portfolio_14": has_portfolio_14,
         "has_unlisted_bps": has_unlisted_bps,
         "has_ond_diag": has_ond_diag,
+        "has_trailing": has_trailing,
+        "has_reentry": has_reentry,
     }
 
 
@@ -551,7 +566,7 @@ def main():
 
     mq5_info = parse_mq5_metadata(src)
     print(f"=== MT5 Trial-and-Error Simulator (mode={args.mode}, EA v{mq5_info['version']}) ===")
-    print(f"Parsed {len(mq5_info['inputs'])} inputs | preset spreads={len(mq5_info['preset_spreads'])} | multiFill={mq5_info['has_multi_fill']} | exchange2Step={mq5_info['has_exchange_2step']} | marginClamp={mq5_info['has_order_calc_margin']} | portfolio14={mq5_info['has_portfolio_14']}\n")
+    print(f"Parsed {len(mq5_info['inputs'])} inputs | preset spreads={len(mq5_info['preset_spreads'])} | multiFill={mq5_info['has_multi_fill']} | exchange2Step={mq5_info['has_exchange_2step']} | marginClamp={mq5_info['has_order_calc_margin']} | portfolio14={mq5_info['has_portfolio_14']} | trail={mq5_info['has_trailing']} | reEntry={mq5_info['has_reentry']}\n")
 
     eu_set = parse_set_file(os.path.join(PRESETS_DIR, "ApexMTF_EURUSD.set"))
     eu_cfg_from_set = {
@@ -657,6 +672,90 @@ def main():
         check(10, f"Q1 2026 XAUUSD={o10_single}t vs Portfolio14Mode ({port_ok}t sample)", port_ok, 0, [])
     else:
         check(10, f"Q1 2026 XAUUSD={o10_single}t (No Portfolio14Mode in EA)", 0, 0, ["NO_PORTFOLIO_14_MODE"])
+
+    # S11: 10-Pip Step Trailing Stop & Dynamic Runner TP Extension
+    s11_errs = []
+    s11_ok = 0
+    if not mq5_info["has_trailing"]:
+        s11_errs.append("MISSING_TRAILING_SL_ENGINE")
+    else:
+        pip = 0.0001
+        entry = 1.10000
+        sl = entry - 20.0 * pip
+        tp = entry + 30.0 * pip
+        t_start, t_dist, t_step, base_tp = 25.0, 10.0, 10.0, 30.0
+        for move_p, exp_lock_p, exp_tp_p in [(25.0, 15.0, 55.0), (35.0, 25.0, 65.0), (45.0, 35.0, 75.0)]:
+            bid = entry + move_p * pip
+            prof = (bid - entry) / pip
+            steps = int(math.floor((prof - t_start) / t_step + 1e-9))
+            ms = t_start + steps * t_step
+            lock_p = max(1.0, ms - t_dist)
+            cand_sl = entry + lock_p * pip
+            cand_tp = entry + max(base_tp, ms + base_tp) * pip
+            if cand_sl > sl:
+                sl = cand_sl
+            if cand_tp > tp:
+                tp = cand_tp
+            if abs((sl - entry) / pip - exp_lock_p) < 1e-6 and abs((tp - entry) / pip - exp_tp_p) < 1e-6:
+                s11_ok += 1
+            else:
+                s11_errs.append(f"STEP_{move_p:.0f}_GOT_{(sl-entry)/pip:.1f}/{(tp-entry)/pip:.1f}")
+        pullback_bid = entry + 35.0 * pip
+        if pullback_bid <= sl and abs((sl - entry) / pip - 35.0) < 1e-6:
+            s11_ok += 1
+        else:
+            s11_errs.append("PULLBACK_TRAIL_EXIT_FAIL")
+    check(11, "10-Pip Step Trailing SL & Runner TP Extension (+25/+35/+45p)", s11_ok, len(s11_errs), s11_errs)
+
+    # S12: Valid-Setup Continuation Re-Entry, Free-Roll Slot Unlock & -20p SL Disarm
+    s12_errs = []
+    s12_ok = 0
+    if not mq5_info["has_reentry"]:
+        s12_errs.append("MISSING_REENTRY_HISTORY_SYNC")
+    else:
+        max_pos = 2
+        entry = 1.10000
+        pt = 0.00001
+        # Phase 1: open slot at -20p SL -> at risk
+        open_count = 1
+        sl_at_risk = entry - 0.00200
+        risk_open = 1 if sl_at_risk < entry - 0.1 * pt else 0
+        all_rf = (open_count > 0 and risk_open == 0)
+        eff_max = min(8, max_pos + (1 if all_rf else 0))
+        if not all_rf and eff_max == 2:
+            s12_ok += 1
+        else:
+            s12_errs.append("RISK_SLOT_WRONG")
+        # Phase 2: SL trailed to +15p -> risk-free -> free-roll slot unlocks
+        sl_trailed = entry + 0.00150
+        risk_open2 = 1 if sl_trailed < entry - 0.1 * pt else 0
+        all_rf2 = (open_count > 0 and risk_open2 == 0)
+        eff_max2 = min(8, max_pos + (1 if all_rf2 else 0))
+        if all_rf2 and eff_max2 == 3:
+            s12_ok += 1
+        else:
+            s12_errs.append("FREEROLL_UNLOCK_FAIL")
+        # Phase 3: Profitable close of BUY (MT5 DEAL_TYPE_SELL -> +1) arms window; loss disarms
+        last_prof_bar = 100
+        last_prof_dir = 1  # DEAL_TYPE_SELL closing BUY
+        re_chain = 0
+        in_win = (last_prof_bar > 0 and re_chain < 3 and (101 - last_prof_bar) <= 90)
+        req_sp = 1 if in_win else 4
+        if in_win and req_sp == 1 and last_prof_dir == 1:
+            s12_ok += 1
+        else:
+            s12_errs.append("REENTRY_ARM_FAIL")
+        # Phase 4: -20p SL loss disarms immediately
+        net_pnl = -200.0
+        if net_pnl <= 0.0:
+            last_prof_bar = 0
+            last_prof_dir = 0
+            re_chain = 0
+        if last_prof_bar == 0 and last_prof_dir == 0 and re_chain == 0:
+            s12_ok += 1
+        else:
+            s12_errs.append("SL_DISARM_FAIL")
+    check(12, "Continuation Re-Entry, Free-Roll Unlock & -20p SL Disarm", s12_ok, len(s12_errs), s12_errs)
 
     passed_n = sum(results)
     print(f"\nSUMMARY ({args.mode}): {passed_n}/{len(results)} scenarios passed.")

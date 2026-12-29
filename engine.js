@@ -406,6 +406,16 @@ function runBacktest(symbol, rawParams = {}) {
     dailyProfitTargetPct: clampNum(rawParams.dailyProfitTargetPct, 0.0, 0, 50),
     maxRiskDollars: clampNum(rawParams.maxRiskDollars, 0.0, 0, 100000000),
 
+    // v10.0 10-Pip Step Trailing Stop & Valid-Setup Continuation Re-Entry
+    // Default useTrailing/useReEntry to 0 when omitted so legacy v8/v9 presets reproduce historical curves accurately.
+    useTrailing: rawParams.useTrailing === undefined ? 0 : (rawParams.useTrailing === true || Number(rawParams.useTrailing) === 1 ? 1 : 0),
+    trailStartPips: clampNum(rawParams.trailStartPips, 25.0, 0, 400),
+    trailDistPips: clampNum(rawParams.trailDistPips, 10.0, 0.5, 200),
+    trailStepPips: clampNum(rawParams.trailStepPips, 10.0, 0.5, 100),
+    trailExtendTp: rawParams.trailExtendTp === undefined ? 1 : (rawParams.trailExtendTp === true || Number(rawParams.trailExtendTp) === 1 ? 1 : 0),
+    useReEntry: rawParams.useReEntry === undefined ? 0 : (rawParams.useReEntry === true || Number(rawParams.useReEntry) === 1 ? 1 : 0),
+    reEntryWindowBars: Math.round(clampNum(rawParams.reEntryWindowBars, 90, 5, 480)),
+
     strategyType: Math.round(clampNum(rawParams.strategyType, 0, 0, 3)),
 
     startUtc: parseDateToUtcSec(rawParams.startUtc || rawParams.startDate, false),
@@ -438,6 +448,8 @@ function runBacktest(symbol, rawParams = {}) {
   let beTrades = 0;
   let tpTrades = 0;
   let slTrades = 0;
+  let trailTrades = 0;
+  let reEntryTrades = 0;
   let longs = 0;
   let shorts = 0;
   let gpPips = 0.0;
@@ -467,12 +479,14 @@ function runBacktest(symbol, rawParams = {}) {
   const pctRets = [];
   const equityRaw = [];
 
-  const effMaxPos = p.strategyType === 0 ? p.maxPositions : 1;
-  const slots = Array.from({ length: effMaxPos }, () => ({
+  const baseMaxPos = p.strategyType === 0 ? Math.min(8, Math.max(1, p.maxPositions)) : 1;
+  const maxSlotCap = (p.strategyType === 0 && p.useReEntry) ? (baseMaxPos + 1) : baseMaxPos;
+  const slots = Array.from({ length: maxSlotCap }, () => ({
     active: false,
     dir: 0,
     setup: 0,
     beArmed: false,
+    trailed: false,
     entryI: 0,
     entryT: 0,
     entryPrice: 0,
@@ -483,6 +497,9 @@ function runBacktest(symbol, rawParams = {}) {
 
   let lastEntryI = -1000000;
   let lastExitI = -1000000;
+  let lastProfExitI = -999999;
+  let lastProfDir = 0;
+  let reEntryChain = 0;
   let curDay = -1;
   let dayStartBal = balance;
   let dayClosedPnl = 0;
@@ -493,8 +510,88 @@ function runBacktest(symbol, rawParams = {}) {
   let prevDayForSharpe = -1;
   let prevDayBal = balance;
 
-  const reasons = ['SL', 'TP', 'BE', 'EOD'];
-  const kinds = ['CalmSnap', 'ImpulseBO', 'RangeRevert', 'Baseline', 'WickSnap', 'TrendPull'];
+  const reasons = ['SL', 'TP', 'BE', 'TRAIL', 'EOD'];
+  const kinds = ['CalmSnap', 'ImpulseBO', 'RangeRevert', 'Baseline', 'WickSnap', 'TrendPull', 'ReEntry'];
+
+  function evalSlotOnBar(slot, h, l, c) {
+    if (slot.dir === 1) {
+      if (l <= slot.slPrice) {
+        return { exited: true, exitPrice: slot.slPrice, exitReason: slot.trailed ? 3 : (slot.beArmed ? 2 : 0) };
+      }
+      if (p.strategyType === 0 && p.useTrailing && p.trailStartPips > 0 && p.trailDistPips > 0) {
+        const stepP = p.trailStepPips > 0.1 ? p.trailStepPips : 10.0;
+        const maxFav = p.trailExtendTp ? h : Math.min(h, slot.tpPrice - 1e-12);
+        const favPips = (maxFav - slot.entryPrice) * invPip;
+        if (favPips >= p.trailStartPips - 1e-9) {
+          const steps = Math.floor((favPips - p.trailStartPips + 1e-9) / stepP);
+          const milestone = p.trailStartPips + steps * stepP;
+          const lockPips = Math.max(1.0, milestone - p.trailDistPips);
+          const candSl = slot.entryPrice + lockPips * pipSize;
+          if (candSl > slot.slPrice + 1e-9) {
+            slot.slPrice = candSl;
+            slot.trailed = true;
+          }
+          if (p.trailExtendTp) {
+            const candTp = slot.entryPrice + Math.max(p.tpPips, milestone + p.tpPips) * pipSize;
+            if (candTp > slot.tpPrice + 1e-9) slot.tpPrice = candTp;
+          }
+        }
+      }
+      if (p.useBreakEven && !slot.beArmed && !slot.trailed && h >= slot.entryPrice + beTrig) {
+        const newSl = slot.entryPrice + beLock;
+        if (newSl > slot.slPrice) {
+          slot.slPrice = newSl;
+          slot.beArmed = true;
+        }
+      }
+      if (h >= slot.tpPrice) {
+        return { exited: true, exitPrice: slot.tpPrice, exitReason: 1 };
+      }
+      if (slot.trailed && c <= slot.slPrice) {
+        return { exited: true, exitPrice: slot.slPrice, exitReason: 3 };
+      }
+    } else {
+      const askH = h + spread;
+      const askL = l + spread;
+      const askC = c + spread;
+      if (askH >= slot.slPrice) {
+        return { exited: true, exitPrice: slot.slPrice, exitReason: slot.trailed ? 3 : (slot.beArmed ? 2 : 0) };
+      }
+      if (p.strategyType === 0 && p.useTrailing && p.trailStartPips > 0 && p.trailDistPips > 0) {
+        const stepP = p.trailStepPips > 0.1 ? p.trailStepPips : 10.0;
+        const minFav = p.trailExtendTp ? askL : Math.max(askL, slot.tpPrice + 1e-12);
+        const favPips = (slot.entryPrice - minFav) * invPip;
+        if (favPips >= p.trailStartPips - 1e-9) {
+          const steps = Math.floor((favPips - p.trailStartPips + 1e-9) / stepP);
+          const milestone = p.trailStartPips + steps * stepP;
+          const lockPips = Math.max(1.0, milestone - p.trailDistPips);
+          const candSl = slot.entryPrice - lockPips * pipSize;
+          if (candSl < slot.slPrice - 1e-9) {
+            slot.slPrice = candSl;
+            slot.trailed = true;
+          }
+          if (p.trailExtendTp) {
+            const candTp = slot.entryPrice - Math.max(p.tpPips, milestone + p.tpPips) * pipSize;
+            if (candTp < slot.tpPrice - 1e-9) slot.tpPrice = candTp;
+          }
+        }
+      }
+      if (p.useBreakEven && !slot.beArmed && !slot.trailed && askL <= slot.entryPrice - beTrig) {
+        const newSl = slot.entryPrice - beLock;
+        if (newSl < slot.slPrice) {
+          slot.slPrice = newSl;
+          slot.beArmed = true;
+        }
+      }
+      if (askL <= slot.tpPrice) {
+        return { exited: true, exitPrice: slot.tpPrice, exitReason: 1 };
+      }
+      if (slot.trailed && askC >= slot.slPrice) {
+        return { exited: true, exitPrice: slot.slPrice, exitReason: 3 };
+      }
+    }
+    return { exited: false, exitPrice: 0, exitReason: 0 };
+  }
 
   function recordExit(slot, i, exitPrice, exitReason) {
     const tradePips = slot.dir * (exitPrice - slot.entryPrice) * invPip;
@@ -518,17 +615,24 @@ function runBacktest(symbol, rawParams = {}) {
     else shorts++;
     if (exitReason === 1) tpTrades++;
     else if (exitReason === 0) slTrades++;
-    else if (exitReason === 2) beTrades++;
+    else if (exitReason === 2 && tradePips >= 0 && tradePips < p.tpPips * 0.5) beTrades++;
+    else if (exitReason === 3) trailTrades++;
+    if (slot.setup === 6) reEntryTrades++;
 
     if (tradePips > 0) {
       wins++;
       gpPips += tradePips;
       consecLosses = 0;
+      lastProfExitI = i;
+      lastProfDir = slot.dir;
     } else {
       losses++;
       glPips -= tradePips;
       consecLosses++;
       if (consecLosses > maxConsecLosses) maxConsecLosses = consecLosses;
+      lastProfExitI = -999999;
+      lastProfDir = 0;
+      reEntryChain = 0;
     }
 
     if (slot.entryT < TS_OOS) {
@@ -610,45 +714,43 @@ function runBacktest(symbol, rawParams = {}) {
 
     // Phase A: Manage Open Slots First (strictly pessimistic SL before TP)
     let openCount = 0;
+    let riskOpenCount = 0;
     let openDir = 0;
-    for (let s = 0; s < effMaxPos; s++) {
+    for (let s = 0; s < maxSlotCap; s++) {
       const slot = slots[s];
       if (!slot.active) continue;
-      if (slot.dir === 1) {
-        if (m1.l[i] <= slot.slPrice) recordExit(slot, i, slot.slPrice, slot.beArmed ? 2 : 0);
-        else if (m1.h[i] >= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
-        else if (p.useBreakEven && !slot.beArmed && m1.h[i] >= slot.entryPrice + beTrig) {
-          const newSl = slot.entryPrice + beLock;
-          if (newSl > slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
-        }
+      const ev = evalSlotOnBar(slot, m1.h[i], m1.l[i], m1.c[i]);
+      if (ev.exited) {
+        recordExit(slot, i, ev.exitPrice, ev.exitReason);
       } else {
-        const askH = m1.h[i] + spread;
-        const askL = m1.l[i] + spread;
-        if (askH >= slot.slPrice) recordExit(slot, i, slot.slPrice, slot.beArmed ? 2 : 0);
-        else if (askL <= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
-        else if (p.useBreakEven && !slot.beArmed && askL <= slot.entryPrice - beTrig) {
-          const newSl = slot.entryPrice - beLock;
-          if (newSl < slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
-        }
-      }
-      if (slot.active) {
         openCount++;
         openDir = slot.dir;
+        const lockedRf = slot.dir === 1
+          ? slot.slPrice > slot.entryPrice + 1e-9
+          : slot.slPrice < slot.entryPrice - 1e-9;
+        if (!lockedRf) riskOpenCount++;
       }
     }
 
-    // Phase B: Entry Eligibility Gates
-    if (openCount >= effMaxPos) continue;
+    // Phase B: Entry Eligibility Gates (with v10 risk-free free-roll slot & post-profit re-entry window)
+    const allOpenRf = openCount > 0 && riskOpenCount === 0;
+    const effMaxPos = (p.strategyType === 0 && p.useReEntry && allOpenRf) ? (baseMaxPos + 1) : baseMaxPos;
+    if (openCount >= effMaxPos || riskOpenCount >= baseMaxPos) continue;
 
     const hr = m1Hour[i];
     const wd = m1Wday[i];
     if (wd === 6) continue;
     if (wd === 5 && hr >= 21) continue;
 
+    const reWin = p.reEntryWindowBars > 0 ? p.reEntryWindowBars : 90;
+    const inReEntryWindow = (p.strategyType === 0 && p.useReEntry && reEntryChain < 2) &&
+      (allOpenRf || (openCount === 0 && (i - lastProfExitI) <= reWin));
+
     if (p.strategyType === 0) {
       if (!isInSession(hr, p.sessionStartUtc, p.sessionEndUtc)) continue;
-      if (i - lastEntryI < p.minEntrySpacingBars) continue;
-      if (openCount === 0 && p.cooldownBars > 0 && i - lastExitI < p.cooldownBars) continue;
+      const reqSpacing = inReEntryWindow ? 1 : p.minEntrySpacingBars;
+      if (i - lastEntryI < reqSpacing) continue;
+      if (openCount === 0 && !inReEntryWindow && p.cooldownBars > 0 && i - lastExitI < p.cooldownBars) continue;
       if (p.maxDailyLossPct > 0 && dayStartBal > 0 && dayClosedPnl <= -dayStartBal * (p.maxDailyLossPct / 100.0)) continue;
       if (p.dailyProfitTargetPct > 0 && dayStartBal > 0 && dayClosedPnl >= dayStartBal * (p.dailyProfitTargetPct / 100.0)) continue;
     } else {
@@ -899,6 +1001,60 @@ function runBacktest(symbol, rawParams = {}) {
           }
         }
       }
+
+      const usedReEntryPrivilege = inReEntryWindow &&
+        ((allOpenRf && openCount >= baseMaxPos) || ((i - lastEntryI) < p.minEntrySpacingBars));
+      if (sig !== 0 && usedReEntryPrivilege) {
+        setupKind = 6;
+      }
+
+      // 6. Valid-Setup Continuation Re-Entry (only after profitable exit or while all open slots are risk-free)
+      if (sig === 0 && inReEntryWindow && m15Atr > 0) {
+        const allowDir = openCount > 0 ? openDir : lastProfDir;
+        const zRe = p.stretchAtrM15 * 0.85;
+        const zrRe = p.rangeStretchAtrM15 * 0.85;
+        const rsiRe = p.oversoldRsiM3 + 2.0;
+        const m3L = m3.l[i3];
+        const m3H = m3.h[i3];
+
+        if (allowDir === 1 && m3C > m3O && m1Bull) {
+          if (m30Ef > m30Es && m30Slope >= p.minSlopeM30Pips &&
+              m15Ef >= m15Es - p.m15TrendTolAtr * m15Atr &&
+              m15Er <= p.maxErM15 &&
+              m3L < m15Ef - zRe * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
+              m3Rsi <= rsiRe) {
+            sig = 1;
+            setupKind = 6;
+          } else if ((p.entryMode === 3 || p.entryMode === 4 || p.entryMode === 6 || p.entryMode === 7) &&
+                     m15Er <= p.rangeMaxErM15 &&
+                     (!p.rangeTrendGuard || (m30Ef >= m30Es - 0.25 * m15Atr && m30Slope >= -0.30)) &&
+                     m3L < m15Ef - zrRe * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C >= m15Ef - p.maxStretchAtrM15 * m15Atr) &&
+                     m3Rsi <= rsiRe) {
+            sig = 1;
+            setupKind = 6;
+          }
+        } else if (allowDir === -1 && m3C < m3O && m1Bear) {
+          if (m30Ef < m30Es && m30Slope <= -p.minSlopeM30Pips &&
+              m15Ef <= m15Es + p.m15TrendTolAtr * m15Atr &&
+              m15Er <= p.maxErM15 &&
+              m3H > m15Ef + zRe * m15Atr &&
+              (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
+              m3Rsi >= 100.0 - rsiRe) {
+            sig = -1;
+            setupKind = 6;
+          } else if ((p.entryMode === 3 || p.entryMode === 4 || p.entryMode === 6 || p.entryMode === 7) &&
+                     m15Er <= p.rangeMaxErM15 &&
+                     (!p.rangeTrendGuard || (m30Ef <= m30Es + 0.25 * m15Atr && m30Slope <= 0.30)) &&
+                     m3H > m15Ef + zrRe * m15Atr &&
+                     (p.maxStretchAtrM15 <= 0 || m3C <= m15Ef + p.maxStretchAtrM15 * m15Atr) &&
+                     m3Rsi >= 100.0 - rsiRe) {
+            sig = -1;
+            setupKind = 6;
+          }
+        }
+      }
     }
 
     // Phase D: Same-Direction & Price-Spacing Guard + Open Slot + Same-Bar Check
@@ -906,10 +1062,11 @@ function runBacktest(symbol, rawParams = {}) {
     if (openCount > 0 && openDir !== sig) continue;
 
     const fillPrice = sig === 1 ? m1.o[i] + spread + slip : m1.o[i] - slip;
-    if (openCount > 0 && p.minSlotDistPips > 0) {
+    const effMinDist = setupKind === 6 ? p.minSlotDistPips * 0.70 : p.minSlotDistPips;
+    if (openCount > 0 && effMinDist > 0) {
       let tooClose = false;
-      for (let s = 0; s < effMaxPos; s++) {
-        if (slots[s].active && Math.abs(fillPrice - slots[s].entryPrice) * invPip < p.minSlotDistPips) {
+      for (let s = 0; s < maxSlotCap; s++) {
+        if (slots[s].active && Math.abs(fillPrice - slots[s].entryPrice) * invPip < effMinDist) {
           tooClose = true;
           break;
         }
@@ -917,16 +1074,19 @@ function runBacktest(symbol, rawParams = {}) {
       if (tooClose) continue;
     }
 
-    for (let s = 0; s < effMaxPos; s++) {
+    for (let s = 0; s < maxSlotCap; s++) {
       const slot = slots[s];
       if (!slot.active) {
         slot.active = true;
         slot.dir = sig;
         slot.setup = setupKind;
         slot.beArmed = false;
+        slot.trailed = false;
         slot.entryI = i;
         slot.entryT = t;
         slot.entryPrice = fillPrice;
+        slot.slPrice = sig === 1 ? fillPrice - slDist : fillPrice + slDist;
+        slot.tpPrice = sig === 1 ? fillPrice + tpDist : fillPrice - tpDist;
         if (p.strategyType === 0) {
           let sizingBal = balance;
           if (p.reinvestPct < 99.999 && balance > p.initialBalance) {
@@ -941,28 +1101,11 @@ function runBacktest(symbol, rawParams = {}) {
           slot.riskDollars = balance * (p.riskPct / 100.0);
         }
         lastEntryI = i;
+        if (setupKind === 6) reEntryChain++;
+        else reEntryChain = 0;
 
-        if (sig === 1) {
-          slot.slPrice = fillPrice - slDist;
-          slot.tpPrice = fillPrice + tpDist;
-          if (m1.l[i] <= slot.slPrice) recordExit(slot, i, slot.slPrice, 0);
-          else if (m1.h[i] >= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
-          else if (p.useBreakEven && m1.h[i] >= fillPrice + beTrig) {
-            const newSl = fillPrice + beLock;
-            if (newSl > slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
-          }
-        } else {
-          slot.slPrice = fillPrice + slDist;
-          slot.tpPrice = fillPrice - tpDist;
-          const askH = m1.h[i] + spread;
-          const askL = m1.l[i] + spread;
-          if (askH >= slot.slPrice) recordExit(slot, i, slot.slPrice, 0);
-          else if (askL <= slot.tpPrice) recordExit(slot, i, slot.tpPrice, 1);
-          else if (p.useBreakEven && askL <= fillPrice - beTrig) {
-            const newSl = fillPrice - beLock;
-            if (newSl < slot.slPrice) { slot.slPrice = newSl; slot.beArmed = true; }
-          }
-        }
+        const ev = evalSlotOnBar(slot, m1.h[i], m1.l[i], m1.c[i]);
+        if (ev.exited) recordExit(slot, i, ev.exitPrice, ev.exitReason);
         break;
       }
     }
@@ -1074,6 +1217,8 @@ function runBacktest(symbol, rawParams = {}) {
       wins,
       losses,
       beTrades,
+      trailTrades,
+      reEntryTrades,
       tpTrades,
       slTrades,
       longs,
@@ -1156,6 +1301,12 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
       c.useBreakEven,
       Number(c.beTriggerPips).toFixed(1),
       Number(c.beLockPips).toFixed(1),
+      c.useTrailing,
+      Number(c.trailStartPips).toFixed(1),
+      Number(c.trailDistPips).toFixed(1),
+      Number(c.trailStepPips).toFixed(1),
+      c.trailExtendTp,
+      c.useReEntry,
       c.minEntrySpacingBars,
       c.maxPositions,
     ].join('|');
@@ -1181,12 +1332,15 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
       addCand({ maxAtrM3Pips: Math.max(1.5, Number((bp.maxAtrM3Pips + da).toFixed(2))) });
     }
   }
+  addCand({ useTrailing: 1, trailStartPips: 20.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
+  addCand({ useTrailing: 1, trailStartPips: 24.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
+  addCand({ useTrailing: 1, trailStartPips: 28.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 1, useReEntry: 1 });
+  addCand({ useTrailing: 1, trailStartPips: 24.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 0 });
   for (const dr of [-3.0, 3.0]) {
     addCand({ oversoldRsiM3: Math.max(20.0, Math.min(48.0, Number((bp.oversoldRsiM3 + dr).toFixed(1)))) });
   }
   addCand({ useBreakEven: 0, beTriggerPips: 20.0, beLockPips: 2.0 });
   addCand({ useBreakEven: 1, beTriggerPips: 16.0, beLockPips: 2.0 });
-  addCand({ useBreakEven: 1, beTriggerPips: 14.0, beLockPips: 1.5 });
   for (const sp of [2, 4, 5]) {
     addCand({ minEntrySpacingBars: sp });
   }
@@ -1219,6 +1373,8 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
         maxDdPips: m.maxDdPips,
         maxDdPct: m.maxDdPct,
         tradesPerDay: m.tradesPerDay,
+        trailTrades: m.trailTrades,
+        reEntryTrades: m.reEntryTrades,
         dailyReturnOnBasePct: m.dailyReturnOnBasePct,
         avgDailyProfitDollars: m.avgDailyProfitDollars,
       },
@@ -1231,6 +1387,13 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
         useBreakEven: res.params.useBreakEven,
         beTriggerPips: res.params.beTriggerPips,
         beLockPips: res.params.beLockPips,
+        useTrailing: res.params.useTrailing,
+        trailStartPips: res.params.trailStartPips,
+        trailDistPips: res.params.trailDistPips,
+        trailStepPips: res.params.trailStepPips,
+        trailExtendTp: res.params.trailExtendTp,
+        useReEntry: res.params.useReEntry,
+        reEntryWindowBars: res.params.reEntryWindowBars,
         minEntrySpacingBars: res.params.minEntrySpacingBars,
         maxPositions: res.params.maxPositions,
       },
@@ -1336,6 +1499,7 @@ function simulatePortfolioLive(opts = {}) {
   let gl = 0.0;
   let wins = 0;
   let tpTrades = 0;
+  let trailTrades = 0;
   let beTrades = 0;
   let slTrades = 0;
   let accepted = 0;
@@ -1397,6 +1561,7 @@ function simulatePortfolioLive(opts = {}) {
       sumHoldMins += ev[7];
       cumPips += pips;
       if (reason === 1) tpTrades++;
+      else if (reason === 3) trailTrades++;
       else if (reason === 2) beTrades++;
       else if (reason === 0) slTrades++;
 
@@ -1480,6 +1645,7 @@ function simulatePortfolioLive(opts = {}) {
     profitFactor: gl > 0 ? Number((gp / gl).toFixed(2)) : gp > 0 ? 99.9 : 0,
     netPips: Number(cumPips.toFixed(1)),
     tpTrades,
+    trailTrades,
     beTrades,
     slTrades,
     avgHoldMins: accepted > 0 ? Number((sumHoldMins / accepted).toFixed(1)) : 0,

@@ -1,12 +1,12 @@
-; Apex MTF Scalper v9.10 Preset — XAUUSD (GOLD_PIP_010)
-; Walk-Forward 2022-2026 through 2026-12-26 | 14/14 OOS Profitable
+; Apex MTF Scalper v10.00 Preset — XAUUSD ($0.10/pip Institutional Default)
+; Walk-Forward 2022-2026 | 377t | +458.0p | PF 1.13 | OOS +78.0p | 10p Step-Trail + Re-Entry
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpRiskTier=0
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=1.29
+InpRiskPercent=1.33
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=100.0
@@ -23,6 +23,13 @@ InpMaxDailyLossPct=4.5
 InpUseBreakEven=true
 InpBETriggerPips=16.0
 InpBELockPips=2.0
+InpUseTrailingStop=true
+InpTrailStartPips=28.0
+InpTrailDistancePips=10.0
+InpTrailStepPips=10.0
+InpTrailExtendTP=false
+InpUseValidSetupReEntry=true
+InpReEntryWindowBarsM1=90
 InpSlippagePoints=20
 InpMagicNumber=20261224
 InpShowHUD=true
@@ -43,13 +50,13 @@ InpM3_EmaSlow=21
 InpM3_MinAtrPips=1.00
 InpM3_MaxAtrPips=7.80
 InpM3_MaxAtrBps=4.30
-InpM3_StretchAtrM15=1.00
+InpM3_StretchAtrM15=1.10
 InpM3_MaxStretchAtrM15=3.20
 InpM3_OversoldRsi=38.0
 InpM3_DonchianBars=20
 InpM3_MaxBoxAtrM15=3.50
 InpRange_MaxER=0.24
-InpRange_StretchAtrM15=1.20
+InpRange_StretchAtrM15=1.30
 InpRange_TrendGuard=true
 InpM1_EmaFast=9
 InpM1_MinBodyRatio=0.00

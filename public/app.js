@@ -432,7 +432,7 @@ function renderOverview() {
   const syms = Object.keys(rep.symbols || {});
   const oosPos = syms.filter((s) => rep.symbols[s].outOfSample.netPips > 0).length;
   const hb = $('#headline-badge');
-  if (hb) hb.textContent = `${oosPos}/${syms.length} OOS Profitable • 5 Risk Tiers • TP 30p / SL 20p`;
+  if (hb) hb.textContent = `${oosPos}/${syms.length} OOS Profitable • Trail 10p + ReEntry • Base TP 30p / SL 20p`;
 
   // Compounding reality check
   const compNote = $('#compounding-note');
@@ -443,13 +443,13 @@ function renderOverview() {
     const t4 = pf.tiers.vault20;
     const t5 = pf.tiers.fixed0;
     compNote.textContent =
-      ` Full 100% Compounding grows $10,000 → ${fmtCompactMoney(t1.finalBalance)} (${fmtPctLarge(t1.netReturnPct, 0)}, avg ${fmtPctLarge(t1.avgDailyProfitPct, 1)}/d vs initial $10k, MaxDD ${t1.maxDdPct.toFixed(2)}%) via ~${fmtSigned(t1.geoDailyReturnPct, '%', 4)}/day geometric compounding across ${pf.tradingDays || 1298} weekdays — NOT +1,000% in one day (11×/d is mathematically impossible with hard 30p TP / 20p SL). ` +
+      ` Full 100% Compounding grows $10,000 → ${fmtCompactMoney(t1.finalBalance)} (${fmtPctLarge(t1.netReturnPct, 0)}, avg ${fmtPctLarge(t1.avgDailyProfitPct, 1)}/d vs initial $10k, MaxDD ${t1.maxDdPct.toFixed(2)}%) via ~${fmtSigned(t1.geoDailyReturnPct, '%', 4)}/day geometric compounding across ${pf.tradingDays || 1298} weekdays — NOT +1,000% in one day (11×/d is mathematically impossible with base 30p TP / 20p SL). ` +
       `All 5 tiers share the exact same frozen signals: ` +
       `ECN 100-Lot Cap ($20k/tr) → ${fmtCompactMoney(t2.finalBalance)} (${fmtPctLarge(t2.avgDailyProfitPct, 2)}/d, DD ${t2.maxDdPct.toFixed(2)}%, OOS26 ${fmtSigned(t2.oos2026.returnPct, '%', 1)}) | ` +
       `Half-Kelly 50% → ${fmtCompactMoney(t3.finalBalance)} (${fmtPctLarge(t3.avgDailyProfitPct, 2)}/d, DD ${t3.maxDdPct.toFixed(2)}%) | ` +
       `Profit-Vault 20% → ${fmtCompactMoney(t4.finalBalance)} (${fmtPctLarge(t4.avgDailyProfitPct, 2)}/d, DD ${t4.maxDdPct.toFixed(2)}%) | ` +
       `Fixed-Base 0% → ${fmtCompactMoney(t5.finalBalance)} (${fmtPctLarge(t5.avgDailyProfitPct, 2)}/d, DD ${t5.maxDdPct.toFixed(2)}%). ` +
-      `v9 OOS 2026 Return (Full 100%): ${fmtSigned(t1.oos2026.returnPct, '%', 2)} (${fmtSigned(t1.oos2026.netPips, 'p', 0)}).`;
+      `v10 OOS 2026 Return (Full 100%): ${fmtSigned(t1.oos2026.returnPct, '%', 2)} (${fmtSigned(t1.oos2026.netPips, 'p', 0)}).`;
   }
 
   // Cards: Portfolio card first, then all 14 symbols
@@ -533,7 +533,7 @@ function renderVersionHistory() {
   if (!tb || !state.report) return;
   const rows = state.report.versionHistory || [];
   tb.innerHTML = rows.map((r) => {
-    const isCur = r.version === 'v9.0';
+    const isCur = r.version === 'v10.0';
     return `<tr style="${isCur ? 'background:var(--accent-soft);font-weight:600;' : ''}">
       <td class="mono"><strong>${r.version}</strong></td>
       <td>${r.sizing}</td>
@@ -550,27 +550,31 @@ function renderVersionHistory() {
   }).join('');
 }
 
-function renderExitAnatomy(scopeLabel, tp, be, sl, total, avgHoldMins, maxConsec, isPortfolio) {
-  const tot = Math.max(1, tp + be + sl);
+function renderExitAnatomy(scopeLabel, tp, trail, be, sl, total, avgHoldMins, maxConsec, isPortfolio, reEntries = 0) {
+  const tot = Math.max(1, tp + trail + be + sl);
   const tpPct = (100 * tp) / tot;
+  const trPct = (100 * trail) / tot;
   const bePct = (100 * be) / tot;
   const slPct = (100 * sl) / tot;
-  const winProfPct = tpPct + bePct;
+  const winProfPct = tpPct + trPct + bePct;
   $('#exit-anatomy-scope').textContent = scopeLabel;
   $('#exit-seg-tp').style.inlineSize = `${tpPct.toFixed(1)}%`;
+  const trSeg = $('#exit-seg-trail');
+  if (trSeg) trSeg.style.inlineSize = `${trPct.toFixed(1)}%`;
   $('#exit-seg-be').style.inlineSize = `${bePct.toFixed(1)}%`;
   $('#exit-seg-sl').style.inlineSize = `${slPct.toFixed(1)}%`;
   $('#exit-stats').innerHTML = `
-    <div class="exit-stat"><span>Full +30p TP Wins</span><strong class="text-pos">${tp.toLocaleString()} (${tpPct.toFixed(1)}%)</strong></div>
+    <div class="exit-stat"><span>Full TP Wins</span><strong class="text-pos">${tp.toLocaleString()} (${tpPct.toFixed(1)}%)</strong></div>
+    <div class="exit-stat"><span>10p Step Trail</span><strong class="text-accent">${trail.toLocaleString()} (${trPct.toFixed(1)}%)</strong></div>
     <div class="exit-stat"><span>Break-Even Locked</span><strong style="color:var(--warn);">${be.toLocaleString()} (${bePct.toFixed(1)}%)</strong></div>
     <div class="exit-stat"><span>Capped -20p SL</span><strong class="text-neg">${sl.toLocaleString()} (${slPct.toFixed(1)}%)</strong></div>
-    <div class="exit-stat"><span>Avg Hold Time</span><strong>${Number(avgHoldMins || 0).toFixed(1)} min</strong></div>
+    <div class="exit-stat"><span>Avg Hold / ReEntry</span><strong>${Number(avgHoldMins || 0).toFixed(1)}m${reEntries > 0 ? ` · ${reEntries.toLocaleString()} re` : ''}</strong></div>
     <div class="exit-stat"><span>Max Consec. Losses</span><strong>${maxConsec ?? '—'} trades</strong></div>
   `;
   $('#exit-anatomy-note').textContent =
-    `Does equity drop continuously while trading? No. Every position is capped with a hard -20.0p SL and +30.0p TP (1.5R), zero martingale, zero averaging down, and a 4.5% daily loss circuit breaker. ` +
-    `On ${scopeLabel}, ${(winProfPct).toFixed(1)}% of all ${total.toLocaleString()} closed trades finished in profit (${tp.toLocaleString()} full +30p TPs + ${be.toLocaleString()} causal Break-Even locks) while ${slPct.toFixed(1)}% closed at the capped -20p stop. ` +
-    `Drawdowns occur from clusters of capped losing stops (up to ${maxConsec ?? 'N/A'} consecutive in 5 years) — magnified when running 100% compounding instead of 20% Profit-Vault or ECN 100-Lot Cap${isPortfolio ? '.' : '.'}`;
+    `Does equity drop continuously while trading? No. Every position starts with a hard -20.0p SL and +30.0p TP (1.5R), zero martingale, zero averaging down, and a 4.5% daily loss circuit breaker. ` +
+    `On ${scopeLabel}, ${winProfPct.toFixed(1)}% of all ${total.toLocaleString()} closed trades finished in profit (${tp.toLocaleString()} TP + ${trail.toLocaleString()} 10-pip step Trailing SL + ${be.toLocaleString()} causal Break-Even locks) while ${slPct.toFixed(1)}% closed at the capped -20p stop. ` +
+    `When a trade hits profit, SL trails 10p behind each 10p move while TP extends ahead for runners, and valid continuation setups can re-enter while risk-free${isPortfolio ? '.' : '.'}`;
 }
 
 function renderSelectedDetails() {
@@ -606,15 +610,18 @@ function renderSelectedDetails() {
       <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Profitable Active Days</div><div class="kpi-value text-pos" style="font-size:1.1rem;">${Number(tier.profitableActiveDaysPct ?? 0).toFixed(1)}%</div></div>
       <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Max DD (Pips / %)</div><div class="kpi-value" style="font-size:1.1rem;">${Number(tier.maxDdPips ?? 0).toFixed(0)}p / ${Number(tier.maxDdPct).toFixed(1)}%</div></div>
     `;
+    const totReEntries = Object.values(rep.symbols || {}).reduce((acc, s) => acc + Number(s.full?.reEntryTrades || 0), 0);
     renderExitAnatomy(
-      `Portfolio (${tier.label || 'v9'})`,
+      `Portfolio (${tier.label || 'v10'})`,
       tier.tpTrades ?? rep.portfolio.tpTrades ?? 0,
+      tier.trailTrades ?? rep.portfolio.trailTrades ?? 0,
       tier.beTrades ?? rep.portfolio.beTrades ?? 0,
       tier.slTrades ?? rep.portfolio.slTrades ?? 0,
       tier.trades,
       tier.avgHoldMins ?? rep.portfolio.avgHoldMins ?? 0,
       tier.maxConsecLosses ?? rep.portfolio.maxConsecLosses ?? 0,
-      true
+      true,
+      totReEntries
     );
     // Keep baseline & heatmap populated using EURUSD reference when portfolio card selected
     const refInfo = rep.symbols[getLedgerSymbol()];
@@ -628,8 +635,10 @@ function renderSelectedDetails() {
   const mLabel = MODE_NAMES[p.entryMode] || 'MTF';
   const bpsTag = Number(p.maxAtrM3Bps) > 0 ? ` • Adaptive ${p.maxAtrM3Bps}bps` : '';
   const beTag = Number(p.useBreakEven) ? ` • BE ${p.beTriggerPips}/${p.beLockPips}p` : ' • BE Off';
+  const trTag = Number(p.useTrailing) ? ` • Trail ${p.trailStartPips}/${p.trailDistPips}/${p.trailStepPips}p` : '';
+  const reTag = Number(p.useReEntry) ? ` • ReEntry ${info.full.reEntryTrades || 0}t` : '';
   $('#selected-pair-subtitle').textContent =
-    `${info.label} • ${info.barCount.toLocaleString()} M1 bars • ${p.maxPositions || 2} slots @ ${p.riskPct}% • Spread ${info.defaultSpreadPips}p + Slip ${info.slippagePips}p • ${mLabel}${bpsTag}${beTag} • ${info.full.activeHours ?? 0}/24h UTC`;
+    `${info.label} • ${info.barCount.toLocaleString()} M1 bars • ${p.maxPositions || 2} slots @ ${p.riskPct}% • Spread ${info.defaultSpreadPips}p + Slip ${info.slippagePips}p • ${mLabel}${bpsTag}${beTag}${trTag}${reTag} • ${info.full.activeHours ?? 0}/24h UTC`;
   const oosBadge = $('#oos-badge');
   oosBadge.textContent = `OOS 2025–26: ${info.outOfSample.netPips >= 0 ? 'PASS' : 'CAUTION'} (${fmtSigned(info.outOfSample.netPips, 'p', 0)})`;
   oosBadge.className = `pill ${info.outOfSample.netPips >= 0 ? 'pill-pos' : 'pill-warn'}`;
@@ -665,13 +674,15 @@ function renderSelectedDetails() {
   const f = info.full;
   renderExitAnatomy(
     state.selectedSym,
-    f.tpTrades ?? Math.max(0, f.wins - f.beTrades),
+    f.tpTrades ?? Math.max(0, f.wins - (f.trailTrades ?? 0) - (f.beTrades ?? 0)),
+    f.trailTrades ?? 0,
     f.beTrades ?? 0,
     f.slTrades ?? f.losses,
     f.trades,
     f.avgHoldMins,
     f.maxConsecLosses,
-    false
+    false,
+    f.reEntryTrades ?? 0
   );
   populateBaselineAndHeatmap(state.selectedSym, info);
 }
@@ -679,7 +690,7 @@ function renderSelectedDetails() {
 function populateBaselineAndHeatmap(sym, info) {
   const bBody = $('#baseline-tbody');
   const rows = [
-    { name: `★ Apex MTF Scalper v9 (${sym})`, m: info.full, isApex: true },
+    { name: `★ Apex MTF Scalper v10 (${sym})`, m: info.full, isApex: true },
     { name: info.baselines.ema_m1.name, m: info.baselines.ema_m1, isApex: false },
     { name: info.baselines.rsi_m1.name, m: info.baselines.rsi_m1, isApex: false },
     { name: info.baselines.m1_m15.name, m: info.baselines.m1_m15, isApex: false },
@@ -748,21 +759,21 @@ function renderMainChart() {
     const info = rep.symbols[state.selectedSym];
     if (!info) return;
     $('#equity-chart-title').textContent =
-      mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v9 vs Baselines`
+      mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v10 vs Baselines`
         : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.riskPct}%/Slot)`
           : `${state.selectedSym} Historical Drawdown (%)`;
 
     if (mode === 'dd') {
-      series = [{ name: `Apex v9 ${state.selectedSym} DD%`, color: b1Color, width: 2.2, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: -pt.dd })) }];
+      series = [{ name: `Apex v10 ${state.selectedSym} DD%`, color: b1Color, width: 2.2, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: -pt.dd })) }];
     } else if (mode === 'eq') {
       series = [
-        { name: `Apex v9 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
+        { name: `Apex v10 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
         { name: 'M1 EMA(9/21)', color: b1Color, width: 1.4, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
         { name: 'M1 RSI(14)', color: b2Color, width: 1.4, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       ];
     } else {
       series = [
-        { name: `Apex v9 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
+        { name: `Apex v10 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
         { name: 'M1 EMA(9/21)', color: b1Color, width: 1.3, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
         { name: 'M1 RSI(14)', color: b2Color, width: 1.3, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
         { name: 'M1+M15 Only', color: b3Color, width: 1.3, dash: [2, 4], points: info.baselines.m1_m15.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
@@ -797,7 +808,7 @@ function renderArchAndLedger() {
       <td class="mono" data-value="${tr.exitPrice}">${tr.exitPrice}</td>
       <td class="mono ${tr.pips >= 0 ? 'text-pos' : 'text-neg'}" data-value="${tr.pips}">${fmtSigned(tr.pips, '', 1)}</td>
       <td class="mono ${tr.pnl >= 0 ? 'text-pos' : 'text-neg'}" data-value="${tr.pnl}">${fmtSigned(tr.pnl, '', 2)}</td>
-      <td><span class="pill ${tr.reason === 'TP' ? 'pill-pos' : tr.reason === 'SL' ? 'pill-neg' : 'pill-warn'}" style="padding:0.12rem 0.45rem;">${tr.reason}</span></td>
+      <td><span class="pill ${tr.reason === 'TP' ? 'pill-pos' : tr.reason === 'TRAIL' ? 'pill-accent' : tr.reason === 'SL' ? 'pill-neg' : 'pill-warn'}" style="padding:0.12rem 0.45rem;">${tr.reason}</span></td>
       <td class="mono" data-value="${tr.holdMins}">${tr.holdMins}</td>
     </tr>
   `).join('');
@@ -821,6 +832,13 @@ function applyPresetToLabForm(sym, p, metaInfo) {
   $('#lab-be').checked = Boolean(p.useBreakEven);
   $('#lab-be-trig').value = p.beTriggerPips;
   $('#lab-be-lock').value = p.beLockPips;
+  $('#lab-trail').checked = Boolean(p.useTrailing ?? 0);
+  $('#lab-trail-start').value = p.trailStartPips ?? 24.0;
+  $('#lab-trail-dist').value = p.trailDistPips ?? 10.0;
+  $('#lab-trail-step').value = p.trailStepPips ?? 10.0;
+  $('#lab-trail-ext-tp').checked = Boolean(p.trailExtendTp ?? 0);
+  $('#lab-reentry').checked = Boolean(p.useReEntry ?? 0);
+  $('#lab-reentry-win').value = p.reEntryWindowBars ?? 90;
   $('#lab-mode').value = String(p.entryMode);
   $('#lab-max-pos').value = p.maxPositions ?? 2;
   $('#lab-slot-dist').value = p.minSlotDistPips ?? 3.5;
@@ -864,9 +882,12 @@ function populateLabFromOptimal(sym) {
   const rep = state.report;
   if (!rep || !rep.symbols[sym]) return;
   const info = rep.symbols[sym];
-  const ver = $('#lab-preset-ver')?.value || 'v9';
+  const ver = $('#lab-preset-ver')?.value || 'v10';
   const legacyV8 = rep.legacyPresets && rep.legacyPresets.v8 && rep.legacyPresets.v8[sym];
-  const p = (ver === 'v8' && legacyV8) ? legacyV8 : info.preset;
+  const legacyV9 = rep.legacyPresets && rep.legacyPresets.v9 && rep.legacyPresets.v9[sym];
+  let p = info.preset;
+  if (ver === 'v8' && legacyV8) p = legacyV8;
+  else if (ver === 'v9' && legacyV9) p = legacyV9;
   applyPresetToLabForm(sym, p, info);
 }
 
@@ -902,6 +923,13 @@ function readLabPayload() {
     useBreakEven: $('#lab-be').checked ? 1 : 0,
     beTriggerPips: Number($('#lab-be-trig').value),
     beLockPips: Number($('#lab-be-lock').value),
+    useTrailing: $('#lab-trail').checked ? 1 : 0,
+    trailStartPips: Number($('#lab-trail-start').value),
+    trailDistPips: Number($('#lab-trail-dist').value),
+    trailStepPips: Number($('#lab-trail-step').value),
+    trailExtendTp: $('#lab-trail-ext-tp').checked ? 1 : 0,
+    useReEntry: $('#lab-reentry').checked ? 1 : 0,
+    reEntryWindowBars: Number($('#lab-reentry-win').value),
     entryMode: Number($('#lab-mode').value),
     maxPositions: Number($('#lab-max-pos').value),
     minSlotDistPips: Number($('#lab-slot-dist').value),
@@ -984,7 +1012,7 @@ function renderLabResult(res) {
   $('#lk-eq').textContent = fmtCompactMoney(m.finalBalance);
 
   $('#lk-trades').textContent = m.trades.toLocaleString();
-  $('#lk-ls').textContent = `TP ${m.tpTrades ?? (m.wins - m.beTrades)} · BE ${m.beTrades ?? 0} · SL ${m.slTrades ?? m.losses}`;
+  $('#lk-ls').textContent = `TP ${m.tpTrades ?? 0} · TR ${m.trailTrades ?? 0} · BE ${m.beTrades ?? 0} · SL ${m.slTrades ?? m.losses} · Re ${m.reEntryTrades ?? 0}`;
   $('#lk-pf').textContent = m.profitFactor.toFixed(2);
   $('#lk-wr').textContent = `${m.winRate.toFixed(1)}%`;
   $('#lk-exp').textContent = fmtSigned(m.expectancyPips, 'p', 2);
@@ -1020,7 +1048,7 @@ function renderLabResult(res) {
       <td class="mono ${tr.pips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(tr.pips, '', 1)}</td>
       <td class="mono ${tr.pnl >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(tr.pnl, '', 2)}</td>
       <td class="mono">${fmtCompactMoney(tr.equityAfter)}</td>
-      <td><span class="pill ${tr.reason === 'TP' ? 'pill-pos' : tr.reason === 'SL' ? 'pill-neg' : 'pill-warn'}" style="padding:0.1rem 0.4rem;">${tr.reason}</span></td>
+      <td><span class="pill ${tr.reason === 'TP' ? 'pill-pos' : tr.reason === 'TRAIL' ? 'pill-accent' : tr.reason === 'SL' ? 'pill-neg' : 'pill-warn'}" style="padding:0.1rem 0.4rem;">${tr.reason}</span></td>
       <td class="mono">${tr.holdMins}</td>
     </tr>
   `).join('');
@@ -1101,7 +1129,7 @@ async function runLabOptimizer() {
         <td class="mono">#${idx + 1}</td>
         <td class="mono">${c.score.toFixed(1)}</td>
         <td class="mono">${MODE_NAMES[c.entryMode] || c.entryMode} | z=${c.stretchAtrM15} | ATR=${c.maxAtrM3Bps > 0 ? `${c.maxAtrM3Bps}bps` : `${c.maxAtrM3Pips}p`} | RSI=${c.oversoldRsiM3}</td>
-        <td class="mono">${c.useBreakEven ? `BE ${c.beTriggerPips}/${c.beLockPips}p` : 'NoBE'} | sp=${c.minEntrySpacingBars}</td>
+        <td class="mono">${c.useTrailing ? `TR ${c.trailStartPips}/${c.trailDistPips}p${c.trailExtendTp ? '+' : ''}` : 'NoTR'} | ${c.useBreakEven ? `BE ${c.beTriggerPips}/${c.beLockPips}p` : 'NoBE'} | sp=${c.minEntrySpacingBars}</td>
         <td class="mono">${c.isMetrics.trades}</td>
         <td class="mono">${c.isMetrics.winRate.toFixed(1)}% / ${c.isMetrics.profitFactor.toFixed(2)}</td>
         <td class="mono ${c.isMetrics.netPips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(c.isMetrics.netPips, 'p', 1)}</td>
@@ -1147,7 +1175,7 @@ async function triggerPortfolioSim() {
     $('#sim-oos-sub').textContent = `25: ${fmtSigned(d.oos2025.netPips, 'p', 0)} • 26: ${fmtSigned(d.oos2026.netPips, 'p', 0)}`;
     $('#sim-dd').textContent = `${d.maxDdPct.toFixed(2)}%`;
     $('#sim-pips').textContent = `${fmtSigned(d.netPips, 'p', 0)} • ${d.trades.toLocaleString()}t (${d.tradesPerDay}/d)`;
-    $('#sim-exits').textContent = `${d.tpTrades}/${d.beTrades}/${d.slTrades}`;
+    $('#sim-exits').textContent = `${d.tpTrades}/${d.trailTrades ?? 0}/${d.beTrades}/${d.slTrades}`;
     $('#sim-hold').textContent = `Avg ${d.avgHoldMins}m • MaxCL ${d.maxConsecLosses}`;
     drawPortfolioSimChart();
   } catch (err) {

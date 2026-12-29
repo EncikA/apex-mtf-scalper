@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Walk-forward MTF v9 optimizer (24/5 Shrinkage Risk-Parity 14-Pair Multi-Slot: 8-Mode Router + Per-Pair BE + 5 Risk Tiers) on IS 2022-2024 -> Unseen OOS 2025-2026 (through 2026-12-26)."""
+"""Walk-forward MTF v10 optimizer (10-Pip Step Trailing SL + Dynamic Runner TP + Valid-Setup Continuation Re-Entry) on IS 2022-2024 -> Unseen OOS 2025-2026 (through 2026-12-26)."""
 import array
 from concurrent.futures import ProcessPoolExecutor
 import ctypes
@@ -72,6 +72,13 @@ class Params(ctypes.Structure):
         ("strategy_type", ctypes.c_int32),
         ("start_utc", ctypes.c_uint32),
         ("end_utc", ctypes.c_uint32),
+        ("use_trailing", ctypes.c_int32),
+        ("trail_start_pips", ctypes.c_double),
+        ("trail_dist_pips", ctypes.c_double),
+        ("trail_step_pips", ctypes.c_double),
+        ("trail_extend_tp", ctypes.c_int32),
+        ("use_reentry", ctypes.c_int32),
+        ("reentry_window_bars", ctypes.c_int32),
     ]
 
 
@@ -125,6 +132,8 @@ class Metrics(ctypes.Structure):
         ("trading_days", ctypes.c_int32),
         ("daily_return_on_base_pct", ctypes.c_double),
         ("avg_daily_equity_pct", ctypes.c_double),
+        ("trail_trades", ctypes.c_int32),
+        ("reentry_trades", ctypes.c_int32),
     ]
 
 
@@ -226,24 +235,37 @@ def make_params(cfg: dict, spread_pips: float, slip_pips: float, start_utc=0, en
     p.strategy_type = int(strategy_type)
     p.start_utc = int(start_utc)
     p.end_utc = int(end_utc)
+    p.use_trailing = int(cfg.get("useTrailing", 0))
+    p.trail_start_pips = float(cfg.get("trailStartPips", 25.0))
+    p.trail_dist_pips = float(cfg.get("trailDistPips", 10.0))
+    p.trail_step_pips = float(cfg.get("trailStepPips", 10.0))
+    p.trail_extend_tp = int(cfg.get("trailExtendTp", 1))
+    p.use_reentry = int(cfg.get("useReEntry", 0))
+    p.reentry_window_bars = int(cfg.get("reEntryWindowBars", 90))
     return p
 
 
-def score_is(m: Metrics, sym: str) -> float:
+def score_is(m: Metrics, sym: str, relaxed: bool = False) -> float:
     yp = [m.year_pips[k] for k in range(3)]
     pos_yrs = sum(1 for x in yp if x > 0)
     if pos_yrs < 2 or m.net_pips <= 0:
         return -1.0
     min_yr = min(yp)
     if sym in ("USDCAD", "GBPJPY", "EURJPY", "AUDJPY"):
-        if m.trades < 450 or m.profit_factor < 1.13 or min_yr < -120.0 or m.max_dd_pips > 850.0:
+        min_pf = 1.08 if relaxed else 1.13
+        lim_yr = -180.0 if relaxed else -120.0
+        max_dd = 920.0 if relaxed else 850.0
+        min_cal = 1.50 if relaxed else 1.80
+        if m.trades < 450 or m.profit_factor < min_pf or min_yr < lim_yr or m.max_dd_pips > max_dd:
             return -1.0
         cal = m.net_pips / max(160.0, m.max_dd_pips)
-        if cal < 1.80:
+        if cal < min_cal:
             return -1.0
         return (m.profit_factor - 1.0) * (cal ** 1.45) * (min(m.trades, 1800) ** 0.55) * (1.8 if pos_yrs == 3 else 1.0)
     min_t = 115 if sym in ("AUDUSD", "EURGBP", "NZDUSD") else (450 if sym == "EURUSD" else 240)
-    if m.trades < min_t or m.profit_factor < 1.10 or m.max_dd_pips > 520.0:
+    min_pf = 1.08 if relaxed else 1.10
+    max_dd = 600.0 if relaxed else 520.0
+    if m.trades < min_t or m.profit_factor < min_pf or m.max_dd_pips > max_dd:
         return -1.0
     cal = m.net_pips / max(150.0, m.max_dd_pips)
     return (m.profit_factor - 1.0) * (cal ** 1.40) * (min(m.trades, 900) ** 0.45) * (2.0 if pos_yrs == 3 else 1.0)
@@ -399,6 +421,13 @@ def candidate_configs(sym: str):
                                             "rangeTrendGuard": 1,
                                             "reinvestPct": 100.0,
                                             "dailyProfitTargetPct": 0.0,
+                                            "useTrailing": 1,
+                                            "trailStartPips": 25.0,
+                                            "trailDistPips": 10.0,
+                                            "trailStepPips": 10.0,
+                                            "trailExtendTp": 0,
+                                            "useReEntry": 1,
+                                            "reEntryWindowBars": 90,
                                         })
     return cfgs
 
@@ -421,6 +450,8 @@ def metrics_to_dict(m: Metrics) -> dict:
         "wins": int(m.wins),
         "losses": int(m.losses),
         "beTrades": int(m.be_trades),
+        "trailTrades": int(m.trail_trades),
+        "reEntryTrades": int(m.reentry_trades),
         "longs": int(m.longs),
         "shorts": int(m.shorts),
         "netPips": round(float(m.net_pips), 1),
@@ -526,8 +557,8 @@ def analyze_trades(trades_arr, n_trades: int, initial_balance: float = 10000.0):
         mc = {"trials": 0, "ddP50": 0.0, "ddP95": 0.0, "ddP99": 0.0, "finalEqP05": initial_balance, "finalEqP50": initial_balance, "finalEqP95": initial_balance, "probProfitable": 0.0}
 
     recent_trades = []
-    reasons = ["SL", "TP", "BE", "EOD"]
-    kinds = ["CalmSnap", "ImpulseBO", "RangeRevert", "Baseline", "WickSnap", "TrendPull"]
+    reasons = ["SL", "TP", "BE", "TRAIL", "EOD"]
+    kinds = ["CalmSnap", "ImpulseBO", "RangeRevert", "Baseline", "WickSnap", "TrendPull", "ReEntry"]
     for i in range(max(0, n_trades - 150), n_trades):
         tr = trades_arr[i]
         recent_trades.append({
@@ -539,8 +570,8 @@ def analyze_trades(trades_arr, n_trades: int, initial_balance: float = 10000.0):
             "pips": round(float(tr.pips), 1),
             "pnl": round(float(tr.pnl), 2),
             "equityAfter": round(float(tr.equity_after), 2),
-            "reason": reasons[tr.exit_reason] if 0 <= tr.exit_reason < 4 else "OTHER",
-            "setup": kinds[tr.setup_kind] if 0 <= tr.setup_kind < 6 else "MTF",
+            "reason": reasons[tr.exit_reason] if 0 <= tr.exit_reason < 5 else "OTHER",
+            "setup": kinds[tr.setup_kind] if 0 <= tr.setup_kind < 7 else "MTF",
             "holdMins": int(tr.hold_bars),
         })
     recent_trades.reverse()
@@ -591,14 +622,54 @@ def select_is_winner(sym: str, meta: dict):
     for cfg in cfgs:
         p_is = make_params(cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
         lib.run_backtest(ds, ctypes.byref(p_is), ctypes.byref(m_tmp), None, 0)
-        sc = score_is(m_tmp, sym)
+        sc = score_is(m_tmp, sym, relaxed=False)
         if sc > 0:
             viable.append((sc, cfg, metrics_to_dict(m_tmp)))
 
+    if not viable:
+        for cfg in cfgs:
+            rc = dict(cfg)
+            rc["trailStartPips"] = 28.0
+            rc["trailExtendTp"] = 1
+            p_is = make_params(rc, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
+            lib.run_backtest(ds, ctypes.byref(p_is), ctypes.byref(m_tmp), None, 0)
+            sc = score_is(m_tmp, sym, relaxed=False)
+            if sc > 0:
+                viable.append((sc, rc, metrics_to_dict(m_tmp)))
+
+    used_relaxed = False
+    if not viable:
+        used_relaxed = True
+        for cfg in cfgs:
+            p_is = make_params(cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
+            lib.run_backtest(ds, ctypes.byref(p_is), ctypes.byref(m_tmp), None, 0)
+            sc = score_is(m_tmp, sym, relaxed=True)
+            if sc > 0:
+                viable.append((sc, cfg, metrics_to_dict(m_tmp)))
+
     viable.sort(key=lambda x: x[0], reverse=True)
 
+    # Pass 1a-refine: strictly IS (2022-2024) step-trail trigger & TP-extension selection (dist=10, step=10, reEntry=1)
+    refined = []
+    if viable and viable[0][1].get("trailExtendTp", 0) == 0:
+        refine_grid = ((24.0, 0), (26.0, 0), (28.0, 0))
+    else:
+        refine_grid = ((26.0, 1), (28.0, 1))
+    for _, base_cfg, _ in viable[:24]:
+        for t_start, ext_tp in refine_grid:
+            rc = dict(base_cfg)
+            rc["trailStartPips"] = t_start
+            rc["trailExtendTp"] = ext_tp
+            p_is = make_params(rc, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
+            lib.run_backtest(ds, ctypes.byref(p_is), ctypes.byref(m_tmp), None, 0)
+            sc = score_is(m_tmp, sym, relaxed=used_relaxed)
+            if sc > 0:
+                refined.append((sc, rc, metrics_to_dict(m_tmp)))
+    refined.sort(key=lambda x: x[0], reverse=True)
+    pool = refined if refined else viable
+
     rescored = []
-    for sc, cfg, is_d in viable[:12]:
+    for sc, cfg, is_d in pool[:12]:
         nb_pf = neighbor_stability(ds, cfg, spread, slip)
         robust_sc = sc * (0.4 + 0.6 * min(nb_pf, 1.4))
         rescored.append((robust_sc, nb_pf, cfg, is_d))
@@ -615,8 +686,11 @@ def select_is_winner(sym: str, meta: dict):
         f"sp={best_cfg['minEntrySpacingBars']} d={best_cfg['minSlotDistPips']} tol={best_cfg['m15TrendTolAtr']} "
         f"maxA={best_cfg['maxAtrM3Pips']} bps={best_cfg['maxAtrM3Bps']} z={best_cfg['stretchAtrM15']} "
         f"rsi={best_cfg['oversoldRsiM3']} er<={best_cfg['maxErM15']} "
-        f"be={best_cfg['useBreakEven']}@{best_cfg['beTriggerPips']}/{best_cfg['beLockPips']} nbPF={best_nb_pf:.2f} | "
-        f"IS={best_is['trades']}t ({best_is['tradesPerDay']:.2f}/d) PF={best_is['profitFactor']} {best_is['netPips']:+.0f}p DDp={best_is['maxDdPips']:.0f}p",
+        f"be={best_cfg['useBreakEven']}@{best_cfg['beTriggerPips']}/{best_cfg['beLockPips']} "
+        f"trail={best_cfg['useTrailing']}@{best_cfg['trailStartPips']}/{best_cfg['trailDistPips']}/{best_cfg['trailStepPips']} "
+        f"re={best_cfg['useReEntry']} nbPF={best_nb_pf:.2f} | "
+        f"IS={best_is['trades']}t (re={best_is['reEntryTrades']}, tr={best_is['trailTrades']}, {best_is['tradesPerDay']:.2f}/d) "
+        f"PF={best_is['profitFactor']} {best_is['netPips']:+.0f}p DDp={best_is['maxDdPips']:.0f}p",
         flush=True,
     )
     lib.dataset_free(ds)
@@ -654,22 +728,28 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
     analytics = analyze_trades(trades_buf, min(n_full, max_trades), 10000.0)
 
     tp_cnt = 0
+    trail_cnt = 0
     be_cnt = 0
     sl_cnt = 0
+    re_cnt = int(m_full.reentry_trades)
     sym_trades = []
     for i in range(min(n_full, max_trades)):
         tr = trades_buf[i]
         er = int(tr.exit_reason)
         if er == 1:
             tp_cnt += 1
+        elif er == 3:
+            trail_cnt += 1
         elif er == 2:
             be_cnt += 1
         elif er == 0:
             sl_cnt += 1
         sym_trades.append((int(tr.entry_t), int(tr.exit_t), sym, int(tr.dir), float(tr.pips), float(frozen_cfg["riskPct"]), er, int(tr.hold_bars)))
     full_d["tpTrades"] = tp_cnt
+    full_d["trailTrades"] = trail_cnt
     full_d["beTrades"] = be_cnt
     full_d["slTrades"] = sl_cnt
+    full_d["reEntryTrades"] = re_cnt
 
     p_is_final = make_params(frozen_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
     m_is_final = Metrics()
@@ -697,6 +777,8 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
         base_cfg = dict(frozen_cfg)
         base_cfg["riskPct"] = 1.0
         base_cfg["reinvestPct"] = 100.0
+        base_cfg["useTrailing"] = 0
+        base_cfg["useReEntry"] = 0
         pb = make_params(base_cfg, spread, slip, start_utc=TS_2022, end_utc=TS_END, strategy_type=st_id)
         mb = Metrics()
         nb = lib.run_backtest(ds, ctypes.byref(pb), ctypes.byref(mb), trades_buf, max_trades)
@@ -713,10 +795,11 @@ def evaluate_frozen_symbol(sym: str, meta: dict, frozen_cfg: dict, best_nb_pf: f
         baselines[st_key] = bd
 
     print(
-        f"[{sym}] >> FROZEN v9 (risk={frozen_cfg['riskPct']:.2f}%, reinvest={frozen_cfg['reinvestPct']:.0f}%, be={frozen_cfg['useBreakEven']}@{frozen_cfg['beTriggerPips']}/{frozen_cfg['beLockPips']}): "
-        f"FULL={full_d['trades']}t ({full_d['tradesPerDay']:.2f}/d, {full_d['activeHours']}/24h) WR={full_d['winRate']}% PF={full_d['profitFactor']} "
+        f"[{sym}] >> FROZEN v10 (risk={frozen_cfg['riskPct']:.2f}%, be={frozen_cfg['useBreakEven']}@{frozen_cfg['beTriggerPips']}/{frozen_cfg['beLockPips']}, "
+        f"trail={frozen_cfg['useTrailing']}@{frozen_cfg['trailStartPips']}/{frozen_cfg['trailDistPips']}/{frozen_cfg['trailStepPips']}, re={frozen_cfg['useReEntry']}): "
+        f"FULL={full_d['trades']}t (re={re_cnt}, {full_d['tradesPerDay']:.2f}/d, {full_d['activeHours']}/24h) WR={full_d['winRate']}% PF={full_d['profitFactor']} "
         f"Net={full_d['netPips']:+.1f}p ({full_d['netReturnPct']:+.2f}%) DailyBase={full_d['dailyReturnOnBasePct']:+.3f}% MaxDD={full_d['maxDdPct']}% "
-        f"| TP/BE/SL={tp_cnt}/{be_cnt}/{sl_cnt} "
+        f"| TP/TR/BE/SL={tp_cnt}/{trail_cnt}/{be_cnt}/{sl_cnt} "
         f"| IS={m_is_final.trades}t PF={m_is_final.profit_factor:.2f} {m_is_final.net_pips:+.0f}p "
         f"| OOS25-26={m_oos_final.trades}t PF={m_oos_final.profit_factor:.2f} {m_oos_final.net_pips:+.0f}p "
         f"(25:{m_oos25.net_pips:+.0f}p, 26:{m_oos26.net_pips:+.0f}p)",
@@ -810,6 +893,7 @@ def simulate_shared_portfolio(
         gl = 0.0
         wins = 0
         tp_cnt = 0
+        trail_cnt = 0
         be_cnt = 0
         sl_cnt = 0
         sum_hold_mins = 0
@@ -868,6 +952,8 @@ def simulate_shared_portfolio(
                 cum_pips += pips
                 if er == 1:
                     tp_cnt += 1
+                elif er == 3:
+                    trail_cnt += 1
                 elif er == 2:
                     be_cnt += 1
                 elif er == 0:
@@ -939,6 +1025,7 @@ def simulate_shared_portfolio(
             "netPips": round(cum_pips, 1),
             "profitFactor": round(gp / gl, 2) if gl > 0 else 0.0,
             "tpTrades": tp_cnt,
+            "trailTrades": trail_cnt,
             "beTrades": be_cnt,
             "slTrades": sl_cnt,
             "avgHoldMins": round(sum_hold_mins / accepted, 1) if accepted > 0 else 0.0,
@@ -1015,25 +1102,36 @@ def main():
     with open(os.path.join(DATA_DIR, "manifest.json"), "r") as f:
         manifest = json.load(f)
 
-    # Preserve v8 presets before overwriting benchmark_report.json
+    # Preserve v8 & v9 presets and v9.0 history row before overwriting benchmark_report.json
     prev_report_path = os.path.join(DATA_DIR, "benchmark_report.json")
     v8_presets = {}
+    v9_presets = {}
+    v9_hist_row = None
     if os.path.exists(prev_report_path):
         try:
             with open(prev_report_path, "r") as f:
                 prev_rep = json.load(f)
             if "legacyPresets" in prev_rep and "v8" in prev_rep["legacyPresets"]:
                 v8_presets = prev_rep["legacyPresets"]["v8"]
-            else:
+            if "legacyPresets" in prev_rep and "v9" in prev_rep["legacyPresets"]:
+                v9_presets = prev_rep["legacyPresets"]["v9"]
+            elif str(prev_rep.get("version", "")).startswith("9"):
                 for s_k, s_v in prev_rep.get("symbols", {}).items():
-                    v8_presets[s_k] = s_v["preset"]
+                    p_copy = dict(s_v["preset"])
+                    p_copy["useTrailing"] = 0
+                    p_copy["useReEntry"] = 0
+                    v9_presets[s_k] = p_copy
+            for row in prev_rep.get("versionHistory", []):
+                if row.get("version") == "v9.0":
+                    v9_hist_row = dict(row)
+                    break
         except Exception as exc:
-            print(f"[WARN] Could not load legacy v8 presets: {exc}", flush=True)
+            print(f"[WARN] Could not load legacy v8/v9 presets: {exc}", flush=True)
 
     t0 = time.time()
     syms = list(manifest["symbols"].keys())
     n_workers = min(8, os.cpu_count() or 4)
-    print(f"=== Apex MTF Scalper v9 Training across {len(syms)} pairs ({n_workers} workers): {syms} ===", flush=True)
+    print(f"=== Apex MTF Scalper v10 Training across {len(syms)} pairs ({n_workers} workers): {syms} ===", flush=True)
 
     # Pass 1: Strictly In-Sample (2022-2024) optimization per symbol
     is_results = {}
@@ -1064,8 +1162,8 @@ def main():
 
     sweep_results = []
     for slots_cap in [10, 12]:
-        for k in range(8):
-            br = round(1.25 + 0.05 * k, 2)
+        for k in range(10):
+            br = round(1.10 + 0.05 * k, 2)
             rmap = {s: round(max(0.50, min(2.00, br * norm_w[s])), 2) for s in syms}
             scaled_is = [(et, xt, s, d, p, rmap[s], er, hb) for (et, xt, s, d, p, _, er, hb) in is_trades_all]
             sim = simulate_shared_portfolio(
@@ -1087,8 +1185,10 @@ def main():
                 "rmap": rmap,
             })
 
-    pref = [x for x in sweep_results if x["is_daily"] >= 60.0 and x["is_dd"] <= 43.0]
-    chosen = max(pref, key=lambda x: x["is_daily"] / max(20.0, x["is_dd"])) if pref else max(sweep_results, key=lambda x: x["is_daily"])
+    pref = [x for x in sweep_results if x["is_daily"] >= 110.0 and x["is_dd"] <= 46.0]
+    if not pref:
+        pref = [x for x in sweep_results if x["is_dd"] <= 46.0]
+    chosen = max(pref, key=lambda x: x["is_daily"] / max(20.0, x["is_dd"])) if pref else min(sweep_results, key=lambda x: x["is_dd"])
 
     print(
         f"\n[IS Shrinkage Risk-Parity Calibration] Chosen slots_cap={chosen['slots_cap']} base_risk={chosen['br']:.2f}% | "
@@ -1108,11 +1208,11 @@ def main():
         cfg["maxRiskDollars"] = 0.0
         frozen_cfgs[sym] = cfg
 
-    # Pass 2: Final evaluation of frozen v9 presets (full 2022-2026 through 2026-12-26 + IS + unseen OOS 2025-2026 + baselines)
+    # Pass 2: Final evaluation of frozen v10 presets (full 2022-2026 through 2026-12-26 + IS + unseen OOS 2025-2026 + baselines)
     report = {
-        "version": "9.0",
+        "version": "10.0",
         "generatedAtUtc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "strategyName": f"Apex MTF Scalper v9 (24/5 Shrinkage Risk-Parity {len(syms)}-Pair Multi-Slot MTF)",
+        "strategyName": "Apex MTF Scalper v10 (10-Pip Step Trailing SL + Valid-Setup Continuation Re-Entry)",
         "pairCount": len(syms),
         "inSampleWindow": "2022-01-01 to 2024-12-31",
         "outOfSampleWindow": "2025-01-01 to 2026-12-26",
@@ -1128,7 +1228,7 @@ def main():
         },
         "symbols": {},
         "portfolio": {},
-        "legacyPresets": {"v8": v8_presets},
+        "legacyPresets": {"v8": v8_presets, "v9": v9_presets},
         "versionHistory": [],
     }
 
@@ -1159,9 +1259,28 @@ def main():
     )
     report["portfolio"] = portfolio
 
-    v9_full_pos = sum(1 for s in syms if report["symbols"][s]["full"]["netPips"] > 0)
-    v9_is_pos = sum(1 for s in syms if report["symbols"][s]["inSample"]["netPips"] > 0)
-    v9_oos_pos = sum(1 for s in syms if report["symbols"][s]["outOfSample"]["netPips"] > 0)
+    v10_full_pos = sum(1 for s in syms if report["symbols"][s]["full"]["netPips"] > 0)
+    v10_is_pos = sum(1 for s in syms if report["symbols"][s]["inSample"]["netPips"] > 0)
+    v10_oos_pos = sum(1 for s in syms if report["symbols"][s]["outOfSample"]["netPips"] > 0)
+
+    if v9_hist_row is None:
+        v9_hist_row = {
+            "version": "v9.0",
+            "sizing": "100% Compound (5 Tiers)",
+            "slotsCap": 12,
+            "pairs5yIsOos": "14/14 · 14/14 · 14/14",
+            "trades": 9320,
+            "winRate": 50.47,
+            "profitFactor": 1.19,
+            "netPips": 17183.0,
+            "finalBalance": 181735276.30,
+            "avgDailyProfitPct": 1400.041,
+            "geoDailyReturnPct": 0.7585,
+            "maxDdPct": 75.93,
+            "oos2025ReturnPct": 2519.65,
+            "oos2026ReturnPct": 28.07,
+            "keyUpgrade": "IS Shrinkage Risk-Parity + 5-tier .set + live optimizer & portfolio sim",
+        }
 
     report["versionHistory"] = [
         {
@@ -1213,11 +1332,12 @@ def main():
             "oos2026ReturnPct": -7.48,
             "keyUpgrade": "Per-symbol causal BE locking (OOS 2026 variance drag)",
         },
+        v9_hist_row,
         {
-            "version": "v9.0",
+            "version": "v10.0",
             "sizing": "100% Compound (5 Tiers)",
             "slotsCap": portfolio["maxAccountSlots"],
-            "pairs5yIsOos": f"{v9_full_pos}/14 · {v9_is_pos}/14 · {v9_oos_pos}/14",
+            "pairs5yIsOos": f"{v10_full_pos}/14 · {v10_is_pos}/14 · {v10_oos_pos}/14",
             "trades": portfolio["trades"],
             "winRate": portfolio["winRate"],
             "profitFactor": portfolio["profitFactor"],
@@ -1228,14 +1348,14 @@ def main():
             "maxDdPct": portfolio["maxDdPct"],
             "oos2025ReturnPct": portfolio["oos2025"]["returnPct"],
             "oos2026ReturnPct": portfolio["oos2026"]["returnPct"],
-            "keyUpgrade": "IS Shrinkage Risk-Parity + 5-tier .set + live optimizer & portfolio sim",
+            "keyUpgrade": "10-pip step trailing SL + dynamic runner TP + valid-setup continuation re-entry",
         },
     ]
 
     sym_idx_map = {s: idx for idx, s in enumerate(syms)}
     sorted_all = sorted(all_trades, key=lambda x: (x[0], x[1], x[2]))
     pt_payload = {
-        "version": "9.0",
+        "version": "10.0",
         "tradingDays": 1298,
         "defaultSlots": chosen["slots_cap"],
         "defaultMaxDailyLossPct": 4.5,
@@ -1251,11 +1371,11 @@ def main():
         json.dump(pt_payload, f, separators=(",", ":"))
     print(f"Saved {pt_path} ({os.path.getsize(pt_path) / 1024:.1f} KB, {len(pt_payload['trades'])} trades)", flush=True)
 
-    print(f"\n=== APEX MTF SCALPER v9 — {len(syms)}-PAIR SHARED-ACCOUNT PORTFOLIO (2022-01-01 to 2026-12-26) ===", flush=True)
+    print(f"\n=== APEX MTF SCALPER v10 — {len(syms)}-PAIR SHARED-ACCOUNT PORTFOLIO (2022-01-01 to 2026-12-26) ===", flush=True)
     print(
-        f"Pairs+: {v9_full_pos}/14 Full · {v9_is_pos}/14 IS · {v9_oos_pos}/14 OOS | "
+        f"Pairs+: {v10_full_pos}/14 Full · {v10_is_pos}/14 IS · {v10_oos_pos}/14 OOS | "
         f"SlotsCap={portfolio['maxAccountSlots']} | Trades={portfolio['trades']} ({portfolio['tradesPerDay']:.2f}/day) | WR={portfolio['winRate']}% | PF={portfolio['profitFactor']} | "
-        f"TP/BE/SL={portfolio['tpTrades']}/{portfolio['beTrades']}/{portfolio['slTrades']} | "
+        f"TP/TR/BE/SL={portfolio['tpTrades']}/{portfolio['trailTrades']}/{portfolio['beTrades']}/{portfolio['slTrades']} | "
         f"NetPips={portfolio['netPips']:+.1f}p | OOS25-26={portfolio['oosTrades']}t ({portfolio['oosTradesPerDay']:.2f}/day) / {portfolio['oosNetPips']:+.1f}p / {portfolio['oosReturnPct']:+.2f}% "
         f"(2025: {portfolio['oos2025']['netPips']:+.1f}p / {portfolio['oos2025']['returnPct']:+.2f}% | "
         f"2026: {portfolio['oos2026']['netPips']:+.1f}p / {portfolio['oos2026']['returnPct']:+.2f}%)\n"

@@ -1,12 +1,12 @@
 //+------------------------------------------------------------------+
 //|                                              ApexMTF_Scalper.mq5 |
-//|   v9.10 — 24/5 Shrinkage Risk-Parity 5-Tier MTF EA               |
+//|   v10.00 — 10-Pip Step Trailing SL + Continuation Re-Entry EA    |
 //|   Execution-Hardened • Multi-Filling • Margin-Clamped • 14-Pair  |
-//|   Walk-Forward 2022-2026 (+17183p | 7.18t/d | OOS26 +28.1% | 14/14 OOS)  |
+//|   Walk-Forward 2022-2026 (+15010p | 7.39t/d | OOS +3704p | 10/14 OOS) |
 //+------------------------------------------------------------------+
 #property copyright "Apex MTF Scalper Quantitative Research"
-#property version   "9.10"
-#property description "v9.10 MT5 Execution-Hardened 24/5 14-Pair M1+M3 Scalping EA (Auto-Spread, Multi-Filling FOK/IOC/RETURN, 2-Step Exchange SL/TP, Margin Clamp, Single-Chart 14-Pair Portfolio Mode), 30p TP / 20p SL."
+#property version   "10.00"
+#property description "v10.00 MT5 Execution-Hardened 24/5 14-Pair M1+M3 Scalping EA (10-Pip Step Trailing SL, Valid-Setup Continuation Re-Entry, Free-Roll Slot Unlock, Multi-Filling FOK/IOC/RETURN, 2-Step Exchange SL/TP, Margin Clamp, Single-Chart 14-Pair Portfolio Mode), 30p TP / 20p SL."
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -39,8 +39,8 @@ enum ENUM_ENTRY_MODE
    MODE_TREND_PULSE = 7  // TrendPulse 24/5 (Snap + Range + M3 EMA21 Pullback)
 };
 
-//--- Inputs: General, 5-Tier Risk & v9.10 Execution Controls
-input bool               InpAutoSymbolPreset        = true;          // Auto-load v9 walk-forward preset by symbol name (14/14 OOS profitable)
+//--- Inputs: General, 5-Tier Risk & v10.00 Execution Controls
+input bool               InpAutoSymbolPreset        = true;          // Auto-load v10 walk-forward preset by symbol name (10/14 OOS profitable)
 input bool               InpUsePresetRisk           = true;          // Use IS-calibrated risk % per symbol when auto-preset is on
 input ENUM_GOLD_PIP_MODE InpGoldPipMode             = GOLD_PIP_010;  // Gold (XAUUSD) pip scale
 input double             InpTakeProfitPips          = 30.0;          // Take Profit (pips)
@@ -63,6 +63,13 @@ input double             InpMaxDailyLossPct         = 4.5;           // Account 
 input bool               InpUseBreakEven            = false;         // Manual Break-Even lock (overridden when InpAutoSymbolPreset=true)
 input double             InpBETriggerPips           = 20.0;          // Break-Even trigger distance (pips)
 input double             InpBELockPips              = 2.0;           // Break-Even profit lock (pips)
+input bool               InpUseTrailingStop         = true;          // Enable 10-pip step trailing stop loss (overridden when InpAutoSymbolPreset=true)
+input double             InpTrailStartPips          = 24.0;          // Profit trigger to start trailing SL (pips)
+input double             InpTrailDistancePips       = 10.0;          // Trailing SL distance behind profit milestone (pips)
+input double             InpTrailStepPips           = 10.0;          // Profit step per trailing SL move (pips)
+input bool               InpTrailExtendTP           = false;         // Extend TP dynamically on 10-pip runner steps
+input bool               InpUseValidSetupReEntry    = true;          // Re-enter when MTF setup remains valid after profit/trail lock
+input int                InpReEntryWindowBarsM1     = 90;            // Post-profit continuation re-entry window (M1 bars)
 input int                InpSlippagePoints          = 20;            // Max slippage deviation (points)
 input ulong              InpMagicNumber             = 20261224;      // Magic Number
 input bool               InpShowHUD                 = true;          // Show On-Chart Status HUD
@@ -106,7 +113,7 @@ input double             InpM1_MinBodyRatio         = 0.00;          // M1 min c
 input double             InpM1_MaxRangePips         = 16.0;          // M1 max single-bar shock range (pips, 0 = off)
 input bool               InpM1_RequireMicroBreak    = false;         // M1 require close break beyond bar[2] high/low
 
-//--- Inputs: v9.10 Compatibility, Multi-Symbol Portfolio & Execution Diagnostics
+//--- Inputs: v10.00 Compatibility, Multi-Symbol Portfolio & Execution Diagnostics
 input string             InpPresetTargetSymbol      = "";            // Target symbol for manual .set (auto-switches if chart symbol differs)
 input bool               InpPortfolioAll14Pairs     = false;         // Trade ALL 14 pairs from this single M1 chart (MT5 Multi-Symbol Mode)
 input bool               InpBrokerExecutionSelfTest = false;         // Open & immediately close 1 min-lot trade on start to verify broker execution
@@ -124,6 +131,13 @@ struct ActiveConfig
    bool useBreakEven;
    double beTriggerPips;
    double beLockPips;
+   bool useTrailing;
+   double trailStartPips;
+   double trailDistPips;
+   double trailStepPips;
+   bool trailExtendTp;
+   bool useReEntry;
+   int reEntryWindowBars;
    double defaultMaxSpreadPips;
    double maxSpreadPips;
    int m30Fast, m30Slow;
@@ -156,6 +170,11 @@ struct SymbolContext
    datetime lastM3BarTime;
    datetime lastEntryTime;
    datetime lastExitTime;
+   datetime initServerTime;
+   ulong lastProcessedDeal;
+   datetime lastProfitExitTime;
+   int lastProfitDir;
+   int reEntryChain;
    bool testerSpreadChecked;
    bool permWarned;
    // Diagnostics
@@ -167,6 +186,8 @@ struct SymbolContext
    long cntSignals;
    long cntOrdersOk;
    long cntOrdersFail;
+   long cntTrailMods;
+   long cntReEntries;
    uint lastRetcode;
    string lastRetDesc;
    string lastBias;
@@ -349,6 +370,13 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
    cfg.useBreakEven         = InpUseBreakEven;
    cfg.beTriggerPips        = InpBETriggerPips;
    cfg.beLockPips           = InpBELockPips;
+   cfg.useTrailing          = InpUseTrailingStop;
+   cfg.trailStartPips       = InpTrailStartPips;
+   cfg.trailDistPips        = InpTrailDistancePips;
+   cfg.trailStepPips        = InpTrailStepPips;
+   cfg.trailExtendTp        = InpTrailExtendTP;
+   cfg.useReEntry           = InpUseValidSetupReEntry;
+   cfg.reEntryWindowBars    = InpReEntryWindowBarsM1;
    cfg.defaultMaxSpreadPips = IsGoldSymbol(sym) ? ((InpGoldPipMode == GOLD_PIP_001) ? 65.0 : 6.5) : 4.5;
    cfg.maxSpreadPips        = cfg.defaultMaxSpreadPips;
    cfg.m30Fast              = InpM30_EmaFast;
@@ -386,7 +414,7 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       if(StringLen(nt) > 0 && StringFind(u, nt) < 0)
       {
          autoPreset = true;
-         PrintFormat("[Apex v9.10] Cross-symbol .set guard: preset target '%s' != chart '%s' -> auto-loading %s preset.",
+         PrintFormat("[Apex v10.00] Cross-symbol .set guard: preset target '%s' != chart '%s' -> auto-loading %s preset.",
                      InpPresetTargetSymbol, sym, sym);
       }
    }
@@ -394,17 +422,19 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
    bool matched = false;
    if(autoPreset)
    {
-      // v9.0 24/5 Shrinkage Risk-Parity 14-Pair Walk-Forward Frozen Presets (rollover-safe defaultMaxSpreadPips)
+      // v10.00 24/5 10p Step-Trail + Continuation Re-Entry 14-Pair Frozen Presets (IS: 2022-2024 | OOS 2025-26: 4069t +3704p | 10/14 OOS)
       if(StringFind(u, "EURUSD") >= 0)
       {
          matched = true;
-         cfg.presetName           = "EURUSD v9.10 (1268t | +942p | PF 1.08 | OOS+148p | BE18/2.0)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.28;
+         cfg.presetName           = "EURUSD v10.00 (1300t | +862p | PF 1.07 | OOS-84p | BE18/2.0 TR24/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.39;
          cfg.defaultMaxSpreadPips = 4.5;
          cfg.entryMode            = MODE_WICKSNAP;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 2; cfg.minSpacingBars = 5; cfg.minSlotDistPips = 3.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = true; cfg.beTriggerPips = 18.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 24.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.42;
@@ -417,13 +447,15 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "GBPUSD") >= 0)
       {
          matched = true;
-         cfg.presetName           = "GBPUSD v9.10 (739t | +962p | PF 1.15 | OOS+232p | BE17/2.0)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.40;
+         cfg.presetName           = "GBPUSD v10.00 (733t | +1158p | PF 1.15 | OOS+76p | NoBE TR24/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.54;
          cfg.defaultMaxSpreadPips = 4.5;
          cfg.entryMode            = MODE_CALMSNAP;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 2; cfg.minSpacingBars = 4; cfg.minSlotDistPips = 3.5; cfg.evalEveryM1 = true;
-         cfg.useBreakEven         = true; cfg.beTriggerPips = 17.0; cfg.beLockPips = 2.0;
+         cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 24.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 50; cfg.m30Slow = 200; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 20; cfg.m15Slow = 80; cfg.m15TolAtr = 0.25;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.45;
@@ -436,20 +468,22 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "USDJPY") >= 0)
       {
          matched = true;
-         cfg.presetName           = "USDJPY v9.10 (567t | +1710p | PF 1.28 | OOS+440p | NoBE)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.62;
+         cfg.presetName           = "USDJPY v10.00 (463t | +1442p | PF 1.41 | OOS+492p | BE15/1.5 TR28/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.70;
          cfg.defaultMaxSpreadPips = 4.5;
          cfg.entryMode            = MODE_CALMSNAP;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
-         cfg.maxPositions         = 2; cfg.minSpacingBars = 5; cfg.minSlotDistPips = 3.5; cfg.evalEveryM1 = true;
-         cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
-         cfg.m30Fast = 12; cfg.m30Slow = 48; cfg.m30MinSlope = 0.00;
-         cfg.m15Fast = 8; cfg.m15Slow = 32; cfg.m15TolAtr = 0.25;
+         cfg.maxPositions         = 3; cfg.minSpacingBars = 3; cfg.minSlotDistPips = 2.5; cfg.evalEveryM1 = true;
+         cfg.useBreakEven         = true; cfg.beTriggerPips = 15.0; cfg.beLockPips = 1.5;
+         cfg.useTrailing          = true; cfg.trailStartPips = 28.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
+         cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
+         cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.25;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.45;
          cfg.m3MinAtr = 0.60; cfg.m3MaxAtr = 4.50; cfg.m3MaxAtrBps = 0.00;
-         cfg.m3StretchAtr = 1.10; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 33.0;
+         cfg.m3StretchAtr = 1.40; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 36.0;
          cfg.m3Donchian = 20; cfg.m3MaxBoxAtr = 3.50;
-         cfg.rangeMaxEr = 0.24; cfg.rangeStretchAtr = 1.30; cfg.rangeTrendGuard = true;
+         cfg.rangeMaxEr = 0.24; cfg.rangeStretchAtr = 1.60; cfg.rangeTrendGuard = true;
          cfg.m1MinBody = 0.00; cfg.m1MaxRangePips = 16.0; cfg.m1MicroBreak = false;
       }
       else if(IsGoldSymbol(u))
@@ -457,32 +491,36 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
          matched = true;
          cfg.presetName           = (InpGoldPipMode == GOLD_PIP_001)
                                     ? "XAUUSD $0.01-pip (Warning: spread eats 60% of TP!)"
-                                    : "XAUUSD v9.10 (490t | +574p | PF 1.13 | OOS+26p | BE16/2.0)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.29;
+                                    : "XAUUSD v10.00 (377t | +458p | PF 1.13 | OOS+78p | BE16/2.0 TR28/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.33;
          cfg.defaultMaxSpreadPips = (InpGoldPipMode == GOLD_PIP_001) ? 65.0 : 6.5;
          cfg.entryMode            = MODE_CALMSNAP;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 3; cfg.minSpacingBars = 4; cfg.minSlotDistPips = 4.0; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = true; cfg.beTriggerPips = 16.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 28.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.42;
          cfg.m3MinAtr = 1.00; cfg.m3MaxAtr = 7.80; cfg.m3MaxAtrBps = 4.30;
-         cfg.m3StretchAtr = 1.00; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 38.0;
+         cfg.m3StretchAtr = 1.10; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 38.0;
          cfg.m3Donchian = 20; cfg.m3MaxBoxAtr = 3.50;
-         cfg.rangeMaxEr = 0.24; cfg.rangeStretchAtr = 1.20; cfg.rangeTrendGuard = true;
+         cfg.rangeMaxEr = 0.24; cfg.rangeStretchAtr = 1.30; cfg.rangeTrendGuard = true;
          cfg.m1MinBody = 0.00; cfg.m1MaxRangePips = 18.0; cfg.m1MicroBreak = false;
       }
       else if(StringFind(u, "AUDUSD") >= 0)
       {
          matched = true;
-         cfg.presetName           = "AUDUSD v9.10 (242t | +558p | PF 1.29 | OOS+312p | BE15/1.5)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.37;
+         cfg.presetName           = "AUDUSD v10.00 (270t | +622p | PF 1.29 | OOS+378p | BE15/1.5 TR28/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.40;
          cfg.defaultMaxSpreadPips = 4.5;
          cfg.entryMode            = MODE_SNAP_RANGE;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 2; cfg.minSpacingBars = 5; cfg.minSlotDistPips = 3.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = true; cfg.beTriggerPips = 15.0; cfg.beLockPips = 1.5;
+         cfg.useTrailing          = true; cfg.trailStartPips = 28.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.42;
@@ -495,32 +533,36 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "USDCAD") >= 0)
       {
          matched = true;
-         cfg.presetName           = "USDCAD v9.10 (1285t | +3200p | PF 1.23 | OOS+1630p | NoBE)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.38;
+         cfg.presetName           = "USDCAD v10.00 (1034t | +2174p | PF 1.20 | OOS+970p | NoBE TR26/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.46;
          cfg.defaultMaxSpreadPips = 4.5;
-         cfg.entryMode            = MODE_CALMSNAP;
+         cfg.entryMode            = MODE_WICK_RANGE;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
-         cfg.maxPositions         = 3; cfg.minSpacingBars = 3; cfg.minSlotDistPips = 2.5; cfg.evalEveryM1 = true;
+         cfg.maxPositions         = 4; cfg.minSpacingBars = 2; cfg.minSlotDistPips = 2.0; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 26.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 12; cfg.m30Slow = 48; cfg.m30MinSlope = 0.00;
-         cfg.m15Fast = 8; cfg.m15Slow = 32; cfg.m15TolAtr = 0.25;
-         cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.44;
+         cfg.m15Fast = 8; cfg.m15Slow = 32; cfg.m15TolAtr = 0.00;
+         cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.52;
          cfg.m3MinAtr = 0.40; cfg.m3MaxAtr = 3.60; cfg.m3MaxAtrBps = 0.00;
-         cfg.m3StretchAtr = 0.95; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 36.0;
+         cfg.m3StretchAtr = 1.65; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 36.0;
          cfg.m3Donchian = 20; cfg.m3MaxBoxAtr = 3.50;
-         cfg.rangeMaxEr = 0.26; cfg.rangeStretchAtr = 1.10; cfg.rangeTrendGuard = true;
+         cfg.rangeMaxEr = 0.26; cfg.rangeStretchAtr = 1.80; cfg.rangeTrendGuard = true;
          cfg.m1MinBody = 0.00; cfg.m1MaxRangePips = 16.0; cfg.m1MicroBreak = false;
       }
       else if(StringFind(u, "USDCHF") >= 0)
       {
          matched = true;
-         cfg.presetName           = "USDCHF v9.10 (807t | +1460p | PF 1.16 | OOS+500p | NoBE)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.35;
+         cfg.presetName           = "USDCHF v10.00 (834t | +1374p | PF 1.15 | OOS+456p | NoBE TR28/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.38;
          cfg.defaultMaxSpreadPips = 4.5;
          cfg.entryMode            = MODE_SNAP_RANGE;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 2; cfg.minSpacingBars = 4; cfg.minSlotDistPips = 3.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 28.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.25;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.45;
@@ -533,32 +575,36 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "NZDUSD") >= 0)
       {
          matched = true;
-         cfg.presetName           = "NZDUSD v9.10 (404t | +1101p | PF 1.38 | OOS+107p | BE14/1.5)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.67;
-         cfg.defaultMaxSpreadPips = 4.5;
+         cfg.presetName           = "NZDUSD v10.00 (354t | +843p | PF 1.33 | OOS-11p | BE14/1.5 TR26/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.72;
+         cfg.defaultMaxSpreadPips = 5.0;
          cfg.entryMode            = MODE_CALMSNAP;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 2; cfg.minSpacingBars = 5; cfg.minSlotDistPips = 3.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = true; cfg.beTriggerPips = 14.0; cfg.beLockPips = 1.5;
+         cfg.useTrailing          = true; cfg.trailStartPips = 26.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 50; cfg.m30Slow = 200; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 20; cfg.m15Slow = 80; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.42;
          cfg.m3MinAtr = 0.30; cfg.m3MaxAtr = 3.40; cfg.m3MaxAtrBps = 0.00;
-         cfg.m3StretchAtr = 1.60; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 33.0;
+         cfg.m3StretchAtr = 1.70; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 33.0;
          cfg.m3Donchian = 20; cfg.m3MaxBoxAtr = 3.50;
-         cfg.rangeMaxEr = 0.22; cfg.rangeStretchAtr = 1.85; cfg.rangeTrendGuard = true;
+         cfg.rangeMaxEr = 0.22; cfg.rangeStretchAtr = 1.95; cfg.rangeTrendGuard = true;
          cfg.m1MinBody = 0.00; cfg.m1MaxRangePips = 12.0; cfg.m1MicroBreak = false;
       }
       else if(StringFind(u, "EURJPY") >= 0)
       {
          matched = true;
-         cfg.presetName           = "EURJPY v9.10 (847t | +2510p | PF 1.27 | OOS+850p | NoBE)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.67;
+         cfg.presetName           = "EURJPY v10.00 (853t | +2180p | PF 1.25 | OOS+794p | NoBE TR26/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.68;
          cfg.defaultMaxSpreadPips = 5.0;
-         cfg.entryMode            = MODE_SNAP_RANGE;
+         cfg.entryMode            = MODE_CALMSNAP;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 3; cfg.minSpacingBars = 3; cfg.minSlotDistPips = 2.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 26.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.25;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 1.00;
@@ -571,13 +617,15 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "GBPJPY") >= 0)
       {
          matched = true;
-         cfg.presetName           = "GBPJPY v9.10 (1001t | +2930p | PF 1.27 | OOS+1500p | NoBE)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.49;
+         cfg.presetName           = "GBPJPY v10.00 (999t | +2558p | PF 1.24 | OOS+1178p | NoBE TR28/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.53;
          cfg.defaultMaxSpreadPips = 5.0;
          cfg.entryMode            = MODE_SNAP_RANGE;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 3; cfg.minSpacingBars = 3; cfg.minSlotDistPips = 2.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 28.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.58;
@@ -590,32 +638,36 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "AUDJPY") >= 0)
       {
          matched = true;
-         cfg.presetName           = "AUDJPY v9.10 (1255t | +2414p | PF 1.24 | OOS+1290p | BE16/2.0)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.43;
+         cfg.presetName           = "AUDJPY v10.00 (2182t | +3116p | PF 1.13 | OOS+914p | NoBE TR26/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.52;
          cfg.defaultMaxSpreadPips = 5.0;
          cfg.entryMode            = MODE_WICK_RANGE;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 3; cfg.minSpacingBars = 3; cfg.minSlotDistPips = 2.5; cfg.evalEveryM1 = true;
-         cfg.useBreakEven         = true; cfg.beTriggerPips = 16.0; cfg.beLockPips = 2.0;
+         cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 26.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 12; cfg.m30Slow = 48; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 8; cfg.m15Slow = 32; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.45;
          cfg.m3MinAtr = 0.60; cfg.m3MaxAtr = 5.50; cfg.m3MaxAtrBps = 0.00;
-         cfg.m3StretchAtr = 1.65; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 36.0;
+         cfg.m3StretchAtr = 1.35; cfg.m3MaxStretchAtr = 3.20; cfg.m3RsiExtreme = 41.0;
          cfg.m3Donchian = 20; cfg.m3MaxBoxAtr = 3.50;
-         cfg.rangeMaxEr = 0.26; cfg.rangeStretchAtr = 1.80; cfg.rangeTrendGuard = true;
+         cfg.rangeMaxEr = 0.26; cfg.rangeStretchAtr = 1.50; cfg.rangeTrendGuard = true;
          cfg.m1MinBody = 0.00; cfg.m1MaxRangePips = 16.0; cfg.m1MicroBreak = false;
       }
       else if(StringFind(u, "CADJPY") >= 0)
       {
          matched = true;
-         cfg.presetName           = "CADJPY v9.10 (616t | +930p | PF 1.13 | OOS+270p | NoBE)";
+         cfg.presetName           = "CADJPY v10.00 (628t | +800p | PF 1.11 | OOS+224p | NoBE TR28/10)";
          if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.32;
          cfg.defaultMaxSpreadPips = 5.0;
          cfg.entryMode            = MODE_SNAP_RANGE;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 2; cfg.minSpacingBars = 4; cfg.minSlotDistPips = 3.0; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 28.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 24; cfg.m30Slow = 96; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 12; cfg.m15Slow = 48; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 1.00;
@@ -628,13 +680,15 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "EURGBP") >= 0)
       {
          matched = true;
-         cfg.presetName           = "EURGBP v9.10 (360t | +309p | PF 1.11 | OOS+34p | BE14/1.5)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.27;
+         cfg.presetName           = "EURGBP v10.00 (400t | +340p | PF 1.11 | OOS-6p | BE14/1.5 TR24/10)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.34;
          cfg.defaultMaxSpreadPips = 5.0;
          cfg.entryMode            = MODE_CALMSNAP;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 2; cfg.minSpacingBars = 5; cfg.minSlotDistPips = 3.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = true; cfg.beTriggerPips = 14.0; cfg.beLockPips = 1.5;
+         cfg.useTrailing          = true; cfg.trailStartPips = 24.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 50; cfg.m30Slow = 200; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 20; cfg.m15Slow = 80; cfg.m15TolAtr = 0.00;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.42;
@@ -647,13 +701,15 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       else if(StringFind(u, "EURCHF") >= 0)
       {
          matched = true;
-         cfg.presetName           = "EURCHF v9.10 (412t | +510p | PF 1.11 | OOS+110p | NoBE)";
-         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.25;
+         cfg.presetName           = "EURCHF v10.00 (430t | +322p | PF 1.07 | OOS-164p | NoBE TR26/10+Ext)";
+         if(InpUsePresetRisk || InpPortfolioAll14Pairs) cfg.riskPct = 1.31;
          cfg.defaultMaxSpreadPips = 5.0;
          cfg.entryMode            = MODE_SNAP_RANGE;
          cfg.sessStartUtc         = 0; cfg.sessEndUtc = 24; cfg.cooldownBars = 0;
          cfg.maxPositions         = 3; cfg.minSpacingBars = 3; cfg.minSlotDistPips = 2.5; cfg.evalEveryM1 = true;
          cfg.useBreakEven         = false; cfg.beTriggerPips = 20.0; cfg.beLockPips = 2.0;
+         cfg.useTrailing          = true; cfg.trailStartPips = 26.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = true;
+         cfg.useReEntry           = true; cfg.reEntryWindowBars = 90;
          cfg.m30Fast = 50; cfg.m30Slow = 200; cfg.m30MinSlope = 0.00;
          cfg.m15Fast = 20; cfg.m15Slow = 80; cfg.m15TolAtr = 0.25;
          cfg.m15MinEr = 0.28; cfg.m15MaxEr = 0.42;
@@ -678,7 +734,9 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
          cfg.m3StretchAtr = 1.10; cfg.m3MaxStretchAtr = 4.00; cfg.m3RsiExtreme = 39.0;
          cfg.rangeMaxEr = 0.30; cfg.rangeStretchAtr = 1.30; cfg.rangeTrendGuard = true;
          cfg.m1MaxRangePips = 0.0;
-         PrintFormat("[Apex v9.10] '%s' not in 14 canonical pairs -> enabling adaptive 12 bps ATR fallback.", sym);
+         cfg.useTrailing = true; cfg.trailStartPips = 24.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
+         cfg.useReEntry = true; cfg.reEntryWindowBars = 90;
+         PrintFormat("[Apex v10.00] '%s' not in 14 canonical pairs -> enabling adaptive 12 bps ATR fallback.", sym);
       }
    }
 
@@ -770,11 +828,14 @@ int CountAccountOpenTrades()
    return total;
 }
 
-void InspectOpenSlotsForSymbol(const string sym, int &openCount, int &openDir, double candidatePrice, double minDistPrice, bool &tooClose)
+void InspectOpenSlotsForSymbol(const string sym, int &openCount, int &riskOpenCount, int &openDir, double candidatePrice, double minDistPrice, bool &tooClose)
 {
-   openCount = 0;
-   openDir   = 0;
-   tooClose  = false;
+   openCount     = 0;
+   riskOpenCount = 0;
+   openDir       = 0;
+   tooClose      = false;
+   double pt = SymbolInfoDouble(sym, SYMBOL_POINT);
+   if(pt <= 0.0) pt = 0.00001;
    for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
       ulong ticket = PositionGetTicket(i);
@@ -783,24 +844,67 @@ void InspectOpenSlotsForSymbol(const string sym, int &openCount, int &openDir, d
          (ulong)PositionGetInteger(POSITION_MAGIC) != InpMagicNumber)
          continue;
       openCount++;
-      long ptype = PositionGetInteger(POSITION_TYPE);
+      long ptype    = PositionGetInteger(POSITION_TYPE);
+      double openPx = PositionGetDouble(POSITION_PRICE_OPEN);
+      double sl     = PositionGetDouble(POSITION_SL);
       openDir = (ptype == POSITION_TYPE_BUY) ? 1 : -1;
+      bool lockedRf = (ptype == POSITION_TYPE_BUY)
+                      ? (sl > openPx + 0.1 * pt)
+                      : (sl > 0.0 && sl < openPx - 0.1 * pt);
+      if(!lockedRf)
+         riskOpenCount++;
       if(minDistPrice > 0.0 && candidatePrice > 0.0)
       {
-         double openPx = PositionGetDouble(POSITION_PRICE_OPEN);
          if(MathAbs(candidatePrice - openPx) < minDistPrice)
             tooClose = true;
       }
    }
 }
 
-void ManageBreakEvenForSymbol(const SymbolContext &ctx)
+void SyncClosedDealHistory(SymbolContext &ctx, datetime m1BarOpen)
 {
-   if(!ctx.cfg.useBreakEven) return;
+   if(!HistorySelect(ctx.initServerTime - 60, TimeCurrent() + 60))
+      return;
+   int total = HistoryDealsTotal();
+   for(int i = 0; i < total; i++)
+   {
+      ulong ticket = HistoryDealGetTicket(i);
+      if(ticket == 0 || ticket <= ctx.lastProcessedDeal) continue;
+      if((ulong)HistoryDealGetInteger(ticket, DEAL_MAGIC) != InpMagicNumber) continue;
+      if(HistoryDealGetString(ticket, DEAL_SYMBOL) != ctx.sym) continue;
+      long entry = HistoryDealGetInteger(ticket, DEAL_ENTRY);
+      if(entry != DEAL_ENTRY_OUT && entry != DEAL_ENTRY_OUT_BY) continue;
+      datetime dealTime = (datetime)HistoryDealGetInteger(ticket, DEAL_TIME);
+      if(dealTime < ctx.initServerTime) continue;
+
+      ctx.lastProcessedDeal = ticket;
+      ctx.lastExitTime = m1BarOpen;
+      long dtype = HistoryDealGetInteger(ticket, DEAL_TYPE);
+      int closedDir = (dtype == DEAL_TYPE_SELL) ? 1 : ((dtype == DEAL_TYPE_BUY) ? -1 : 0);
+      double netPnl = HistoryDealGetDouble(ticket, DEAL_PROFIT)
+                    + HistoryDealGetDouble(ticket, DEAL_SWAP)
+                    + HistoryDealGetDouble(ticket, DEAL_COMMISSION);
+      if(netPnl > 0.0 && closedDir != 0)
+      {
+         ctx.lastProfitExitTime = m1BarOpen;
+         ctx.lastProfitDir = closedDir;
+      }
+      else
+      {
+         ctx.lastProfitExitTime = 0;
+         ctx.lastProfitDir = 0;
+         ctx.reEntryChain = 0;
+      }
+   }
+}
+
+void ManageTrailingAndBreakEvenForSymbol(SymbolContext &ctx)
+{
+   if(!ctx.cfg.useTrailing && !ctx.cfg.useBreakEven) return;
    double bid = SymbolInfoDouble(ctx.sym, SYMBOL_BID);
    double ask = SymbolInfoDouble(ctx.sym, SYMBOL_ASK);
    double pt  = SymbolInfoDouble(ctx.sym, SYMBOL_POINT);
-   if(bid <= 0.0 || ask <= 0.0 || pt <= 0.0) return;
+   if(bid <= 0.0 || ask <= 0.0 || pt <= 0.0 || ctx.pipSize <= 0.0) return;
    double stopsDist = (double)MathMax(SymbolInfoInteger(ctx.sym, SYMBOL_TRADE_STOPS_LEVEL),
                                       SymbolInfoInteger(ctx.sym, SYMBOL_TRADE_FREEZE_LEVEL)) * pt;
 
@@ -816,20 +920,79 @@ void ManageBreakEvenForSymbol(const SymbolContext &ctx)
       double open = PositionGetDouble(POSITION_PRICE_OPEN);
       double sl   = PositionGetDouble(POSITION_SL);
       double tp   = PositionGetDouble(POSITION_TP);
+      bool trailedNow = false;
 
-      if(ptype == POSITION_TYPE_BUY)
+      if(ctx.cfg.useTrailing && ctx.cfg.trailStartPips > 0.0 && ctx.cfg.trailDistPips > 0.0)
       {
-         double trig  = open + ctx.cfg.beTriggerPips * ctx.pipSize;
-         double newSl = NormalizeToTick(ctx.sym, open + ctx.cfg.beLockPips * ctx.pipSize);
-         if(bid >= trig && sl < newSl - pt && (bid - newSl) >= stopsDist)
-            g_trade.PositionModify(ticket, newSl, tp);
+         double stepP = (ctx.cfg.trailStepPips > 0.1) ? ctx.cfg.trailStepPips : 10.0;
+         if(ptype == POSITION_TYPE_BUY)
+         {
+            double favPips = (bid - open) / ctx.pipSize;
+            if(favPips >= ctx.cfg.trailStartPips - 1e-9)
+            {
+               double steps = MathFloor((favPips - ctx.cfg.trailStartPips + 1e-9) / stepP);
+               double milestone = ctx.cfg.trailStartPips + steps * stepP;
+               double lockPips = MathMax(1.0, milestone - ctx.cfg.trailDistPips);
+               double candSl = NormalizeToTick(ctx.sym, open + lockPips * ctx.pipSize);
+               double candTp = tp;
+               if(ctx.cfg.trailExtendTp)
+               {
+                  double extTp = NormalizeToTick(ctx.sym, open + MathMax(InpTakeProfitPips, milestone + InpTakeProfitPips) * ctx.pipSize);
+                  if(tp <= 0.0 || extTp > tp + 0.5 * pt) candTp = extTp;
+               }
+               bool slUp = (candSl > sl + 0.5 * pt && (bid - candSl) >= stopsDist);
+               bool tpUp = (ctx.cfg.trailExtendTp && candTp > tp + 0.5 * pt && (candTp - ask) >= stopsDist);
+               if(slUp || tpUp)
+               {
+                  if(g_trade.PositionModify(ticket, (slUp ? candSl : sl), (tpUp ? candTp : tp)))
+                     ctx.cntTrailMods++;
+               }
+               trailedNow = (sl > open + 0.5 * pt || slUp);
+            }
+         }
+         else if(ptype == POSITION_TYPE_SELL)
+         {
+            double favPips = (open - ask) / ctx.pipSize;
+            if(favPips >= ctx.cfg.trailStartPips - 1e-9)
+            {
+               double steps = MathFloor((favPips - ctx.cfg.trailStartPips + 1e-9) / stepP);
+               double milestone = ctx.cfg.trailStartPips + steps * stepP;
+               double lockPips = MathMax(1.0, milestone - ctx.cfg.trailDistPips);
+               double candSl = NormalizeToTick(ctx.sym, open - lockPips * ctx.pipSize);
+               double candTp = tp;
+               if(ctx.cfg.trailExtendTp)
+               {
+                  double extTp = NormalizeToTick(ctx.sym, open - MathMax(InpTakeProfitPips, milestone + InpTakeProfitPips) * ctx.pipSize);
+                  if(tp <= 0.0 || extTp < tp - 0.5 * pt) candTp = extTp;
+               }
+               bool slDn = ((sl == 0.0 || candSl < sl - 0.5 * pt) && (candSl - ask) >= stopsDist);
+               bool tpDn = (ctx.cfg.trailExtendTp && (tp == 0.0 || candTp < tp - 0.5 * pt) && (bid - candTp) >= stopsDist);
+               if(slDn || tpDn)
+               {
+                  if(g_trade.PositionModify(ticket, (slDn ? candSl : sl), (tpDn ? candTp : tp)))
+                     ctx.cntTrailMods++;
+               }
+               trailedNow = ((sl > 0.0 && sl < open - 0.5 * pt) || slDn);
+            }
+         }
       }
-      else if(ptype == POSITION_TYPE_SELL)
+
+      if(ctx.cfg.useBreakEven && !trailedNow)
       {
-         double trig  = open - ctx.cfg.beTriggerPips * ctx.pipSize;
-         double newSl = NormalizeToTick(ctx.sym, open - ctx.cfg.beLockPips * ctx.pipSize);
-         if(ask <= trig && (sl == 0.0 || sl > newSl + pt) && (newSl - ask) >= stopsDist)
-            g_trade.PositionModify(ticket, newSl, tp);
+         if(ptype == POSITION_TYPE_BUY)
+         {
+            double trig  = open + ctx.cfg.beTriggerPips * ctx.pipSize;
+            double newSl = NormalizeToTick(ctx.sym, open + ctx.cfg.beLockPips * ctx.pipSize);
+            if(bid >= trig && sl < newSl - 0.5 * pt && (bid - newSl) >= stopsDist)
+               g_trade.PositionModify(ticket, newSl, tp);
+         }
+         else if(ptype == POSITION_TYPE_SELL)
+         {
+            double trig  = open - ctx.cfg.beTriggerPips * ctx.pipSize;
+            double newSl = NormalizeToTick(ctx.sym, open - ctx.cfg.beLockPips * ctx.pipSize);
+            if(ask <= trig && (sl == 0.0 || sl > newSl + 0.5 * pt) && (newSl - ask) >= stopsDist)
+               g_trade.PositionModify(ticket, newSl, tp);
+         }
       }
    }
 }
@@ -948,7 +1111,7 @@ double CalculateLotSizeForSymbol(const SymbolContext &ctx, ENUM_ORDER_TYPE order
       {
          double clampedLots = MathFloor((lots * (marginBudget / marginReq)) / lotStep) * lotStep;
          clampedLots = MathMax(minLot, MathMin(maxLot, clampedLots));
-         PrintFormat("[Apex v9.10] %s Margin clamp: %.2f -> %.2f lots (req=%.2f > budget=%.2f free=%.2f)",
+         PrintFormat("[Apex v10.00] %s Margin clamp: %.2f -> %.2f lots (req=%.2f > budget=%.2f free=%.2f)",
                      ctx.sym, lots, clampedLots, marginReq, marginBudget, freeMargin);
          lots = clampedLots;
       }
@@ -1012,7 +1175,7 @@ bool CheckTradingPermissions(SymbolContext &ctx)
    {
       if(!ctx.permWarned)
       {
-         PrintFormat("[Apex v9.10] TRADING BLOCKED on %s: %s", ctx.sym, reason);
+         PrintFormat("[Apex v10.00] TRADING BLOCKED on %s: %s", ctx.sym, reason);
          ctx.permWarned = true;
       }
       g_lastStatus = reason;
@@ -1074,12 +1237,12 @@ bool ExecuteMarketOrder(SymbolContext &ctx, int sig, double slPipsIn, double tpP
    double tpDist = tpPipsIn * ctx.pipSize;
    if(slDist < minStopDist)
    {
-      PrintFormat("[Apex v9.10] %s Stops auto-widen: SL %.5f -> %.5f (broker stops/freeze)", ctx.sym, slDist, minStopDist);
+      PrintFormat("[Apex v10.00] %s Stops auto-widen: SL %.5f -> %.5f (broker stops/freeze)", ctx.sym, slDist, minStopDist);
       slDist = minStopDist;
    }
    if(tpDist < minStopDist)
    {
-      PrintFormat("[Apex v9.10] %s Stops auto-widen: TP %.5f -> %.5f (broker stops/freeze)", ctx.sym, tpDist, minStopDist);
+      PrintFormat("[Apex v10.00] %s Stops auto-widen: TP %.5f -> %.5f (broker stops/freeze)", ctx.sym, tpDist, minStopDist);
       tpDist = minStopDist;
    }
 
@@ -1145,7 +1308,7 @@ bool ExecuteMarketOrder(SymbolContext &ctx, int sig, double slPipsIn, double tpP
    if(!ok)
    {
       ctx.cntOrdersFail++;
-      PrintFormat("[Apex v9.10] ORDER FAIL %s %s %.2f lots | retcode=%u (%s) | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f | freeMargin=%.2f",
+      PrintFormat("[Apex v10.00] ORDER FAIL %s %s %.2f lots | retcode=%u (%s) | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f | freeMargin=%.2f",
                   ctx.sym, (sig == 1 ? "BUY" : "SELL"), lots, rc, rcDesc, (int)usedFill,
                   (ask - bid) / ctx.pipSize, sl, tp, AccountInfoDouble(ACCOUNT_MARGIN_FREE));
       g_lastStatus = StringFormat("Order Error %u: %s", rc, rcDesc);
@@ -1157,13 +1320,13 @@ bool ExecuteMarketOrder(SymbolContext &ctx, int sig, double slPipsIn, double tpP
    {
       if(!g_trade.PositionModify(outPosTicket, sl, tp))
       {
-         PrintFormat("[Apex v9.10] WARN 2-step SL/TP modify failed on %s ticket #%I64u | retcode=%u (%s)",
+         PrintFormat("[Apex v10.00] WARN 2-step SL/TP modify failed on %s ticket #%I64u | retcode=%u (%s)",
                      ctx.sym, outPosTicket, g_trade.ResultRetcode(), g_trade.ResultRetcodeDescription());
       }
    }
 
    ctx.cntOrdersOk++;
-   PrintFormat("[Apex v9.10] ORDER OK %s %s %.2f lots | ticket=#%I64u | mode=%s | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f",
+   PrintFormat("[Apex v10.00] ORDER OK %s %s %.2f lots | ticket=#%I64u | mode=%s | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f",
                ctx.sym, (sig == 1 ? "BUY" : "SELL"), lots, outPosTicket,
                (usedTwoStep ? "2-step" : "1-step"), (int)usedFill, (ask - bid) / ctx.pipSize, sl, tp);
    return true;
@@ -1179,13 +1342,14 @@ void UpdateHUD(int acctOpen, double todayPct)
    double hReinv = 0.0, hCap = 0.0; string hTier = ""; ResolveRiskTier(hReinv, hCap, hTier);
 
    string tfWarn = (_Period != PERIOD_M1) ? (" [Chart " + EnumToString(_Period) + " -> Recommend M1]") : "";
-   lines[0] = "APEX MTF SCALPER v9.10 (MT5 • Execution-Hardened)" + tfWarn;
+   lines[0] = "APEX MTF SCALPER v10.00 (MT5 • 10p Step-Trail + Re-Entry)" + tfWarn;
 
    if(g_ctxCount == 1)
    {
       lines[1] = "Preset: " + g_ctx[0].cfg.presetName;
-      lines[2] = StringFormat("TP/SL: %.1fp/%.1fp | Risk: %.2f%% | Tier: %s (%.0f%%) | BE: %s",
-                              InpTakeProfitPips, InpStopLossPips, g_ctx[0].cfg.riskPct, hTier, hReinv, g_ctx[0].cfg.useBreakEven ? "ON" : "OFF");
+      lines[2] = StringFormat("TP/SL: %.1fp/%.1fp | Risk: %.2f%% | %s (%.0f%%) | BE:%s TR:%s RE:%s",
+                              InpTakeProfitPips, InpStopLossPips, g_ctx[0].cfg.riskPct, hTier, hReinv,
+                              g_ctx[0].cfg.useBreakEven ? "ON" : "OFF", g_ctx[0].cfg.useTrailing ? "ON" : "OFF", g_ctx[0].cfg.useReEntry ? "ON" : "OFF");
       lines[3] = StringFormat("Acct Slots: %d/%d | Sym Cap: %d | Dist >= %.1fp | Eval: %s",
                               acctOpen, InpMaxAccountOpenTrades, g_ctx[0].cfg.maxPositions, g_ctx[0].cfg.minSlotDistPips, g_ctx[0].cfg.evalEveryM1 ? "Every M1" : "Fresh M3");
       lines[4] = StringFormat("Today PnL: %+.2f%% (LossCap %.1f%% | Target %.1f%%)", todayPct, InpMaxDailyLossPct, InpDailyProfitTargetPct);
@@ -1195,26 +1359,27 @@ void UpdateHUD(int acctOpen, double todayPct)
       lines[6] = StringFormat("M15 ER(10): %.2f | Stretch: %.2f-%.2fx | RGuard: %s",
                               g_ctx[0].lastEr, g_ctx[0].cfg.m3StretchAtr, g_ctx[0].cfg.m3MaxStretchAtr, g_ctx[0].cfg.rangeTrendGuard ? "ON" : "OFF");
       lines[7] = "Macro Bias: " + g_ctx[0].lastBias;
-      lines[8] = StringFormat("Diag: Bars=%I64d Sync=%I64d SpBlk=%I64d AtrBlk=%I64d Sig=%I64d OK=%I64d Fail=%I64d",
-                              g_ctx[0].cntBars, g_ctx[0].cntSyncWait, g_ctx[0].cntSpreadBlock, g_ctx[0].cntAtrBlock,
-                              g_ctx[0].cntSignals, g_ctx[0].cntOrdersOk, g_ctx[0].cntOrdersFail);
+      lines[8] = StringFormat("Diag: Bars=%I64d SpBlk=%I64d Sig=%I64d OK=%I64d Fail=%I64d Trail=%I64d ReEnt=%I64d",
+                              g_ctx[0].cntBars, g_ctx[0].cntSpreadBlock, g_ctx[0].cntSignals,
+                              g_ctx[0].cntOrdersOk, g_ctx[0].cntOrdersFail, g_ctx[0].cntTrailMods, g_ctx[0].cntReEntries);
    }
    else
    {
-      long totBars = 0, totSync = 0, totSp = 0, totAtr = 0, totSig = 0, totOk = 0, totFail = 0;
+      long totBars = 0, totSync = 0, totSp = 0, totAtr = 0, totSig = 0, totOk = 0, totFail = 0, totTr = 0, totRe = 0;
       for(int i = 0; i < g_ctxCount; i++)
       {
          totBars += g_ctx[i].cntBars; totSync += g_ctx[i].cntSyncWait;
          totSp += g_ctx[i].cntSpreadBlock; totAtr += g_ctx[i].cntAtrBlock;
          totSig += g_ctx[i].cntSignals; totOk += g_ctx[i].cntOrdersOk; totFail += g_ctx[i].cntOrdersFail;
+         totTr += g_ctx[i].cntTrailMods; totRe += g_ctx[i].cntReEntries;
       }
       lines[1] = StringFormat("Portfolio 14-Pair Mode: %d/14 Active Symbols | Tier: %s (%.0f%%)", g_ctxCount, hTier, hReinv);
-      lines[2] = StringFormat("TP/SL: %.1fp/%.1fp | Shrinkage Risk-Parity 1.25%%-1.67%% | Acct Cap: %d", InpTakeProfitPips, InpStopLossPips, InpMaxAccountOpenTrades);
+      lines[2] = StringFormat("TP/SL: %.1fp/%.1fp | Risk-Parity 1.31%%-1.72%% | Acct Cap: %d", InpTakeProfitPips, InpStopLossPips, InpMaxAccountOpenTrades);
       lines[3] = StringFormat("Open Account Slots: %d/%d | Daily Loss Cap: %.1f%% | Target: %.1f%%", acctOpen, InpMaxAccountOpenTrades, InpMaxDailyLossPct, InpDailyProfitTargetPct);
       lines[4] = StringFormat("Today PnL: %+.2f%% | Equity: %.2f | Free Margin: %.2f", todayPct, AccountInfoDouble(ACCOUNT_EQUITY), AccountInfoDouble(ACCOUNT_MARGIN_FREE));
       lines[5] = StringFormat("Chart (%s): Spread=%.2fp (cap %.1fp) | ATR=%.2fp", g_ctx[0].sym, g_ctx[0].lastSpreadPips, g_ctx[0].cfg.maxSpreadPips, g_ctx[0].lastAtrPips);
       lines[6] = StringFormat("Multi-Symbol Totals: Bars=%I64d | SyncWait=%I64d | SpreadBlk=%I64d", totBars, totSync, totSp);
-      lines[7] = StringFormat("Signals=%I64d | Orders OK=%I64d | Fail=%I64d | AtrBlk=%I64d", totSig, totOk, totFail, totAtr);
+      lines[7] = StringFormat("Sig=%I64d OK=%I64d Fail=%I64d AtrBlk=%I64d Trail=%I64d ReEnt=%I64d", totSig, totOk, totFail, totAtr, totTr, totRe);
       lines[8] = "Chart Bias: " + g_ctx[0].lastBias;
    }
    lines[9] = "Status: " + g_lastStatus;
@@ -1262,9 +1427,10 @@ bool InitContext(SymbolContext &ctx, const string sym)
    ctx.hM1Rsi   = iRSI(sym, PERIOD_M1, 9, PRICE_CLOSE);
 
    ctx.lastM1BarTime = 0; ctx.lastM3BarTime = 0; ctx.lastEntryTime = 0; ctx.lastExitTime = 0;
+   ctx.initServerTime = TimeCurrent(); ctx.lastProcessedDeal = 0; ctx.lastProfitExitTime = 0; ctx.lastProfitDir = 0; ctx.reEntryChain = 0;
    ctx.testerSpreadChecked = false; ctx.permWarned = false;
    ctx.cntBars = 0; ctx.cntSyncWait = 0; ctx.cntSpreadBlock = 0; ctx.cntAtrBlock = 0; ctx.cntShockBlock = 0;
-   ctx.cntSignals = 0; ctx.cntOrdersOk = 0; ctx.cntOrdersFail = 0;
+   ctx.cntSignals = 0; ctx.cntOrdersOk = 0; ctx.cntOrdersFail = 0; ctx.cntTrailMods = 0; ctx.cntReEntries = 0;
    ctx.lastRetcode = 0; ctx.lastRetDesc = ""; ctx.lastBias = "Syncing...";
    ctx.lastSpreadPips = 0.0; ctx.lastAtrPips = 0.0; ctx.lastMaxAtrCap = ctx.cfg.m3MaxAtr; ctx.lastEr = 0.0;
 
@@ -1274,7 +1440,7 @@ bool InitContext(SymbolContext &ctx, const string sym)
       ctx.hM3Rsi   == INVALID_HANDLE || ctx.hM3Slow  == INVALID_HANDLE ||
       ctx.hM1Rsi   == INVALID_HANDLE)
    {
-      PrintFormat("[Apex v9.10] Failed to create indicator handles for %s (err=%d).", sym, GetLastError());
+      PrintFormat("[Apex v10.00] Failed to create indicator handles for %s (err=%d).", sym, GetLastError());
       return false;
    }
    return true;
@@ -1287,7 +1453,7 @@ int OnInit()
    g_trade.SetTypeFillingBySymbol(_Symbol);
 
    if(_Period != PERIOD_M1)
-      PrintFormat("[Apex v9.10] WARNING: Chart timeframe is %s! Attach/run Strategy Tester on PERIOD_M1 for exact backtest parity.", EnumToString(_Period));
+      PrintFormat("[Apex v10.00] WARNING: Chart timeframe is %s! Attach/run Strategy Tester on PERIOD_M1 for exact backtest parity.", EnumToString(_Period));
 
    ArrayResize(g_ctx, 0);
    g_ctxCount = 0;
@@ -1300,7 +1466,7 @@ int OnInit()
          string resolved = ResolveBrokerSymbol(g_canonSymbols[i]);
          if(StringLen(resolved) == 0)
          {
-            PrintFormat("[Apex v9.10] Portfolio skip: canonical pair %s not found on broker.", g_canonSymbols[i]);
+            PrintFormat("[Apex v10.00] Portfolio skip: canonical pair %s not found on broker.", g_canonSymbols[i]);
             continue;
          }
          // Avoid duplicates
@@ -1314,7 +1480,7 @@ int OnInit()
       ArrayResize(g_ctx, g_ctxCount);
       if(g_ctxCount == 0)
       {
-         Print("[Apex v9.10] Portfolio mode failed to initialize any symbols; falling back to chart symbol.");
+         Print("[Apex v10.00] Portfolio mode failed to initialize any symbols; falling back to chart symbol.");
          ArrayResize(g_ctx, 1);
          if(!InitContext(g_ctx[0], _Symbol)) return INIT_FAILED;
          g_ctxCount = 1;
@@ -1339,7 +1505,7 @@ int OnInit()
    }
 
    g_lastStatus = StringFormat("Ready (%d symbol%s active)", g_ctxCount, (g_ctxCount > 1 ? "s" : ""));
-   PrintFormat("[Apex v9.10] Initialized | Symbols=%d | Primary=%s | Preset=%s | Risk=%.2f%% | MaxSpread=%.1fp (Inp=%.1f) | Base=%.2f | ExecMode=%d | FillMask=%d | PipSize=%.5f",
+   PrintFormat("[Apex v10.00] Initialized | Symbols=%d | Primary=%s | Preset=%s | Risk=%.2f%% | MaxSpread=%.1fp (Inp=%.1f) | Base=%.2f | ExecMode=%d | FillMask=%d | PipSize=%.5f",
                g_ctxCount, g_ctx[0].sym, g_ctx[0].cfg.presetName, g_ctx[0].cfg.riskPct, g_ctx[0].cfg.maxSpreadPips, InpMaxSpreadPips,
                g_baseCapital, (int)SymbolInfoInteger(g_ctx[0].sym, SYMBOL_TRADE_EXECUTION_MODE),
                (int)SymbolInfoInteger(g_ctx[0].sym, SYMBOL_FILLING_MODE), g_ctx[0].pipSize);
@@ -1350,13 +1516,14 @@ void OnDeinit(const int reason)
 {
    if(g_timerActive) { EventKillTimer(); g_timerActive = false; }
 
-   PrintFormat("=== [Apex v9.10] Diagnostic Summary (reason=%d, symbols=%d) ===", reason, g_ctxCount);
+   PrintFormat("=== [Apex v10.00] Diagnostic Summary (reason=%d, symbols=%d) ===", reason, g_ctxCount);
    for(int i = 0; i < g_ctxCount; i++)
    {
-      PrintFormat("  %s | Bars=%I64d SyncWait=%I64d SpreadBlk=%I64d AtrBlk=%I64d ShockBlk=%I64d Signals=%I64d OrdersOK=%I64d OrdersFail=%I64d LastRC=%u (%s)",
+      PrintFormat("  %s | Bars=%I64d SyncWait=%I64d SpreadBlk=%I64d AtrBlk=%I64d ShockBlk=%I64d Signals=%I64d OrdersOK=%I64d OrdersFail=%I64d TrailMods=%I64d ReEntry=%I64d LastRC=%u (%s)",
                   g_ctx[i].sym, g_ctx[i].cntBars, g_ctx[i].cntSyncWait, g_ctx[i].cntSpreadBlock,
                   g_ctx[i].cntAtrBlock, g_ctx[i].cntShockBlock, g_ctx[i].cntSignals,
-                  g_ctx[i].cntOrdersOk, g_ctx[i].cntOrdersFail, g_ctx[i].lastRetcode, g_ctx[i].lastRetDesc);
+                  g_ctx[i].cntOrdersOk, g_ctx[i].cntOrdersFail, g_ctx[i].cntTrailMods, g_ctx[i].cntReEntries,
+                  g_ctx[i].lastRetcode, g_ctx[i].lastRetDesc);
       if(g_ctx[i].hM30Fast != INVALID_HANDLE) IndicatorRelease(g_ctx[i].hM30Fast);
       if(g_ctx[i].hM30Slow != INVALID_HANDLE) IndicatorRelease(g_ctx[i].hM30Slow);
       if(g_ctx[i].hM15Fast != INVALID_HANDLE) IndicatorRelease(g_ctx[i].hM15Fast);
@@ -1396,7 +1563,7 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
       {
          double initSpreadPips = spreadPips;
          double adapted = MathMin(25.0, initSpreadPips * 1.25);
-         PrintFormat("[Apex v9.10] TESTER SPREAD AUTO-ADAPT %s: initial spread %.2fp > auto cap %.2fp -> raised cap to %.2fp (Tip: use fixed 6-15 pts ECN spread in Tester for realistic results).",
+         PrintFormat("[Apex v10.00] TESTER SPREAD AUTO-ADAPT %s: initial spread %.2fp > auto cap %.2fp -> raised cap to %.2fp (Tip: use fixed 6-15 pts ECN spread in Tester for realistic results).",
                      ctx.sym, initSpreadPips, ctx.cfg.maxSpreadPips, adapted);
          ctx.cfg.maxSpreadPips = adapted;
       }
@@ -1439,6 +1606,7 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
    // All MTF data ready -> lock this M1 bar now
    ctx.lastM1BarTime = m1BarOpen;
    ctx.cntBars++;
+   SyncClosedDealHistory(ctx, m1BarOpen);
 
    double m3AtrPips = m3Atr / ctx.pipSize;
    double m3C       = iClose(ctx.sym, PERIOD_M3, s3);
@@ -1454,11 +1622,18 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
    ctx.lastBias      = (m30Ef > m30Es) ? StringFormat("BULLISH (M30 EMA%d>%d)", ctx.cfg.m30Fast, ctx.cfg.m30Slow)
                        : ((m30Ef < m30Es) ? StringFormat("BEARISH (M30 EMA%d<%d)", ctx.cfg.m30Fast, ctx.cfg.m30Slow) : "NEUTRAL");
 
-   int openCount = 0, openDir = 0;
+   int openCount = 0, riskOpenCount = 0, openDir = 0;
    bool dummyClose = false;
-   InspectOpenSlotsForSymbol(ctx.sym, openCount, openDir, 0.0, 0.0, dummyClose);
+   InspectOpenSlotsForSymbol(ctx.sym, openCount, riskOpenCount, openDir, 0.0, 0.0, dummyClose);
    int acctOpen = CountAccountOpenTrades();
    if(openCount == 0 && ctx.lastExitTime == 0) ctx.lastExitTime = m1BarOpen - 86400;
+
+   int baseMaxPos = ctx.cfg.maxPositions;
+   bool allOpenRf = (openCount > 0 && riskOpenCount == 0);
+   int effMaxPos = (ctx.cfg.useReEntry && allOpenRf) ? MathMin(8, baseMaxPos + 1) : baseMaxPos;
+   int reWin = (ctx.cfg.reEntryWindowBars > 0) ? ctx.cfg.reEntryWindowBars : 90;
+   bool inReEntryWindow = (ctx.cfg.useReEntry && ctx.reEntryChain < 2) &&
+                          (allOpenRf || (openCount == 0 && ctx.lastProfitExitTime > 0 && (int)((m1BarOpen - ctx.lastProfitExitTime) / 60) <= reWin));
 
    datetime closedM3Time = iTime(ctx.sym, PERIOD_M3, s3);
    if(!ctx.cfg.evalEveryM1)
@@ -1467,7 +1642,7 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
       ctx.lastM3BarTime = closedM3Time;
    }
 
-   if(openCount >= ctx.cfg.maxPositions) { g_lastStatus = "Max Symbol Slots Filled"; return; }
+   if(openCount >= effMaxPos || riskOpenCount >= baseMaxPos) { g_lastStatus = "Max Symbol Slots Filled"; return; }
    if(InpMaxAccountOpenTrades > 0 && acctOpen >= InpMaxAccountOpenTrades) { g_lastStatus = "Max Account Slots Filled"; return; }
    if(gmt.day_of_week == 6 || (gmt.day_of_week == 5 && gmt.hour >= 21)) { g_lastStatus = "Weekend Rollover Guard"; return; }
    if(!IsInUtcSession(gmt.hour, ctx.cfg.sessStartUtc, ctx.cfg.sessEndUtc)) { g_lastStatus = "Outside Session UTC"; return; }
@@ -1477,8 +1652,9 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
       g_lastStatus = StringFormat("Spread Guard (%s %.2fp > %.1fp)", ctx.sym, spreadPips, ctx.cfg.maxSpreadPips);
       return;
    }
-   if(ctx.lastEntryTime > 0 && (int)((m1BarOpen - ctx.lastEntryTime) / 60) < ctx.cfg.minSpacingBars) { g_lastStatus = "Slot Spacing Active"; return; }
-   if(openCount == 0 && ctx.cfg.cooldownBars > 0 && ctx.lastExitTime > 0 && (int)((m1BarOpen - ctx.lastExitTime) / 60) < ctx.cfg.cooldownBars) { g_lastStatus = "Cooldown Active"; return; }
+   int reqSpacing = inReEntryWindow ? 1 : ctx.cfg.minSpacingBars;
+   if(ctx.lastEntryTime > 0 && (int)((m1BarOpen - ctx.lastEntryTime) / 60) < reqSpacing) { g_lastStatus = "Slot Spacing Active"; return; }
+   if(openCount == 0 && !inReEntryWindow && ctx.cfg.cooldownBars > 0 && ctx.lastExitTime > 0 && (int)((m1BarOpen - ctx.lastExitTime) / 60) < ctx.cfg.cooldownBars) { g_lastStatus = "Cooldown Active"; return; }
 
    if(InpMaxDailyLossPct > 0.0 && g_dayStartEquity > 0.0 && dailyPnl <= -g_dayStartEquity * (InpMaxDailyLossPct / 100.0))
    { g_lastStatus = "Daily Loss Breaker Tripped"; return; }
@@ -1674,6 +1850,57 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
       }
    }
 
+   bool usedReEntryPrivilege = inReEntryWindow &&
+      ((allOpenRf && openCount >= baseMaxPos) || (ctx.lastEntryTime > 0 && (int)((m1BarOpen - ctx.lastEntryTime) / 60) < ctx.cfg.minSpacingBars));
+   if(sig != 0 && usedReEntryPrivilege)
+      setupTag = "ReEntry";
+
+   // 6. Valid-Setup Continuation Re-Entry (only after profitable exit or while all open slots are risk-free)
+   if(sig == 0 && inReEntryWindow && m15Atr > 0.0)
+   {
+      int allowDir = (openCount > 0) ? openDir : ctx.lastProfitDir;
+      double zRe   = ctx.cfg.m3StretchAtr * 0.85;
+      double zrRe  = ctx.cfg.rangeStretchAtr * 0.85;
+      double rsiRe = ctx.cfg.m3RsiExtreme + 2.0;
+
+      if(allowDir == 1 && m3C > m3O && m1Bull)
+      {
+         if(m30Ef > m30Es && m30SlopePips >= ctx.cfg.m30MinSlope &&
+            m15Ef >= m15Es - ctx.cfg.m15TolAtr * m15Atr &&
+            m15Er <= ctx.cfg.m15MaxEr &&
+            m3L < m15Ef - zRe * m15Atr &&
+            (ctx.cfg.m3MaxStretchAtr <= 0.0 || m3C >= m15Ef - ctx.cfg.m3MaxStretchAtr * m15Atr) &&
+            m3Rsi <= rsiRe)
+         { sig = 1; setupTag = "ReEntry"; }
+         else if((ctx.cfg.entryMode == MODE_SNAP_RANGE || ctx.cfg.entryMode == MODE_ALLWEATHER ||
+                  ctx.cfg.entryMode == MODE_WICK_RANGE || ctx.cfg.entryMode == MODE_TREND_PULSE) &&
+                 m15Er <= ctx.cfg.rangeMaxEr &&
+                 (!ctx.cfg.rangeTrendGuard || (m30Ef >= m30Es - 0.25 * m15Atr && m30SlopePips >= -0.30)) &&
+                 m3L < m15Ef - zrRe * m15Atr &&
+                 (ctx.cfg.m3MaxStretchAtr <= 0.0 || m3C >= m15Ef - ctx.cfg.m3MaxStretchAtr * m15Atr) &&
+                 m3Rsi <= rsiRe)
+         { sig = 1; setupTag = "ReEntry"; }
+      }
+      else if(allowDir == -1 && m3C < m3O && m1Bear)
+      {
+         if(m30Ef < m30Es && m30SlopePips <= -ctx.cfg.m30MinSlope &&
+            m15Ef <= m15Es + ctx.cfg.m15TolAtr * m15Atr &&
+            m15Er <= ctx.cfg.m15MaxEr &&
+            m3H > m15Ef + zRe * m15Atr &&
+            (ctx.cfg.m3MaxStretchAtr <= 0.0 || m3C <= m15Ef + ctx.cfg.m3MaxStretchAtr * m15Atr) &&
+            m3Rsi >= (100.0 - rsiRe))
+         { sig = -1; setupTag = "ReEntry"; }
+         else if((ctx.cfg.entryMode == MODE_SNAP_RANGE || ctx.cfg.entryMode == MODE_ALLWEATHER ||
+                  ctx.cfg.entryMode == MODE_WICK_RANGE || ctx.cfg.entryMode == MODE_TREND_PULSE) &&
+                 m15Er <= ctx.cfg.rangeMaxEr &&
+                 (!ctx.cfg.rangeTrendGuard || (m30Ef <= m30Es + 0.25 * m15Atr && m30SlopePips <= 0.30)) &&
+                 m3H > m15Ef + zrRe * m15Atr &&
+                 (ctx.cfg.m3MaxStretchAtr <= 0.0 || m3C <= m15Ef + ctx.cfg.m3MaxStretchAtr * m15Atr) &&
+                 m3Rsi >= (100.0 - rsiRe))
+         { sig = -1; setupTag = "ReEntry"; }
+      }
+   }
+
    if(sig == 0)
    {
       g_lastStatus = "Scanning 24/5 M1/M3/M15/M30";
@@ -1682,9 +1909,12 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
 
    ctx.cntSignals++;
    double entryRef = (sig == 1) ? ask : bid;
+   double effMinDistPips = (setupTag == "ReEntry") ? (ctx.cfg.minSlotDistPips * 0.70) : ctx.cfg.minSlotDistPips;
    bool tooClose = false;
-   InspectOpenSlotsForSymbol(ctx.sym, openCount, openDir, entryRef, ctx.cfg.minSlotDistPips * ctx.pipSize, tooClose);
-   if(openCount >= ctx.cfg.maxPositions || (openCount > 0 && openDir != sig) || tooClose)
+   InspectOpenSlotsForSymbol(ctx.sym, openCount, riskOpenCount, openDir, entryRef, effMinDistPips * ctx.pipSize, tooClose);
+   allOpenRf = (openCount > 0 && riskOpenCount == 0);
+   effMaxPos = (ctx.cfg.useReEntry && allOpenRf) ? MathMin(8, baseMaxPos + 1) : baseMaxPos;
+   if(openCount >= effMaxPos || riskOpenCount >= baseMaxPos || (openCount > 0 && openDir != sig) || tooClose)
    {
       g_lastStatus = (openCount > 0 && openDir != sig) ? "Blocked Opposing Slot" : "Slot Spacing/Cap Guard";
       return;
@@ -1692,12 +1922,14 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
 
    ulong posTicket = 0;
    double usedLots = 0.0;
-   string comment = "ApexMTFv91_" + setupTag;
+   string comment = "ApexMTFv10_" + setupTag;
    if(ExecuteMarketOrder(ctx, sig, InpStopLossPips, InpTakeProfitPips, comment, 0.0, posTicket, usedLots))
    {
       ctx.lastEntryTime = m1BarOpen;
       ctx.lastExitTime  = m1BarOpen;
-      g_lastStatus = StringFormat("%s Slot %d/%d %s %.2f (%s)", ctx.sym, openCount + 1, ctx.cfg.maxPositions, (sig == 1 ? "BUY" : "SELL"), usedLots, setupTag);
+      if(setupTag == "ReEntry") { ctx.reEntryChain++; ctx.cntReEntries++; }
+      else { ctx.reEntryChain = 0; }
+      g_lastStatus = StringFormat("%s Slot %d/%d %s %.2f (%s)", ctx.sym, openCount + 1, effMaxPos, (sig == 1 ? "BUY" : "SELL"), usedLots, setupTag);
    }
 }
 
@@ -1732,21 +1964,21 @@ void ProcessCycle()
       if(minLot <= 0.0) minLot = 0.01;
       ulong stTicket = 0; double stLots = 0.0;
       g_selfTestDone = true;
-      if(ExecuteMarketOrder(g_ctx[0], 1, InpStopLossPips, InpTakeProfitPips, "ApexMTFv91_SelfTest", minLot, stTicket, stLots))
+      if(ExecuteMarketOrder(g_ctx[0], 1, InpStopLossPips, InpTakeProfitPips, "ApexMTFv10_SelfTest", minLot, stTicket, stLots))
       {
-         PrintFormat("[Apex v9.10] SELF-TEST PASS: Opened ticket #%I64u (%.2f lots) on %s — closing immediately.", stTicket, stLots, g_ctx[0].sym);
+         PrintFormat("[Apex v10.00] SELF-TEST PASS: Opened ticket #%I64u (%.2f lots) on %s — closing immediately.", stTicket, stLots, g_ctx[0].sym);
          if(stTicket > 0) g_trade.PositionClose(stTicket);
          g_lastStatus = "Broker Self-Test PASSED";
       }
       else
       {
-         PrintFormat("[Apex v9.10] SELF-TEST FAIL on %s — check retcode above!", g_ctx[0].sym);
+         PrintFormat("[Apex v10.00] SELF-TEST FAIL on %s — check retcode above!", g_ctx[0].sym);
       }
    }
 
-   // Intra-tick Break-Even & optional Floating DD Guard across all active contexts
+   // Intra-tick 10-Pip Step Trailing SL, Break-Even & optional Floating DD Guard across all active contexts
    for(int i = 0; i < g_ctxCount; i++)
-      ManageBreakEvenForSymbol(g_ctx[i]);
+      ManageTrailingAndBreakEvenForSymbol(g_ctx[i]);
 
    if(CheckFloatingEquityGuard(dailyPnl))
    {

@@ -1,7 +1,7 @@
 /*
  * fast_bt.c — High-speed strictly causal multi-timeframe (M1/M3/M15/M30) scalping backtest engine.
  *
- * Strategy Architecture (Apex MTF Scalper v9 — 24/5 Shrinkage Risk-Parity 5-Tier Multi-Slot Edition):
+ * Strategy Architecture (Apex MTF Scalper v10 — 10-Pip Step Trailing Stop + Valid-Setup Continuation Re-Entry):
  *   - Mode 0 (CalmSnap): Macro M30 + M15 + ER10 anti-waterfall + Calm M3 ATR
  *                        + Value Dislocation + RSI(9) + M3 absorption candle + M1 confirm.
  *   - Mode 1 (ImpulseBO): Macro M30 + M15 strict stack + ER10 trend efficiency
@@ -12,6 +12,7 @@
  *   - Mode 5 (WickSnap): 2-bar closed M3 wick & RSI extreme snapback.
  *   - Mode 6 (Wick+Range): WickSnap + trend-guarded WickRange reversion.
  *   - Mode 7 (TrendPulse): CloseSnap + RangeRevert + active-trend M3 EMA(slow) pullback.
+ *   - v10.0 Upgrade: 10-pip step trailing SL with dynamic runner TP extension + valid-setup continuation re-entry.
  *
  * Compile:
  *   gcc -O3 -Wall -Wextra -shared -fPIC -o research/fast_bt.so research/fast_bt.c -lm
@@ -100,12 +101,21 @@ typedef struct {
     double daily_profit_target_pct;
     double max_risk_dollars;
 
-    /* Strategy selector: 0=Apex MTF v5, 1=Baseline EMA(9/21) M1, 2=Baseline RSI(14) M1, 3=Baseline M1+M15 */
+    /* Strategy selector: 0=Apex MTF v10, 1=Baseline EMA(9/21) M1, 2=Baseline RSI(14) M1, 3=Baseline M1+M15 */
     int32_t strategy_type;
 
     /* Date filter (UTC epoch seconds; 0 = unfiltered) */
     uint32_t start_utc;
     uint32_t end_utc;
+
+    /* v10 10-Pip Step Trailing Stop & Valid-Setup Continuation Re-Entry */
+    int32_t use_trailing;
+    double trail_start_pips;
+    double trail_dist_pips;
+    double trail_step_pips;
+    int32_t trail_extend_tp;
+    int32_t use_reentry;
+    int32_t reentry_window_bars;
 } Params;
 
 typedef struct {
@@ -117,8 +127,8 @@ typedef struct {
     double pips;
     double pnl;
     double equity_after;
-    int32_t exit_reason; /* 0=SL, 1=TP, 2=BE, 3=EOD */
-    int32_t setup_kind;  /* 0=CalmSnap, 1=ImpulseBO, 2=RangeRevert, 3=Baseline, 4=WickSnap, 5=TrendPull */
+    int32_t exit_reason; /* 0=SL, 1=TP, 2=BE, 3=TRAIL, 4=EOD */
+    int32_t setup_kind;  /* 0=CalmSnap, 1=ImpulseBO, 2=RangeRevert, 3=Baseline, 4=WickSnap, 5=TrendPull, 6=ReEntry */
     int32_t hold_bars;
 } TradeRec;
 
@@ -155,6 +165,8 @@ typedef struct {
     int32_t trading_days;
     double daily_return_on_base_pct;
     double avg_daily_equity_pct;
+    int32_t trail_trades;
+    int32_t reentry_trades;
 } Metrics;
 
 static inline void epoch_to_ymd_hw(uint32_t t, int *year, int *month, int *day, int *hour, int *wday) {
@@ -456,6 +468,117 @@ static void ensure_emas(Dataset *ds, const Params *p) {
     }
 }
 
+typedef struct {
+    int active;
+    int dir;
+    int setup;
+    int be_armed;
+    int trailed;
+    int32_t entry_i;
+    uint32_t entry_t;
+    double entry_price;
+    double sl_price;
+    double tp_price;
+    double risk_dollars;
+} Slot;
+
+static inline int eval_slot_bar(
+    Slot *slot, const Params *p, double pip, double inv_pip,
+    double spread, double be_trig, double be_lock,
+    double h, double l, double c,
+    double *out_exit_price, int *out_exit_reason
+) {
+    if (slot->dir == 1) {
+        if (l <= slot->sl_price) {
+            *out_exit_price = slot->sl_price;
+            *out_exit_reason = slot->trailed ? 3 : (slot->be_armed ? 2 : 0);
+            return 1;
+        }
+        if (p->strategy_type == 0 && p->use_trailing && p->trail_start_pips > 0.0 && p->trail_dist_pips > 0.0) {
+            double step_p = p->trail_step_pips > 0.1 ? p->trail_step_pips : 10.0;
+            double max_fav = p->trail_extend_tp ? h : fmin(h, slot->tp_price - 1e-12);
+            double fav_pips = (max_fav - slot->entry_price) * inv_pip;
+            if (fav_pips >= p->trail_start_pips - 1e-9) {
+                double steps = floor((fav_pips - p->trail_start_pips + 1e-9) / step_p);
+                double milestone = p->trail_start_pips + steps * step_p;
+                double lock_pips = fmax(1.0, milestone - p->trail_dist_pips);
+                double cand_sl = slot->entry_price + lock_pips * pip;
+                if (cand_sl > slot->sl_price + 1e-9) {
+                    slot->sl_price = cand_sl;
+                    slot->trailed = 1;
+                }
+                if (p->trail_extend_tp) {
+                    double cand_tp = slot->entry_price + fmax(p->tp_pips, milestone + p->tp_pips) * pip;
+                    if (cand_tp > slot->tp_price + 1e-9) slot->tp_price = cand_tp;
+                }
+            }
+        }
+        if (p->use_be && !slot->be_armed && !slot->trailed && h >= slot->entry_price + be_trig) {
+            double new_sl = slot->entry_price + be_lock;
+            if (new_sl > slot->sl_price) {
+                slot->sl_price = new_sl;
+                slot->be_armed = 1;
+            }
+        }
+        if (h >= slot->tp_price) {
+            *out_exit_price = slot->tp_price;
+            *out_exit_reason = 1;
+            return 1;
+        }
+        if (slot->trailed && c <= slot->sl_price) {
+            *out_exit_price = slot->sl_price;
+            *out_exit_reason = 3;
+            return 1;
+        }
+    } else {
+        double ask_h = h + spread;
+        double ask_l = l + spread;
+        double ask_c = c + spread;
+        if (ask_h >= slot->sl_price) {
+            *out_exit_price = slot->sl_price;
+            *out_exit_reason = slot->trailed ? 3 : (slot->be_armed ? 2 : 0);
+            return 1;
+        }
+        if (p->strategy_type == 0 && p->use_trailing && p->trail_start_pips > 0.0 && p->trail_dist_pips > 0.0) {
+            double step_p = p->trail_step_pips > 0.1 ? p->trail_step_pips : 10.0;
+            double min_fav = p->trail_extend_tp ? ask_l : fmax(ask_l, slot->tp_price + 1e-12);
+            double fav_pips = (slot->entry_price - min_fav) * inv_pip;
+            if (fav_pips >= p->trail_start_pips - 1e-9) {
+                double steps = floor((fav_pips - p->trail_start_pips + 1e-9) / step_p);
+                double milestone = p->trail_start_pips + steps * step_p;
+                double lock_pips = fmax(1.0, milestone - p->trail_dist_pips);
+                double cand_sl = slot->entry_price - lock_pips * pip;
+                if (cand_sl < slot->sl_price - 1e-9) {
+                    slot->sl_price = cand_sl;
+                    slot->trailed = 1;
+                }
+                if (p->trail_extend_tp) {
+                    double cand_tp = slot->entry_price - fmax(p->tp_pips, milestone + p->tp_pips) * pip;
+                    if (cand_tp < slot->tp_price - 1e-9) slot->tp_price = cand_tp;
+                }
+            }
+        }
+        if (p->use_be && !slot->be_armed && !slot->trailed && ask_l <= slot->entry_price - be_trig) {
+            double new_sl = slot->entry_price - be_lock;
+            if (new_sl < slot->sl_price) {
+                slot->sl_price = new_sl;
+                slot->be_armed = 1;
+            }
+        }
+        if (ask_l <= slot->tp_price) {
+            *out_exit_price = slot->tp_price;
+            *out_exit_reason = 1;
+            return 1;
+        }
+        if (slot->trailed && ask_c >= slot->sl_price) {
+            *out_exit_price = slot->sl_price;
+            *out_exit_reason = 3;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trades_buf, int32_t max_trades) {
     Dataset *ds = (Dataset *)ptr;
     ensure_emas(ds, p);
@@ -485,27 +608,18 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
     double year_peak[NUM_YEARS];
     for (int yi = 0; yi < NUM_YEARS; yi++) { year_bal[yi] = p->initial_balance; year_peak[yi] = p->initial_balance; }
 
-    typedef struct {
-        int active;
-        int dir;
-        int setup;
-        int be_armed;
-        int32_t entry_i;
-        uint32_t entry_t;
-        double entry_price;
-        double sl_price;
-        double tp_price;
-        double risk_dollars;
-    } Slot;
+    int base_max_pos = (p->strategy_type == 0) ? p->max_positions : 1;
+    if (base_max_pos < 1) base_max_pos = 1;
+    if (base_max_pos > 8) base_max_pos = 8;
+    int max_slot_cap = (p->strategy_type == 0 && p->use_reentry) ? (base_max_pos + 1) : base_max_pos;
 
-    int eff_max_pos = (p->strategy_type == 0) ? p->max_positions : 1;
-    if (eff_max_pos < 1) eff_max_pos = 1;
-    if (eff_max_pos > 8) eff_max_pos = 8;
-
-    Slot slots[8];
+    Slot slots[12];
     memset(slots, 0, sizeof(slots));
     int32_t last_entry_i = -1000000;
     int32_t last_exit_i = -1000000;
+    int32_t last_prof_exit_i = -999999;
+    int last_prof_dir = 0;
+    int reentry_chain = 0;
     int32_t hour_counts[24];
     memset(hour_counts, 0, sizeof(hour_counts));
 
@@ -544,33 +658,14 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
 
         /* Phase A: Manage Open Slots First (strictly pessimistic SL before TP) */
         int open_count = 0;
+        int risk_open_count = 0;
         int open_dir = 0;
-        for (int s = 0; s < eff_max_pos; s++) {
+        for (int s = 0; s < max_slot_cap; s++) {
             if (!slots[s].active) continue;
-            int exited = 0;
             double exit_price = 0.0;
             int exit_reason = 0;
-            if (slots[s].dir == 1) {
-                if (m1->l[i] <= slots[s].sl_price) {
-                    exited = 1; exit_price = slots[s].sl_price; exit_reason = slots[s].be_armed ? 2 : 0;
-                } else if (m1->h[i] >= slots[s].tp_price) {
-                    exited = 1; exit_price = slots[s].tp_price; exit_reason = 1;
-                } else if (p->use_be && !slots[s].be_armed && m1->h[i] >= slots[s].entry_price + be_trig) {
-                    double new_sl = slots[s].entry_price + be_lock;
-                    if (new_sl > slots[s].sl_price) { slots[s].sl_price = new_sl; slots[s].be_armed = 1; }
-                }
-            } else {
-                double ask_h = m1->h[i] + spread;
-                double ask_l = m1->l[i] + spread;
-                if (ask_h >= slots[s].sl_price) {
-                    exited = 1; exit_price = slots[s].sl_price; exit_reason = slots[s].be_armed ? 2 : 0;
-                } else if (ask_l <= slots[s].tp_price) {
-                    exited = 1; exit_price = slots[s].tp_price; exit_reason = 1;
-                } else if (p->use_be && !slots[s].be_armed && ask_l <= slots[s].entry_price - be_trig) {
-                    double new_sl = slots[s].entry_price - be_lock;
-                    if (new_sl < slots[s].sl_price) { slots[s].sl_price = new_sl; slots[s].be_armed = 1; }
-                }
-            }
+            int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock,
+                                       m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
             if (exited) {
                 double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
                 double pnl = slots[s].risk_dollars * (trade_pips / p->sl_pips);
@@ -590,11 +685,18 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 hour_counts[ds->m1_hour[slots[s].entry_i]]++;
                 if (slots[s].dir == 1) out_m->longs++; else out_m->shorts++;
                 if (exit_reason == 2 && trade_pips >= 0.0 && trade_pips < p->tp_pips * 0.5) out_m->be_trades++;
+                if (exit_reason == 3) out_m->trail_trades++;
+                if (slots[s].setup == 6) out_m->reentry_trades++;
                 if (trade_pips > 0.0) {
                     out_m->wins++; out_m->gross_profit_pips += trade_pips; consec_losses = 0;
+                    last_prof_exit_i = i;
+                    last_prof_dir = slots[s].dir;
                 } else {
                     out_m->losses++; out_m->gross_loss_pips -= trade_pips; consec_losses++;
                     if (consec_losses > max_consec_losses) max_consec_losses = consec_losses;
+                    last_prof_exit_i = -999999;
+                    last_prof_dir = 0;
+                    reentry_chain = 0;
                 }
                 int yi = ds->m1_year[slots[s].entry_i] - 2022;
                 if (yi >= 0 && yi < NUM_YEARS) {
@@ -620,21 +722,32 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
             } else {
                 open_count++;
                 open_dir = slots[s].dir;
+                int locked_rf = (slots[s].dir == 1)
+                    ? (slots[s].sl_price > slots[s].entry_price + 1e-9)
+                    : (slots[s].sl_price < slots[s].entry_price - 1e-9);
+                if (!locked_rf) risk_open_count++;
             }
         }
 
-        /* Phase B: Entry Eligibility Gates */
-        if (open_count >= eff_max_pos) continue;
+        /* Phase B: Entry Eligibility Gates (with v10 risk-free free-roll slot & post-profit re-entry window) */
+        int all_open_rf = (open_count > 0 && risk_open_count == 0);
+        int eff_max_pos = (p->strategy_type == 0 && p->use_reentry && all_open_rf) ? (base_max_pos + 1) : base_max_pos;
+        if (open_count >= eff_max_pos || risk_open_count >= base_max_pos) continue;
 
         int hr = ds->m1_hour[i];
         int wd = ds->m1_wday[i];
         if (wd == 6) continue;
         if (wd == 5 && hr >= 21) continue;
 
+        int re_win = p->reentry_window_bars > 0 ? p->reentry_window_bars : 90;
+        int in_reentry_window = (p->strategy_type == 0 && p->use_reentry && reentry_chain < 2) &&
+            (all_open_rf || (open_count == 0 && (i - last_prof_exit_i) <= re_win));
+
         if (p->strategy_type == 0) {
             if (!is_in_session(hr, p->session_start_utc, p->session_end_utc)) continue;
-            if (i - last_entry_i < p->min_entry_spacing_bars) continue;
-            if (open_count == 0 && p->cooldown_bars > 0 && (i - last_exit_i < p->cooldown_bars)) continue;
+            int req_spacing = in_reentry_window ? 1 : p->min_entry_spacing_bars;
+            if (i - last_entry_i < req_spacing) continue;
+            if (open_count == 0 && !in_reentry_window && p->cooldown_bars > 0 && (i - last_exit_i < p->cooldown_bars)) continue;
             if (p->max_daily_loss_pct > 0.0 && day_start_bal > 0.0 &&
                 day_closed_pnl <= -day_start_bal * (p->max_daily_loss_pct / 100.0)) continue;
             if (p->daily_profit_target_pct > 0.0 && day_start_bal > 0.0 &&
@@ -886,6 +999,60 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                     }
                 }
             }
+
+            int used_reentry_privilege = in_reentry_window &&
+                ((all_open_rf && open_count >= base_max_pos) || ((i - last_entry_i) < p->min_entry_spacing_bars));
+            if (sig != 0 && used_reentry_privilege) {
+                setup_kind = 6;
+            }
+
+            /* 6. Valid-Setup Continuation Re-Entry (only after profitable exit or while all open slots are risk-free) */
+            if (sig == 0 && in_reentry_window && m15_atr > 0.0) {
+                int allow_dir = (open_count > 0) ? open_dir : last_prof_dir;
+                double z_re = p->stretch_atr_m15 * 0.85;
+                double zr_re = p->range_stretch_atr_m15 * 0.85;
+                double rsi_re = p->oversold_rsi_m3 + 2.0;
+                double m3_l = m3->l[i3];
+                double m3_h = m3->h[i3];
+
+                if (allow_dir == 1 && m3_c > m3_o && m1_bull) {
+                    if (m30_ef > m30_es && m30_slope >= p->min_slope_m30_pips &&
+                        m15_ef >= m15_es - p->m15_trend_tol_atr * m15_atr &&
+                        m15_er <= p->max_er_m15 &&
+                        m3_l < m15_ef - z_re * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
+                        m3_rsi <= rsi_re) {
+                        sig = 1;
+                        setup_kind = 6;
+                    } else if ((p->entry_mode == 3 || p->entry_mode == 4 || p->entry_mode == 6 || p->entry_mode == 7) &&
+                               m15_er <= p->range_max_er_m15 &&
+                               (!p->range_trend_guard || (m30_ef >= m30_es - 0.25 * m15_atr && m30_slope >= -0.30)) &&
+                               m3_l < m15_ef - zr_re * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c >= m15_ef - p->max_stretch_atr_m15 * m15_atr) &&
+                               m3_rsi <= rsi_re) {
+                        sig = 1;
+                        setup_kind = 6;
+                    }
+                } else if (allow_dir == -1 && m3_c < m3_o && m1_bear) {
+                    if (m30_ef < m30_es && m30_slope <= -p->min_slope_m30_pips &&
+                        m15_ef <= m15_es + p->m15_trend_tol_atr * m15_atr &&
+                        m15_er <= p->max_er_m15 &&
+                        m3_h > m15_ef + z_re * m15_atr &&
+                        (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
+                        m3_rsi >= (100.0 - rsi_re)) {
+                        sig = -1;
+                        setup_kind = 6;
+                    } else if ((p->entry_mode == 3 || p->entry_mode == 4 || p->entry_mode == 6 || p->entry_mode == 7) &&
+                               m15_er <= p->range_max_er_m15 &&
+                               (!p->range_trend_guard || (m30_ef <= m30_es + 0.25 * m15_atr && m30_slope <= 0.30)) &&
+                               m3_h > m15_ef + zr_re * m15_atr &&
+                               (p->max_stretch_atr_m15 <= 0.0 || m3_c <= m15_ef + p->max_stretch_atr_m15 * m15_atr) &&
+                               m3_rsi >= (100.0 - rsi_re)) {
+                        sig = -1;
+                        setup_kind = 6;
+                    }
+                }
+            }
         }
 
         /* Phase D: Same-Direction & Price-Spacing Guard + Open Slot + Same-Bar Check */
@@ -893,10 +1060,11 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
         if (open_count > 0 && open_dir != sig) continue;
 
         double fill_price = (sig == 1) ? (m1->o[i] + spread + slip) : (m1->o[i] - slip);
-        if (open_count > 0 && p->min_slot_dist_pips > 0.0) {
+        double eff_min_dist = (setup_kind == 6) ? (p->min_slot_dist_pips * 0.70) : p->min_slot_dist_pips;
+        if (open_count > 0 && eff_min_dist > 0.0) {
             int too_close = 0;
-            for (int s = 0; s < eff_max_pos; s++) {
-                if (slots[s].active && fabs(fill_price - slots[s].entry_price) * inv_pip < p->min_slot_dist_pips) {
+            for (int s = 0; s < max_slot_cap; s++) {
+                if (slots[s].active && fabs(fill_price - slots[s].entry_price) * inv_pip < eff_min_dist) {
                     too_close = 1;
                     break;
                 }
@@ -904,15 +1072,18 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
             if (too_close) continue;
         }
 
-        for (int s = 0; s < eff_max_pos; s++) {
+        for (int s = 0; s < max_slot_cap; s++) {
             if (!slots[s].active) {
                 slots[s].active = 1;
                 slots[s].dir = sig;
                 slots[s].setup = setup_kind;
                 slots[s].be_armed = 0;
+                slots[s].trailed = 0;
                 slots[s].entry_i = i;
                 slots[s].entry_t = t;
                 slots[s].entry_price = fill_price;
+                slots[s].sl_price = (sig == 1) ? (fill_price - sl_dist) : (fill_price + sl_dist);
+                slots[s].tp_price = (sig == 1) ? (fill_price + tp_dist) : (fill_price - tp_dist);
                 if (p->strategy_type == 0) {
                     double sizing_bal = balance;
                     if (p->reinvest_pct < 99.999 && balance > p->initial_balance) {
@@ -927,31 +1098,13 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                     slots[s].risk_dollars = balance * (p->risk_pct / 100.0);
                 }
                 last_entry_i = i;
+                if (setup_kind == 6) reentry_chain++;
+                else reentry_chain = 0;
 
-                int exited = 0;
                 double exit_price = 0.0;
                 int exit_reason = 0;
-                if (sig == 1) {
-                    slots[s].sl_price = fill_price - sl_dist;
-                    slots[s].tp_price = fill_price + tp_dist;
-                    if (m1->l[i] <= slots[s].sl_price) { exited = 1; exit_price = slots[s].sl_price; exit_reason = 0; }
-                    else if (m1->h[i] >= slots[s].tp_price) { exited = 1; exit_price = slots[s].tp_price; exit_reason = 1; }
-                    else if (p->use_be && m1->h[i] >= fill_price + be_trig) {
-                        double new_sl = fill_price + be_lock;
-                        if (new_sl > slots[s].sl_price) { slots[s].sl_price = new_sl; slots[s].be_armed = 1; }
-                    }
-                } else {
-                    slots[s].sl_price = fill_price + sl_dist;
-                    slots[s].tp_price = fill_price - tp_dist;
-                    double ask_h = m1->h[i] + spread;
-                    double ask_l = m1->l[i] + spread;
-                    if (ask_h >= slots[s].sl_price) { exited = 1; exit_price = slots[s].sl_price; exit_reason = 0; }
-                    else if (ask_l <= slots[s].tp_price) { exited = 1; exit_price = slots[s].tp_price; exit_reason = 1; }
-                    else if (p->use_be && ask_l <= fill_price - be_trig) {
-                        double new_sl = fill_price - be_lock;
-                        if (new_sl < slots[s].sl_price) { slots[s].sl_price = new_sl; slots[s].be_armed = 1; }
-                    }
-                }
+                int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock,
+                                           m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
 
                 if (exited) {
                     double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
@@ -970,8 +1123,20 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                     out_m->net_pips += trade_pips;
                     hour_counts[ds->m1_hour[i]]++;
                     if (slots[s].dir == 1) out_m->longs++; else out_m->shorts++;
-                    if (trade_pips > 0.0) { out_m->wins++; out_m->gross_profit_pips += trade_pips; consec_losses = 0; }
-                    else { out_m->losses++; out_m->gross_loss_pips -= trade_pips; consec_losses++; if (consec_losses > max_consec_losses) max_consec_losses = consec_losses; }
+                    if (exit_reason == 2 && trade_pips >= 0.0 && trade_pips < p->tp_pips * 0.5) out_m->be_trades++;
+                    if (exit_reason == 3) out_m->trail_trades++;
+                    if (slots[s].setup == 6) out_m->reentry_trades++;
+                    if (trade_pips > 0.0) {
+                        out_m->wins++; out_m->gross_profit_pips += trade_pips; consec_losses = 0;
+                        last_prof_exit_i = i;
+                        last_prof_dir = slots[s].dir;
+                    } else {
+                        out_m->losses++; out_m->gross_loss_pips -= trade_pips; consec_losses++;
+                        if (consec_losses > max_consec_losses) max_consec_losses = consec_losses;
+                        last_prof_exit_i = -999999;
+                        last_prof_dir = 0;
+                        reentry_chain = 0;
+                    }
                     int yi = ds->m1_year[i] - 2022;
                     if (yi >= 0 && yi < NUM_YEARS) {
                         out_m->year_trades[yi]++;

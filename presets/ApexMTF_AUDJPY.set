@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — AUDJPY — TP 35p / SL 26p + Nearest-TP (L=20, r>=0.65)
+; Apex MTF Scalper v11.10 — AUDJPY — TP 35p / SL 26p + Nearest-TP (L=20, r>=0.65)
 ; 5Y: 842t | WR 57.96% | PF 1.29 | Net +2673.9p | OOS 2025-26: +953.7p
 InpAutoSymbolPreset=false
 InpUsePresetTpSl=false
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=20
 InpNearestTPBufferPips=1.0
 InpNearestTPMinRatio=0.65
 InpRiskPercent=0.83
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=35.0

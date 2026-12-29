@@ -845,7 +845,7 @@ def main():
             s13_errs.append("NEAREST_TP_SNAP_MATH_FAIL")
     check(13, "14 Distinct Per-Pair TP/SL + Causal Nearest-TP Parity (MQ5/MQ4)", s13_ok, len(s13_errs), s13_errs)
 
-    # S14: 10K/20K/35K/50K Cent & $50K Standard Account Presets + 70-Input Parity + Min-Lot Guard
+    # S14: 10K/20K/35K/50K Cent & $50K Standard + v8-Turbo Account Presets + 71-Input Parity + Min-Lot Guard
     s14_errs = []
     s14_ok = 0
     mq4_inputs = {
@@ -854,18 +854,33 @@ def main():
     }
     if not mq5_info["has_cent_and_minlot_guard"] or "IsMinLotRiskOvershootMt4(" not in src4:
         s14_errs.append("MISSING_CENT_OR_MINLOT_GUARD")
-    if len(mq5_info["inputs"]) != 70 or set(mq5_info["inputs"].keys()) != set(mq4_inputs.keys()):
+    if "TIER_TURBO_V8" not in src or "TIER_TURBO_V8" not in src4 or "InpRiskMultiplier" not in mq5_info["inputs"]:
+        s14_errs.append("MISSING_TURBO_V8_OR_RISK_MULT")
+    if len(mq5_info["inputs"]) != 71 or set(mq5_info["inputs"].keys()) != set(mq4_inputs.keys()):
         s14_errs.append(f"MQ5_MQ4_INPUT_MISMATCH({len(mq5_info['inputs'])}vs{len(mq4_inputs)})")
     if set(server_set.keys()) != set(mq5_info["inputs"].keys()):
         s14_errs.append("SERVER_SET_INPUT_MISMATCH")
+    for fn_all in sorted(os.listdir(PRESETS_DIR)):
+        if not fn_all.endswith(".set"):
+            continue
+        fp_all = os.path.join(PRESETS_DIR, fn_all)
+        with open(fp_all, "rb") as fb:
+            raw_b = fb.read()
+        if b"\r\n" not in raw_b:
+            s14_errs.append(f"NOT_CRLF_{fn_all}")
+        kv_all = parse_set_file(fp_all)
+        if set(kv_all.keys()) != set(mq5_info["inputs"].keys()):
+            s14_errs.append(f"KEYS_71_{fn_all}({len(kv_all)})")
     expected_accts = [
-        ("ApexMTF_Account_10K_Cent_100USD.set", 10000.0, 6, 0.0),
-        ("ApexMTF_Account_20K_Cent_200USD.set", 20000.0, 6, 0.0),
-        ("ApexMTF_Account_35K_Cent_350USD.set", 35000.0, 6, 0.0),
-        ("ApexMTF_Account_50K_Cent_500USD.set", 50000.0, 6, 0.0),
-        ("ApexMTF_Account_50K_Standard_USD.set", 50000.0, 0, 20000.0),
+        ("ApexMTF_Account_10K_Cent_100USD.set", 10000.0, 6, 35.0, 1.00, 0.0, "true"),
+        ("ApexMTF_Account_20K_Cent_200USD.set", 20000.0, 6, 35.0, 1.00, 0.0, "true"),
+        ("ApexMTF_Account_35K_Cent_350USD.set", 35000.0, 6, 35.0, 1.00, 0.0, "true"),
+        ("ApexMTF_Account_50K_Cent_500USD.set", 50000.0, 6, 35.0, 1.00, 0.0, "true"),
+        ("ApexMTF_Account_50K_Standard_USD.set", 50000.0, 0, 35.0, 1.00, 20000.0, "true"),
+        ("ApexMTF_Account_10K_Cent_v8Turbo.set", 10000.0, 7, 100.0, 1.85, 0.0, "true"),
+        ("ApexMTF_Tier7_v8Turbo_3408pctDay.set", 0.0, 7, 100.0, 1.85, 0.0, "false"),
     ]
-    for fname, exp_cap, exp_tier, exp_max_risk in expected_accts:
+    for fname, exp_cap, exp_tier, exp_reinv, exp_mult, exp_max_risk, exp_port in expected_accts:
         fpath = os.path.join(PRESETS_DIR, fname)
         if not os.path.exists(fpath):
             s14_errs.append(f"MISSING_{fname}")
@@ -876,14 +891,20 @@ def main():
         elif (
             abs(float(kv["InpBaseCapital"]) - exp_cap) > 0.1
             or int(kv["InpRiskTier"]) != exp_tier
-            or abs(float(kv["InpProfitReinvestPct"]) - 35.0) > 0.1
+            or abs(float(kv["InpProfitReinvestPct"]) - exp_reinv) > 0.1
+            or abs(float(kv["InpRiskMultiplier"]) - exp_mult) > 0.01
             or abs(float(kv["InpMaxRiskDollars"]) - exp_max_risk) > 0.1
             or kv["InpUsePresetTpSl"] != "true"
-            or kv["InpPortfolioAll14Pairs"] != "true"
+            or kv["InpPortfolioAll14Pairs"] != exp_port
         ):
             s14_errs.append(f"VALUES_{fname}")
         else:
             s14_ok += 1
+    turbo_rep = rep.get("portfolio", {}).get("tiers", {}).get("turboV8", {})
+    if float(turbo_rep.get("avgDailyProfitPct", 0.0)) < 2588.72 or float(turbo_rep.get("maxDdPct", 99.0)) >= 77.76:
+        s14_errs.append("TURBO_V8_REPORT_TIER_INVALID")
+    else:
+        s14_ok += 1
     # Verify Min-Lot Risk Overshoot Guard:
     # 1) $100 USD accidentally attached to 100k-unit standard EURUSD: 0.01 lot = $0.10/pip -> 21p SL = $2.10 loss > 1.85 * ($100 * 0.73% = $0.73 -> $1.35) -> CAPPED TO 1 SLOT
     std_min_loss_usd = 0.01 * 100000.0 * (21.0 * 0.0001)  # $2.10
@@ -895,7 +916,7 @@ def main():
         s14_ok += 1
     else:
         s14_errs.append("MINLOT_OVERSHOOT_MATH_FAIL")
-    check(14, "10K-50K Cent/USD Account Presets + 70-Input Parity + MinLot Guard", s14_ok, len(s14_errs), s14_errs)
+    check(14, "10K-50K Cent/USD + v8-Turbo Presets + 71-Input Parity + MinLot Guard", s14_ok, len(s14_errs), s14_errs)
 
     passed_n = sum(results)
     print(f"\nSUMMARY ({args.mode}): {passed_n}/{len(results)} scenarios passed.")

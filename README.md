@@ -1,46 +1,51 @@
-# Apex MTF Scalper v11.0
+# Apex MTF Scalper v11.1
 
-A **24/5 multi-timeframe (MTF) scalping Expert Advisor** for **MetaTrader 5** and **MetaTrader 4** featuring **14 distinct per-pair empirically calibrated Take-Profit & Stop-Loss targets (`17–42p TP / 15–27p SL`)**, **Causal Nearest-TP Structural Snap** (closed 3-bar M3 swing pivots), **proportional step trailing stop loss**, **valid-setup continuation re-entry**, **1%–10%/day Low-Drawdown Optimum Profit-Vault (`+3.179%/day`, `19.77%` MaxDD)**, and **ready-to-load `10K / 20K / 35K / 50K` Cent & `\$50K` Standard account `.set` files**. Paired with a strictly causal C/Node.js walk-forward backtest engine on **25.145 million real M1 bars** (`2022-01-01` through `2026-12-26`, zero mock data).
+A **24/5 multi-timeframe (MTF) scalping Expert Advisor** for **MetaTrader 5** and **MetaTrader 4** featuring **14 distinct per-pair empirically calibrated Take-Profit & Stop-Loss targets (`17–42p TP / 15–27p SL`)**, **Causal Nearest-TP Structural Snap** (closed 3-bar M3 swing pivots), **proportional step trailing stop loss**, **valid-setup continuation re-entry**, **dual flagship compounding modes** — **`Tier 7 v8-Turbo Compound` (`+3,408.44%/day`, `72.76%` MaxDD, `+42.96%` OOS 2026)** and **`Tier 6 Optimum Low-DD Vault` (`+3.179%/day`, `19.77%` MaxDD)** — plus **ready-to-extract MetaTrader ZIP folder bundles across all 8 versions (`v11.1` down to `v6.0`) and `10K–50K` Cent & Standard account packs**. Paired with a strictly causal C/Node.js walk-forward backtest engine on **25.145 million real M1 bars** (`2022-01-01` through `2026-12-26`, zero mock data).
 
-- **Live Online Terminal & Backtester:** https://apex-mtf-scalper.cloud.run (Google Cloud Run revision `apex-mtf-scalper-00012-n7s`, region `asia-east1`)
+- **Live Online Terminal & Backtester:** https://apex-mtf-scalper.cloud.run (Google Cloud Run Starter Tier, zero external npm dependencies)
 - **Execution Timeframes:** **M1 + M3** (native `PERIOD_M3` in MT5; real-time in-memory **Synthetic M3** built from `PERIOD_M1` in MT4 — no offline charts)
 - **Macro Trend Reference:** **M15 + M30**
 - **Per-Pair TP/SL + Nearest-TP Architecture:** **14 unique In-Sample MFE/MAE-calibrated `(TP, SL)` pairs** (`EURGBP 17/15p` up to `GBPJPY 42/27p`) + **Causal Nearest-TP Snap** inside closed 3-bar M3 resistance/support pivots (`2,400` structural snaps, floored at `max(6.0p, TP × minRatio, 0.75 × SL)`) + restart-proof proportional step trailing SL + causal Break-Even lock + valid-setup continuation re-entry, zero martingale, zero grid doubling, zero averaging down
-- **6 Built-In Risk Tiers (`ENUM_RISK_TIER`) & 5 Starting Account Presets:** Flagship **`Tier 6 — Optimum Vault (35% Reinvest)`** (`+3.179%/day`, `19.77%` MaxDD), `Profit-Vault (20%)` (`+1.501%/d`, `15.88%` DD), `Half-Kelly (50%)` (`+6.924%/d`, `26.37%` DD), `ECN 100-Lot Cap` (`\$20k/slot`), `Full Compound (100%)`, and `Fixed-Base (0%)` — plus dedicated **`10K Cent` (`\$100`), `20K Cent` (`\$200`), `35K Cent` (`\$350`), `50K Cent` (`\$500`), and `50K Standard` (`\$50,000`)** `.set` presets
+- **7 Built-In Risk Tiers (`ENUM_RISK_TIER`), `InpRiskMultiplier`, & All-Versions ZIP Bundler:**
+  - **`Tier 7 — v8-Turbo Compound (100% Reinvest • 1.85x IS Risk • 10 Slots)`:** **`+3,408.44%/day`** (`\$10,000 → \$442.43M`), **`72.76%` MaxDD** (lower than `v8.0`'s `77.76%`), and **positive OOS 2025 (`+166.52%`) & OOS 2026 (`+42.96%` vs `v8.0`'s `-7.48%`)**
+  - **`Tier 6 — Optimum Low-DD Vault (35% Reinvest • 1.00x Risk • 8 Slots)`:** **`+3.179%/day`**, **`19.77%` MaxDD**, **`+89.13%` OOS 2025–2026** (`+47.69% / +28.06%`)
+  - Plus `Full Compound (100%)`, `ECN 100-Lot Cap` (`\$20k/slot`), `Half-Kelly (50%)`, `Profit-Vault (20%)`, `Fixed-Base (0%)`, and one-click `MQL5/` + `MQL4/` ZIP packages for `v11.1`..`v6.0` and `10K/20K/35K/50K` Cent & Standard accounts
 - **Dataset:** **`25,145,000` real M1 bars** across **14 instruments** (`2022-01-01` through **`2026-12-26`**), Raw-Spread ECN Bid/Ask + slippage, strictly causal closed-bar alignment (`openTime + period <= T`), pessimistic SL-first & MT5 tick-order intra-bar resolution
 
 ---
 
-## v11.0 Performance Summary (2022-01-01 → 2026-12-26, Zero Mock Data)
+## v11.1 Performance Summary (2022-01-01 → 2026-12-26, Zero Mock Data)
 
-In-Sample excursion analysis, per-pair `(TP, SL)` + Nearest-TP selection (with IS Neighbor Stability `nbPF >= 1.08`), and **IS Geo-Calmar James-Stein Shrinkage Risk-Parity** calibration (`baseRisk = 0.80%`, per-pair `0.68%–0.91%`, `8` max account slots, `4.0%` daily loss circuit breaker) ran strictly on **`2022–2024`** (`780` weekdays, zero `2025` or `2026` peeking). Frozen `v11.0` presets were then evaluated on **two full unseen Out-of-Sample years (`2025-01-01` to `2026-12-26`)**.
+In-Sample excursion analysis, per-pair `(TP, SL)` + Nearest-TP selection (with IS Neighbor Stability `nbPF >= 1.08`), and **IS Geo-Calmar James-Stein Shrinkage Risk-Parity** calibration (`baseRisk ≈ 0.786%`, per-pair `0.68%–0.91%`; `1.85x` IS multiplier `≈ 1.454%` matching `v8`/`v9`'s `1.45%–1.50%` IS base risk band) ran strictly on **`2022–2024`** (`780` weekdays, zero `2025` or `2026` peeking). Frozen `v11` signals were then evaluated on **two full unseen Out-of-Sample years (`2025-01-01` to `2026-12-26`)**.
 
 - **14 / 14 pairs profitable** on **Full 5Y (`2022–2026`)** and **IS (`2022–2024`)**, **`9 / 14` pairs profitable** on **Unseen OOS (`2025–2026`)**.
-- **1%–10% Daily Profit with Low Drawdown:** Flagship **Optimum Vault (`35%` Reinvest)** grows `\$10,000 → \$422,694.60` (`+4,126.95%`), delivering **`+3.179%/day` average daily profit** (`+\$317.95/day`, Geo `+0.2889%/day`) with only **`19.77%` Max Drawdown** (`1,483.2p`) and **`+89.13%` unseen OOS `2025–2026` return** (`2025: +47.69% / +3,172.4p`, `2026: +28.06% / +1,957.2p`).
-- **Higher Win Rate, Profit Factor & Net Pips via Nearest-TP + Per-Pair TP/SL:** Shared portfolio achieved **`10,129` trades (`7.80/day`)**, **`55.88%` Win Rate** (up from `48.62%` in `v10.1`), **`1.23` Profit Factor** (up from `1.17`), and **`+22,586.1p` Net Pips** (up from `+18,407.5p`), with **`2,936` TP/Nearest-TP wins** (nearly double `v10.1`'s `1,557`), `1,827` step-trailing wins, `897` Break-Even locks, and `4,469` capped per-pair SL exits (`maxConsecLosses = 14`).
+- **v8-Turbo Compound (`Tier 7`, `100%` Reinvest, `1.85x` Risk, `10` Slots, `5.5%` Daily Loss Cap):** Unlocks **`+3,408.44%/day`** (`\$10,000 → \$442,426,006.30`, `+4,424,160.06%`, Geo `+0.8276%/day`, `9,804` trades, `55.40%` WR, `1.21` PF, `+19,820.5p`) — surpassing `v8.0`'s `+2,588.72%/day` with **lower MaxDD (`72.76%` vs `77.76%`)** and **eliminating `v8.0`'s `-7.48%` OOS 2026 variance drag (`+166.52%` in 2025, `+42.96%` in 2026)**.
+- **1%–10% Daily Profit Low-Drawdown Vault (`Tier 6`, `35%` Reinvest, `1.00x` Risk, `8` Slots, `4.0%` Daily Loss Cap):** Grows `\$10,000 → \$422,694.60` (`+4,126.95%`), delivering **`+3.179%/day`** (`+\$317.95/day`, Geo `+0.2889%/day`, `10,129` trades, `55.88%` WR, `1.23` PF, `+22,586.1p`) with only **`19.77%` Max Drawdown** and **`+89.13%` unseen OOS `2025–2026` return** (`2025: +47.69%`, `2026: +28.06%`).
 
-### Ready Starting-Account Benchmarks (`Optimum 35% Vault`, `2022–2026`)
+### Ready Starting-Account Benchmarks (`2022–2026`)
 
 | Starting Account | Start Capital | Final Balance (5Y) | USD Equivalent | 5Y Net Return | Avg Daily Profit | Max DD | OOS 2025 / 2026 | Ready `.set` Preset |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| **10K Cent Account** | `10,000 USC` (\$100) | **422,694.60 USC** | **\$4,226.95** | +4,126.95% | **+3.179%/d** (+\$3.18/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_10K_Cent_100USD.set` |
-| **20K Cent Account** | `20,000 USC` (\$200) | **845,389.21 USC** | **\$8,453.89** | +4,126.95% | **+3.179%/d** (+\$6.36/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_20K_Cent_200USD.set` |
-| **35K Cent Account** | `35,000 USC` (\$350) | **1,479,431.12 USC** | **\$14,794.31** | +4,126.95% | **+3.179%/d** (+\$11.13/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_35K_Cent_350USD.set` |
-| **50K Cent Account** | `50,000 USC` (\$500) | **2,113,473.02 USC** | **\$21,134.73** | +4,126.95% | **+3.179%/d** (+\$15.90/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_50K_Cent_500USD.set` |
-| **50K Standard USD** | `\$50,000 USD` | **\$2,113,473.02** | **\$2,113,473.02** | +4,126.95% | **+3.179%/d** (+\$1,589.73/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_50K_Standard_USD.set` |
+| **10K Cent (`v8-Turbo`)** | `10,000 USC` (\$100) | **442,426,006.30 USC** | **\$4,424,260.06** | +4,424,160.06% | **+3,408.44%/d** (+\$3,408.44/d) | 72.76% | +166.52% / +42.96% | `ApexMTF_Account_10K_Cent_v8Turbo.set` |
+| **10K Cent (`Low-DD Vault`)** | `10,000 USC` (\$100) | **422,694.60 USC** | **\$4,226.95** | +4,126.95% | **+3.179%/d** (+\$3.18/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_10K_Cent_100USD.set` |
+| **20K Cent (`Low-DD Vault`)** | `20,000 USC` (\$200) | **845,389.21 USC** | **\$8,453.89** | +4,126.95% | **+3.179%/d** (+\$6.36/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_20K_Cent_200USD.set` |
+| **35K Cent (`Low-DD Vault`)** | `35,000 USC` (\$350) | **1,479,431.12 USC** | **\$14,794.31** | +4,126.95% | **+3.179%/d** (+\$11.13/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_35K_Cent_350USD.set` |
+| **50K Cent (`Low-DD Vault`)** | `50,000 USC` (\$500) | **2,113,473.02 USC** | **\$21,134.73** | +4,126.95% | **+3.179%/d** (+\$15.90/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_50K_Cent_500USD.set` |
+| **50K Standard USD (`Vault`)** | `\$50,000 USD` | **\$2,113,473.02** | **\$2,113,473.02** | +4,126.95% | **+3.179%/d** (+\$1,589.73/d) | **19.77%** | +47.69% / +28.06% | `ApexMTF_Account_50K_Standard_USD.set` |
 
-### v11.0 Six Risk Tiers (Exact Same Frozen Signals, \$10,000 Reference Start)
+### v11.1 Seven Risk Tiers (Exact Same Frozen Signals, \$10,000 Reference Start)
 
-| Risk Tier | Reinvest / Cap | Final Equity (\$10k start) | 5Y Net Return | Avg Daily Profit (vs \$10k) | Geo Daily | Max DD | OOS 2025 | OOS 2026 |
+| Risk Tier | Reinvest / Risk Mult | Final Equity (\$10k start) | 5Y Net Return | Avg Daily Profit (vs \$10k) | Geo Daily | Max DD | OOS 2025 | OOS 2026 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Tier 6 — Optimum Vault (`35%`) ★** | 35% / Uncapped | **\$422,694.60** | +4,126.95% | **+3.179%/d** (+\$317.95/d) | +0.2889%/d | **19.77%** | +47.69% (+3,172.4p) | **+28.06%** (+1,957.2p) |
-| **Tier 4 — Profit-Vault (`20%`)** | 20% / Uncapped | **\$204,810.37** | +1,948.10% | **+1.501%/d** (+\$150.09/d) | +0.2329%/d | **15.88%** | +30.99% (+3,172.4p) | **+18.43%** (+1,957.2p) |
-| **Tier 3 — Half-Kelly (`50%`)** | 50% / Uncapped | **\$908,717.19** | +8,987.17% | **+6.924%/d** (+\$692.39/d) | +0.3480%/d | **26.37%** | +67.22% (+3,134.0p) | **+42.40%** (+2,065.4p) |
+| **Tier 7 — v8-Turbo (`100%` • `1.85x`) ★** | 100% / 1.85x (10 slots) | **\$442,426,006.30** | +4,424,160.06% | **+3,408.444%/d** (+\$340,844/d) | +0.8276%/d | 72.76% | +166.52% (+2,309.2p) | **+42.96%** (+1,214.3p) |
+| **Tier 6 — Optimum Vault (`35%`) ★** | 35% / 1.00x (8 slots) | **\$422,694.60** | +4,126.95% | **+3.179%/d** (+\$317.95/d) | +0.2889%/d | **19.77%** | +47.69% (+3,172.4p) | **+28.06%** (+1,957.2p) |
+| **Tier 4 — Profit-Vault (`20%`)** | 20% / 1.00x | **\$204,810.37** | +1,948.10% | **+1.501%/d** (+\$150.09/d) | +0.2329%/d | **15.88%** | +30.99% (+3,172.4p) | **+18.43%** (+1,957.2p) |
+| **Tier 3 — Half-Kelly (`50%`)** | 50% / 1.00x | **\$908,717.19** | +8,987.17% | **+6.924%/d** (+\$692.39/d) | +0.3480%/d | **26.37%** | +67.22% (+3,134.0p) | **+42.40%** (+2,065.4p) |
 | **Tier 2 — ECN 100-Lot Cap** | 100% / \$20k risk/slot | **\$6,335,233.95** | +63,252.34% | **+48.731%/d** (+\$4,873.06/d) | +0.4983%/d | 44.16% | +98.09% (+2,769.2p) | **+43.38%** (+2,015.4p) |
-| **Tier 1 — Full Compound (`100%`)** | 100% / Uncapped | **\$8,007,545.62** | +79,975.46% | **+61.614%/d** (+\$6,161.44/d) | +0.5164%/d | 44.50% | +124.23% (+2,751.1p) | **+60.15%** (+1,646.2p) |
+| **Tier 1 — Full Compound (`100%`)** | 100% / 1.00x | **\$8,007,545.62** | +79,975.46% | **+61.614%/d** (+\$6,161.44/d) | +0.5164%/d | 44.50% | +124.23% (+2,751.1p) | **+60.15%** (+1,646.2p) |
 | **Tier 5 — Fixed-Base (`0%`)** | 0% / Linear | **\$91,008.17** | +810.08% | **+0.624%/d** (+\$62.41/d) | +0.1703%/d | **15.10%** | +15.12% (+3,172.4p) | **+8.72%** (+1,957.2p) |
 
-### Version Evolution (`v6.0` → `v11.0`)
+### Version Evolution (`v6.0` → `v11.1`)
 
 | Version | Default Sizing | Slots | Pairs+ (5Y · IS · OOS) | Trades | WR / PF | Net Pips | Final Equity (\$10k) | Avg Daily (vs \$10k) | Max DD | OOS 2025 / 2026 |
 | --- | --- | ---: | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
@@ -50,15 +55,16 @@ In-Sample excursion analysis, per-pair `(TP, SL)` + Nearest-TP selection (with I
 | **v9.0** | 100% Compound (5 Tiers) | 12 | 14/14 · 14/14 · 14/14 | 9,320 | 50.47% / 1.19 | +17,183.0p | \$181,735,276.30 | +1,400.041%/d | 75.93% | +2,519.65% / +28.07% |
 | **v10.0** | 100% Compound (5 Tiers) | 12 | 14/14 · 14/14 · 10/14 | 9,591 | 49.52% / 1.15 | +15,010.0p | \$48,924,625.01 | +376.846%/d | 79.58% | +388.34% / +0.31% |
 | **v10.1** | 100% Compound (5 Tiers) | 12 | 14/14 · 14/14 · 9/14 | 10,643 | 48.62% / 1.17 | +18,407.5p | \$83,262,458.32 | +641.390%/d | 73.13% | +402.61% / +45.62% |
-| **v11.0** | **35% Optimum Vault (6 Tiers)** | **8** | **14/14 · 14/14 · 9/14** | **10,129** | **55.88% / 1.23** | **+22,586.1p** | **\$422,694.60** | **+3.179%/d** | **19.77%** | **+47.69% / +28.06%** |
+| **v11.0** | 35% Optimum Vault (6 Tiers) | 8 | 14/14 · 14/14 · 9/14 | 10,129 | 55.88% / 1.23 | +22,586.1p | \$422,694.60 | +3.179%/d | 19.77% | +47.69% / +28.06% |
+| **v11.1** | **100% v8-Turbo (1.85x • 7 Tiers)** | **10** | **14/14 · 14/14 · 9/14** | **9,804** | **55.40% / 1.21** | **+19,820.5p** | **\$442,426,006.30** | **+3,408.444%/d** | **72.76%** | **+166.52% / +42.96%** |
 
 ---
 
-## 14 Distinct Per-Symbol Frozen v11.0 Results (`2022-01-01` → `2026-12-26`)
+## 14 Distinct Per-Symbol Frozen v11 Results (`2022-01-01` → `2026-12-26`)
 
 Sorted by empirically calibrated In-Sample `(TP, SL)` excursion profile (no two pairs share the same TP & SL):
 
-| Symbol | Base TP / SL | Nearest-TP (M3) | Mode | BE Lock | Step-Trail | Risk | Full 5Y (t / t/d / re / WR / PF / Pips) | TP/TR/BE/SL | Avg Hold | Max DD | IS (2022–2024) | Unseen OOS 2025–26 (25 / 26) |
+| Symbol | Base TP / SL | Nearest-TP (M3) | Mode | BE Lock | Step-Trail | Base Risk | Full 5Y (t / t/d / re / WR / PF / Pips) | TP/TR/BE/SL | Avg Hold | Max DD | IS (2022–2024) | Unseen OOS 2025–26 (25 / 26) |
 | --- | :---: | --- | --- | --- | --- | ---: | --- | --- | ---: | ---: | --- | --- |
 | **EURGBP** | **17 / 15p** | L=28, ≥0.72 (43 snaps) | CalmSnap (m0) | ON (9.0/1.5p) | 13.6/5.4p | `0.72%` | 420t (0.27/d, re=25) / 65.00% / **1.08** / **+175.1p** | 107/61/105/147 | 556m | 9.31% | 216t / PF 1.26 / +288p | 204t / PF 0.90 / **-112p** (-140p / +28p) |
 | **EURCHF** | **23 / 19p** | L=20, ≥0.65 (88 snaps) | Snap+Range (m3) | OFF | 17.0/6.9p | `0.68%` | 454t (0.29/d, re=20) / 57.49% / **1.07** / **+267.7p** | 120/141/0/193 | 641m | 8.40% | 261t / PF 1.15 / +317p | 193t / PF 0.97 / **-49p** (+24p / -74p) |
@@ -79,13 +85,17 @@ Sorted by empirically calibrated In-Sample `(TP, SL)` excursion profile (no two 
 
 ---
 
-## MetaTrader 5 & 4 Installation (v11.00 — Per-Pair TP/SL + Nearest-TP + 10K–50K Cent/USD Ready)
+## MetaTrader 5 & 4 Installation (v11.10 — Ready-to-Extract ZIP Folders + 71 Matched Inputs)
 
-1. Copy `experts/MT5/ApexMTF_Scalper.mq5` into `MQL5/Experts/` (or `experts/MT4/ApexMTF_Scalper.mq4` into `MQL4/Experts/`).
-2. Copy the desired `.set` files from `presets/` into `MQL5/Presets/` (or `MQL4/Presets/`). **27 files included (all `70` inputs matched across `.mq5`, `.mq4`, `server.js`, and every `.set` file):**
-   - **5 Ready Starting-Account presets:** `ApexMTF_Account_10K_Cent_100USD.set` (`10,000 USC` = `\$100`), `ApexMTF_Account_20K_Cent_200USD.set` (`20,000 USC` = `\$200`), `ApexMTF_Account_35K_Cent_350USD.set` (`35,000 USC` = `\$350`), `ApexMTF_Account_50K_Cent_500USD.set` (`50,000 USC` = `\$500`), and `ApexMTF_Account_50K_Standard_USD.set` (`\$50,000 USD` with `\$20,000` ECN 100-lot cap).
-   - **7 Universal Master Account presets:** `ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set` for **single-chart 14-pair MT5 trading/Strategy Tester**, `ApexMTF_Tier6_OptimumVault_LowDD.set` (`35%` Optimum Vault), and `Tier1`..`Tier5`.
-   - **15 per-symbol presets** (13 FX + `ApexMTF_XAUUSD_010pip.set` + `ApexMTF_XAUUSD_001pip.set`) — each embedding its own empirically calibrated `InpTakeProfitPips`, `InpStopLossPips`, `InpUseNearestTP`, `InpNearestTPLookbackM3`, `InpNearestTPMinRatio`, proportional step trailing SL, and MTF signal filters.
+1. **One-Click Ready-to-Extract ZIP Folder Packages (`/api/bundle/:scope`):**
+   - `GET /api/bundle/all` → `ApexMTF_Complete_AllVersions_Suite.zip` (both EAs + all 8 version preset folders `v11.1` down to `v6.0` + `10K_to_50K_Accounts` folder + `README_INSTALL.txt`)
+   - `GET /api/bundle/accounts` → `ApexMTF_v11_10K_to_50K_Accounts_Pack.zip` (both EAs + all `10K / 20K / 35K / 50K` Cent & Standard `.set` files in both **Low-DD 35% Vault** and **v8-Turbo** editions)
+   - `GET /api/bundle/v11.1` .. `GET /api/bundle/v6.0` → `ApexMTF_<ver>_Complete_Folder.zip`
+   - `GET /api/bundle/tier-<tierKey>` → `ApexMTF_v11_All15Symbols_<fileTag>.zip` (`tier-turboV8`, `tier-optimum`, `tier-vault20`, `tier-half50`, `tier-ecn100Lot`, `tier-full100`, `tier-fixed0`)
+2. **Manual Installation:** Copy `experts/MT5/ApexMTF_Scalper.mq5` into `MQL5/Experts/` (or `experts/MT4/ApexMTF_Scalper.mq4` into `MQL4/Experts/`) and copy `.set` files from `presets/` into `MQL5/Presets/` (or `MQL4/Presets/`). **29 files included on disk (all `71` inputs matched across `.mq5`, `.mq4`, `server.js`, and every `.set` file):**
+   - **6 Ready Starting-Account presets:** `ApexMTF_Account_10K_Cent_v8Turbo.set` (`+3,408.44%/d`), `ApexMTF_Account_10K_Cent_100USD.set`, `ApexMTF_Account_20K_Cent_200USD.set`, `ApexMTF_Account_35K_Cent_350USD.set`, `ApexMTF_Account_50K_Cent_500USD.set`, and `ApexMTF_Account_50K_Standard_USD.set` (`\$50,000 USD` with `\$20,000` ECN 100-lot cap).
+   - **8 Universal Master Account presets:** `ApexMTF_Tier7_v8Turbo_3408pctDay.set` (`100%` Reinvest • `1.85x` Risk), `ApexMTF_Tier6_OptimumVault_LowDD.set` (`35%` Optimum Vault), `ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set` (single-chart 14-pair MT5 mode), and `Tier1`..`Tier5`.
+   - **15 per-symbol presets** (13 FX + `ApexMTF_XAUUSD_010pip.set` + `ApexMTF_XAUUSD_001pip.set`).
 3. **Cent Account Note (`USC` / `1,000`-unit micro-cent contracts):** Attach the EA to a Cent symbol chart on **`PERIOD_M1`** (e.g. `EURUSDc`, `EURUSDm`, or `XAUUSDc`). In MT5 single-chart 14-pair mode, `ResolveBrokerSymbol` automatically prioritizes matching Cent suffixes across all 14 instruments, and `IsMinLotRiskOvershoot` caps slots to `1` if ever attached to an oversized `100,000`-unit standard contract on a tiny balance.
 4. Open **MetaEditor** (`F4`), compile (`F7`), and verify zero errors *(Linux cannot run MetaEditor natively, so manual compile verification is required on Windows/macOS MetaTrader)*.
 
@@ -94,13 +104,13 @@ Sorted by empirically calibrated In-Sample `(TP, SL)` excursion profile (no two 
 ## Repository Structure
 
 - `research/fast_bt.c` — Compiled 5-year C causal MTF backtest kernel (`-O3 -Wall -Wextra`, 14 distinct per-pair TP/SL, causal Nearest-TP 3-bar M3 structural pivot snap, proportional step trailing SL, pessimistic MT5 tick-order resolution, valid-setup continuation re-entry, causal Break-Even)
-- `research/optimize_and_backtest.py` — Strictly IS-only (`2022–2024`) MFE/MAE-guided `(TP, SL)` + Nearest-TP walk-forward trainer (with IS Neighbor Stability `nbPF >= 1.08`) & 6-tier / 5-starting-account shared-portfolio simulator
-- `research/mt5_trial_simulator.py` — Adversarial **14-scenario** MT5 zero-trade + per-pair TP/SL + Nearest-TP + Cent/Standard 70-input parity emulator (`14/14 PASS` on `v11.00`)
+- `research/optimize_and_backtest.py` — Strictly IS-only (`2022–2024`) MFE/MAE-guided `(TP, SL)` + Nearest-TP walk-forward trainer & multi-tier / starting-account shared-portfolio simulator
+- `research/mt5_trial_simulator.py` — Adversarial **14-scenario** MT5 zero-trade + per-pair TP/SL + Nearest-TP + Cent/Standard + v8-Turbo **71-input** parity emulator (`14/14 PASS` on `v11.10`)
 - `research/verify_parity.js` — Bit-for-bit C ↔ Node.js parity check (`14/14 [PASS]`, `\$0.00` diff, `0.0p` diff)
-- `engine.js` & `server.js` — Live remote backtest engine, `POST /api/optimize` (IS optimizer), `POST /api/portfolio-sim` (14-pair Cent/USD simulator), and dynamic 70-input `?tier=` `.set` generator
-- `public/` — Web quantitative terminal (6-tier switcher defaulting to `35%` Optimum Vault, `10K–50K` Cent/Standard benchmark table & quick-select simulator chips, per-pair TP/SL cards, Nearest-TP Lab controls, `v11 / v10.1 / v10.0 / v9 / v8` preset switcher, Tab 4 27-preset downloads)
-- `experts/MT5/ApexMTF_Scalper.mq5` & `experts/MT4/ApexMTF_Scalper.mq4` — Production **v11.00** Expert Advisors (`70` matched inputs, `CalcNearestTpPipsForSymbol` / `CalcNearestTpPips`, restart-proof proportional `effTrailStart`, Cent-aware 14-pair resolver, `IsMinLotRiskOvershoot`)
-- `presets/*.set` — All **27** v11.00 `.set` files (`5` Starting-Account + `7` Universal Master + `15` Per-Symbol, `70` inputs each, CRLF line endings)
+- `engine.js` & `server.js` — Live remote backtest engine, `POST /api/optimize`, `POST /api/portfolio-sim`, `GET /api/versions`, `GET /api/preset-version/:ver/:filename`, pure Node.js zero-dependency PKZIP bundler (`GET /api/bundle/:scope`), and dynamic 71-input `?tier=` `.set` generator
+- `public/` — Web quantitative terminal & live backtest lab
+- `experts/MT5/ApexMTF_Scalper.mq5` & `experts/MT4/ApexMTF_Scalper.mq4` — Production **v11.10** Expert Advisors (`71` matched inputs including `InpRiskMultiplier` and `TIER_TURBO_V8 = 7`, `CalcNearestTpPipsForSymbol` / `CalcNearestTpPips`, restart-proof proportional `effTrailStart`, Cent-aware 14-pair resolver, `IsMinLotRiskOvershoot`)
+- `presets/*.set` — All **29** v11.10 `.set` files (`6` Starting-Account + `8` Universal Master + `15` Per-Symbol, `71` inputs each, CRLF line endings)
 - `data/portfolio_trades.json` — Compact `470.0 KB` `10,728`-trade dataset powering the live 14-pair portfolio simulator
 
 *Disclaimer: Historical walk-forward backtests (2022–2026 through 26 Dec 2026) are provided for quantitative research only and do not guarantee future trading results. Always validate spreads, slippage, max lot limits, and broker stop levels on a demo account before risking live capital.*

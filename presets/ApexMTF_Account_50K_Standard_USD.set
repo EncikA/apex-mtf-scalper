@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — 50K Standard Account ($50,000 USD Start • ECN $20k/Slot Cap)
+; Apex MTF Scalper v11.10 — 50K Standard Account ($50,000 USD Start • ECN $20k/Slot Cap)
 ; 5Y Walk-Forward (2022-2026): 50,000 -> 2,113,473.02 USD ($50,000 -> $2,113,473.02 USD | +4126.95%)
 ; Avg Daily Profit: +3.179%/day (+$1,589.73 USD/day) | MaxDD: 19.77% | 14 Distinct Per-Pair TP/SL + Nearest-TP
 ; Attach to ANY M1 Standard/ECN chart (e.g. EURUSD) in MT5 for single-chart 14-pair mode, or to each M1 chart in MT4.
@@ -14,6 +14,7 @@ InpNearestTPLookbackM3=20
 InpNearestTPBufferPips=1.0
 InpNearestTPMinRatio=0.65
 InpRiskPercent=0.73
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=50000.0
 InpProfitReinvestPct=35.0

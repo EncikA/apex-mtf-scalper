@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — Tier 4 Profit-Vault (20% Reinvest • +1.50%/d • MaxDD 15.88%)
+; Apex MTF Scalper v11.10 — Tier 4 Profit-Vault (20% Reinvest • +1.50%/d • MaxDD 15.88%)
 ; Keeps InpAutoSymbolPreset=true, InpUsePresetTpSl=true, InpUsePresetRisk=true across all 14 distinct pair TP/SL configs
 InpAutoSymbolPreset=true
 InpUsePresetTpSl=true
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=20
 InpNearestTPBufferPips=1.0
 InpNearestTPMinRatio=0.65
 InpRiskPercent=0.73
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=20.0

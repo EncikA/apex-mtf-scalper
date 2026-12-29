@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — USDJPY — TP 33p / SL 18p + Nearest-TP (L=40, r>=0.76)
+; Apex MTF Scalper v11.10 — USDJPY — TP 33p / SL 18p + Nearest-TP (L=40, r>=0.76)
 ; 5Y: 583t | WR 47.34% | PF 1.35 | Net +1906.8p | OOS 2025-26: +577.9p
 InpAutoSymbolPreset=false
 InpUsePresetTpSl=false
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=40
 InpNearestTPBufferPips=0.8
 InpNearestTPMinRatio=0.76
 InpRiskPercent=0.89
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=35.0

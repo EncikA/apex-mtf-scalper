@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — AUDUSD — TP 34p / SL 21p + Nearest-TP (L=28, r>=0.72)
+; Apex MTF Scalper v11.10 — AUDUSD — TP 34p / SL 21p + Nearest-TP (L=28, r>=0.72)
 ; 5Y: 397t | WR 54.91% | PF 1.18 | Net +663.5p | OOS 2025-26: +172.5p
 InpAutoSymbolPreset=false
 InpUsePresetTpSl=false
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=28
 InpNearestTPBufferPips=0.8
 InpNearestTPMinRatio=0.72
 InpRiskPercent=0.68
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=35.0

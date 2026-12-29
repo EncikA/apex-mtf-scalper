@@ -1,13 +1,26 @@
 'use strict';
 
 const TIER_META = {
-  optimum: { id: 6, label: 'Optimum Vault (35% • 1–10%/d Low-DD)', fileTag: 'OptVault35', reinvestPct: 35.0, maxRiskDollars: 0.0 },
-  full100: { id: 1, label: 'Full Compound (100%)', fileTag: 'Full100', reinvestPct: 100.0, maxRiskDollars: 0.0 },
-  ecn100Lot: { id: 2, label: 'ECN 100-Lot Cap ($20k/tr)', fileTag: 'ECN100Lot', reinvestPct: 100.0, maxRiskDollars: 20000.0 },
-  half50: { id: 3, label: 'Half-Kelly (50%)', fileTag: 'Half50', reinvestPct: 50.0, maxRiskDollars: 0.0 },
-  vault20: { id: 4, label: 'Profit-Vault (20%)', fileTag: 'Vault20', reinvestPct: 20.0, maxRiskDollars: 0.0 },
-  fixed0: { id: 5, label: 'Fixed-Base (0%)', fileTag: 'Fixed0', reinvestPct: 0.0, maxRiskDollars: 0.0 },
+  turboV8: {
+    id: 7,
+    label: 'v8-Turbo Compound (100% • 1.85x Risk • +3,408%/d)',
+    fileTag: 'v8Turbo100',
+    reinvestPct: 100.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.85,
+    maxAccountSlots: 10,
+    maxDailyLossPct: 5.5,
+  },
+  optimum: { id: 6, label: 'Optimum Vault (35% • 1–10%/d Low-DD)', fileTag: 'OptVault35', reinvestPct: 35.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
+  full100: { id: 1, label: 'Full Compound (100%)', fileTag: 'Full100', reinvestPct: 100.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
+  ecn100Lot: { id: 2, label: 'ECN 100-Lot Cap ($20k/tr)', fileTag: 'ECN100Lot', reinvestPct: 100.0, maxRiskDollars: 20000.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
+  half50: { id: 3, label: 'Half-Kelly (50%)', fileTag: 'Half50', reinvestPct: 50.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
+  vault20: { id: 4, label: 'Profit-Vault (20%)', fileTag: 'Vault20', reinvestPct: 20.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
+  fixed0: { id: 5, label: 'Fixed-Base (0%)', fileTag: 'Fixed0', reinvestPct: 0.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
 };
+
+const VERSION_ORDER = ['v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0', 'v7.0', 'v6.0'];
+const TIER_SELECT_ORDER = ['turboV8', 'optimum', 'vault20', 'half50', 'ecn100Lot', 'full100', 'fixed0'];
 
 const MODE_NAMES = [
   'CalmSnap',
@@ -23,9 +36,12 @@ const MODE_NAMES = [
 const state = {
   report: null,
   manifest: null,
+  versionsData: null,
+  selectedVersionId: 'v11.1',
+  versionFilesOpen: false,
   selectedSym: '__PORTFOLIO__',
-  selectedTier: 'optimum',
-  dlTier: 'optimum',
+  selectedTier: 'turboV8',
+  dlTier: 'turboV8',
   simUnit: 'USC',
   chartMode: 'eq',
   labChartMode: 'eq',
@@ -44,6 +60,30 @@ const state = {
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+let activateMainTab = () => {};
+
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function verIdToDomId(verId) {
+  return `vtab-${String(verId || '').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+}
+
+function fmtVersionTabStat(num) {
+  const v = Number(num) || 0;
+  const sign = v > 0 ? '+' : '';
+  if (Math.abs(v) >= 100) {
+    return `${sign}${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(v))}%/d`;
+  }
+  return `${sign}${v.toFixed(2)}%/d`;
+}
 
 function announce(msg) {
   const el = $('#sr-status');
@@ -132,13 +172,17 @@ function initTheme() {
   }
 }
 
-// ---------- Accessible Tabs ----------
+// ---------- Primary Terminal Accessible Tabs ----------
 function initTabs() {
-  const tablist = $('.tablist');
-  const tabs = $$('[role="tab"]');
-  const panels = $$('[role="tabpanel"]');
+  const tablist = $('#main-tablist');
+  if (!tablist) return;
+  const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+  const panels = ['#panel-overview', '#panel-lab', '#panel-arch', '#panel-ea']
+    .map((sel) => $(sel))
+    .filter(Boolean);
 
   function selectTab(tab, focusTab = false) {
+    if (!tab) return;
     for (const t of tabs) {
       const sel = t === tab;
       t.setAttribute('aria-selected', String(sel));
@@ -165,25 +209,30 @@ function initTabs() {
     requestAnimationFrame(redrawAllCharts);
   }
 
+  activateMainTab = (tabId, focusTab = false) => {
+    const target = tabs.find((t) => t.id === tabId);
+    if (target) selectTab(target, focusTab);
+  };
+
   for (const t of tabs) {
+    const isSel = t.getAttribute('aria-selected') === 'true';
+    if (!('focusGroup' in HTMLElement.prototype)) t.tabIndex = isSel ? 0 : -1;
     t.addEventListener('click', () => selectTab(t));
   }
   for (const p of panels) {
     p.addEventListener('beforematch', () => {
       const owner = document.getElementById(p.getAttribute('aria-labelledby'));
-      if (owner) selectTab(owner);
+      if (owner && tabs.includes(owner)) selectTab(owner);
     });
   }
-  if (!('focusGroup' in HTMLElement.prototype) && tablist) {
-    tablist.addEventListener('keydown', (e) => {
-      const curIdx = tabs.indexOf(document.activeElement);
-      if (curIdx < 0) return;
-      if (e.key === 'ArrowRight') { e.preventDefault(); selectTab(tabs[(curIdx + 1) % tabs.length], true); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); selectTab(tabs[(curIdx - 1 + tabs.length) % tabs.length], true); }
-      else if (e.key === 'Home') { e.preventDefault(); selectTab(tabs[0], true); }
-      else if (e.key === 'End') { e.preventDefault(); selectTab(tabs[tabs.length - 1], true); }
-    });
-  }
+  tablist.addEventListener('keydown', (e) => {
+    const curIdx = tabs.indexOf(document.activeElement);
+    if (curIdx < 0) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); selectTab(tabs[(curIdx + 1) % tabs.length], true); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); selectTab(tabs[(curIdx - 1 + tabs.length) % tabs.length], true); }
+    else if (e.key === 'Home') { e.preventDefault(); selectTab(tabs[0], true); }
+    else if (e.key === 'End') { e.preventDefault(); selectTab(tabs[tabs.length - 1], true); }
+  });
 }
 
 // ---------- Sortable Tables ----------
@@ -397,13 +446,64 @@ function drawHourlyBarChart(canvas, hourly) {
 }
 
 // ---------- Render Overview ----------
+function setSelectedOverviewTier(tierKey) {
+  if (!tierKey || !TIER_META[tierKey]) return;
+  state.selectedTier = tierKey;
+  renderOverview();
+}
+
 function renderOverview() {
   const rep = state.report;
   if (!rep) return;
 
   const pf = rep.portfolio;
   const tier = getActivePortfolioTier() || pf;
-  const tierLabel = tier.label || TIER_META[state.selectedTier]?.label || 'Optimum Vault (35% • 1–10%/d Low-DD)';
+  const tierMeta = TIER_META[state.selectedTier] || TIER_META.turboV8;
+  const tierLabel = tier.label || tierMeta.label || 'v8-Turbo Compound (100% • 1.85x Risk • +3,408%/d)';
+  const effSlots = tier.maxAccountSlots ?? tierMeta.maxAccountSlots ?? pf.maxAccountSlots ?? 8;
+
+  for (const b of $$('[data-tier-key]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.tierKey === state.selectedTier));
+  }
+  for (const b of $$('[data-activate-tier]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.activateTier === state.selectedTier));
+  }
+  const spTurbo = $('#spotlight-turbo');
+  if (spTurbo) spTurbo.classList.toggle('active', state.selectedTier === 'turboV8');
+  const spVault = $('#spotlight-vault');
+  if (spVault) spVault.classList.toggle('active', state.selectedTier === 'optimum');
+
+  // Hydrate Dual-Engine Profit Bridge card from live report tiers
+  const sigPill = $('#bridge-signal-pill');
+  if (sigPill) {
+    sigPill.textContent = `Same Signals • ${fmtSigned(pf.netPips ?? 22586.1, 'p', 1)} • ${Number(pf.winRate ?? 55.88).toFixed(2)}% WR • PF ${Number(pf.profitFactor ?? 1.23).toFixed(2)}`;
+  }
+  const tTurbo = pf.tiers && pf.tiers.turboV8;
+  if (tTurbo) {
+    const elTd = $('#bridge-turbo-daily');
+    if (elTd) elTd.textContent = `${fmtPctLarge(tTurbo.avgDailyProfitPct, 2)}/day`;
+    const elTeq = $('#bridge-turbo-eq');
+    if (elTeq) elTeq.textContent = `$10k → ${fmtCompactMoney(tTurbo.finalBalance)}`;
+    const elTdd = $('#bridge-turbo-dd');
+    if (elTdd) elTdd.textContent = `${Number(tTurbo.maxDdPct).toFixed(2)}% (vs 77.76% v8.0)`;
+    const elToos = $('#bridge-turbo-oos');
+    if (elToos && tTurbo.oos2026) {
+      elToos.textContent = `${fmtSigned(tTurbo.oos2026.returnPct, '%', 1)} (vs -7.48% v8.0)`;
+    }
+  }
+  const tVault = (pf.tiers && pf.tiers.optimum) || pf;
+  if (tVault) {
+    const elVd = $('#bridge-vault-daily');
+    if (elVd) elVd.textContent = `${fmtPctLarge(tVault.avgDailyProfitPct, 2)}/day`;
+    const elVeq = $('#bridge-vault-eq');
+    if (elVeq) elVeq.textContent = `$10k → ${fmtCompactMoney(tVault.finalBalance)}`;
+    const elVdd = $('#bridge-vault-dd');
+    if (elVdd) elVdd.textContent = `${Number(tVault.maxDdPct).toFixed(2)}% (<20% Cap)`;
+    const elVoos = $('#bridge-vault-oos');
+    if (elVoos && tVault.oos2025 && tVault.oos2026) {
+      elVoos.textContent = `${fmtSigned(tVault.oosReturnPct, '%', 1)} (${fmtSigned(tVault.oos2025.returnPct, '%', 1)} / ${fmtSigned(tVault.oos2026.returnPct, '%', 1)})`;
+    }
+  }
 
   const pfDailyEl = $('#pf-daily');
   pfDailyEl.textContent = `${fmtPctLarge(tier.avgDailyProfitPct ?? 0, 2)}/d`;
@@ -411,52 +511,56 @@ function renderOverview() {
   $('#pf-daily-note').textContent = `${tierLabel} • ${fmtCompactMoney(tier.avgDailyProfitDollars ?? 0)}/d • Geo ${fmtSigned(tier.geoDailyReturnPct ?? 0, '%', 3)}/d`;
 
   const pfRetEl = $('#pf-ret');
-  pfRetEl.textContent = fmtPctLarge(tier.netReturnPct ?? 0, 1);
-  pfRetEl.className = `kpi-value ${(tier.netReturnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  pfRetEl.textContent = fmtPctLarge(tier.netReturnPct ?? tier.returnPct ?? 0, 1);
+  pfRetEl.className = `kpi-value ${(tier.netReturnPct ?? tier.returnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
   $('#pf-eq').textContent = fmtCompactMoney(tier.finalBalance ?? 0);
 
   const pfOosEl = $('#pf-oos');
   pfOosEl.textContent = fmtPctLarge(tier.oosReturnPct ?? 0, 1);
   pfOosEl.className = `kpi-value ${(tier.oosReturnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
-  const o25 = tier.oos2025 ? `25:${fmtSigned(tier.oos2025.returnPct, '%', 1)}` : '';
-  const o26 = tier.oos2026 ? `26:${fmtSigned(tier.oos2026.returnPct, '%', 1)}` : '';
-  $('#pf-oos-note').textContent = `${fmtSigned(tier.oosNetPips ?? 0, 'p', 0)} / ${(tier.oosTrades ?? 0).toLocaleString()}t (${o25}, ${o26})`;
+  const o25 = tier.oos2025 ? `25:${fmtPctLarge(tier.oos2025.returnPct, 1)}` : '';
+  const o26 = tier.oos2026 ? `26:${fmtPctLarge(tier.oos2026.returnPct, 1)}` : '';
+  $('#pf-oos-note').textContent = `${fmtSigned(tier.oosNetPips ?? ((tier.oos2025?.netPips || 0) + (tier.oos2026?.netPips || 0)), 'p', 0)} / ${(tier.oosTrades ?? ((tier.oos2025?.trades || 0) + (tier.oos2026?.trades || 0))).toLocaleString()}t (${o25}, ${o26})`;
 
   $('#pf-pf').textContent = Number(tier.profitFactor ?? pf.profitFactor).toFixed(2);
   $('#pf-wr').textContent = `${Number(tier.winRate ?? pf.winRate).toFixed(1)}%`;
-  $('#pf-trades').textContent = `${Number(tier.trades ?? pf.trades).toLocaleString()} (${Number(tier.tradesPerDay ?? 0).toFixed(2)}/d)`;
+  $('#pf-trades').textContent = `${Number(tier.trades ?? pf.trades).toLocaleString()} (${Number(tier.tradesPerDay ?? pf.tradesPerDay ?? 0).toFixed(2)}/d)`;
   $('#pf-dd').textContent = `${Number(tier.maxDdPct ?? 0).toFixed(2)}%`;
   const pfPipsEl = $('#pf-pips');
-  pfPipsEl.textContent = `Net: ${fmtSigned(tier.netPips ?? pf.netPips, 'p', 0)} • ${pf.maxAccountSlots ?? 8} acct slots`;
+  pfPipsEl.textContent = `Net: ${fmtSigned(tier.netPips ?? pf.netPips, 'p', 0)} • ${effSlots} acct slots`;
   pfPipsEl.className = `kpi-note ${(tier.netPips ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
 
   // Headline badge & dynamic page title
   const syms = Object.keys(rep.symbols || {});
   const fullPos = syms.filter((s) => rep.symbols[s].full.netPips > 0).length;
   const oosPos = syms.filter((s) => rep.symbols[s].outOfSample.netPips > 0).length;
-  const verLabel = rep.version || '11.0';
+  const verLabel = rep.version || '11.1';
   const hb = $('#headline-badge');
   if (hb) {
-    hb.textContent = `${fullPos}/${syms.length} 5Y Profitable (${oosPos}/${syms.length} OOS) • 14 Distinct TP/SL + Nearest-TP • ${fmtSigned(pf.avgDailyProfitPct ?? 0, '%/d', 2)} (${Number(pf.maxDdPct ?? 0).toFixed(2)}% DD)`;
+    hb.textContent = `${fullPos}/${syms.length} 5Y Profitable (${oosPos}/${syms.length} OOS) • 14 Distinct TP/SL + Nearest-TP • ${fmtPctLarge(tier.avgDailyProfitPct ?? pf.avgDailyProfitPct ?? 0, 2)}/d (${Number(tier.maxDdPct ?? pf.maxDdPct ?? 0).toFixed(2)}% DD)`;
   }
-  document.title = `Apex MTF Scalper v${verLabel} — ${fullPos}/${syms.length} 5Y Profitable Quantitative Terminal & Live Lab`;
+  document.title = `Apex MTF Scalper v${verLabel} — ${fullPos}/${syms.length} 5Y Profitable Quantitative Terminal & ZIP Version Hub`;
 
-  // 1%-10%/Day Optimum Vault & Companion Risk Tiers
+  // 7 Shared-Signal Risk Tiers Callout
   const compNote = $('#compounding-note');
   if (compNote && pf.tiers) {
+    const tTurbo7 = pf.tiers.turboV8;
     const tOpt = pf.tiers.optimum || pf;
     const t1 = pf.tiers.full100 || pf;
     const t2 = pf.tiers.ecn100Lot;
     const t3 = pf.tiers.half50;
     const t4 = pf.tiers.vault20;
     const t5 = pf.tiers.fixed0;
+    const turboLead = tTurbo7
+      ? ` Tier 7 v8-Turbo (100% Compound, 1.85× Risk = ~1.48%/slot, 10 slots) grows $10,000 → ${fmtCompactMoney(tTurbo7.finalBalance)} (${fmtPctLarge(tTurbo7.avgDailyProfitPct, 2)}/day, ${tTurbo7.maxDdPct.toFixed(2)}% MaxDD, OOS 2026 ${fmtSigned(tTurbo7.oos2026?.returnPct ?? 43.0, '%', 1)} — surpassing v8.0's +2,588.72%/d with lower DD).`
+      : '';
     compNote.textContent =
-      ` Flagship Optimum Vault (35% Reinvest, 65% Locked) grows $10,000 → ${fmtCompactMoney(tOpt.finalBalance)} (${fmtPctLarge(tOpt.netReturnPct, 1)}, avg ${fmtPctLarge(tOpt.avgDailyProfitPct, 2)}/day vs starting capital — right inside the 1%–10%/day target — with only ${tOpt.maxDdPct.toFixed(2)}% MaxDD and +${tOpt.oosReturnPct.toFixed(1)}% unseen OOS 2025–26). ` +
-      `All 6 tiers share the exact same 14 distinct per-pair TP/SL + Causal Nearest-TP signals across ${pf.tradingDays || 1298} weekdays: ` +
+      `${turboLead} Tier 6 Optimum Vault (35% Reinvest, 65% Locked, 0.80%/slot, 8 slots) grows $10,000 → ${fmtCompactMoney(tOpt.finalBalance)} (${fmtPctLarge(tOpt.avgDailyProfitPct, 2)}/day, ${tOpt.maxDdPct.toFixed(2)}% MaxDD, +${tOpt.oosReturnPct.toFixed(1)}% OOS 2025–26). ` +
+      `Companion tiers on the same ${pf.tradingDays || 1298} weekdays: ` +
       `Profit-Vault 20% → ${fmtCompactMoney(t4.finalBalance)} (${fmtPctLarge(t4.avgDailyProfitPct, 2)}/d, DD ${t4.maxDdPct.toFixed(2)}%) | ` +
       `Half-Kelly 50% → ${fmtCompactMoney(t3.finalBalance)} (${fmtPctLarge(t3.avgDailyProfitPct, 2)}/d, DD ${t3.maxDdPct.toFixed(2)}%) | ` +
       `ECN 100-Lot Cap ($20k/tr) → ${fmtCompactMoney(t2.finalBalance)} (${fmtPctLarge(t2.avgDailyProfitPct, 2)}/d, DD ${t2.maxDdPct.toFixed(2)}%) | ` +
-      `Full Compound 100% → ${fmtCompactMoney(t1.finalBalance)} (${fmtPctLarge(t1.avgDailyProfitPct, 2)}/d, DD ${t1.maxDdPct.toFixed(2)}%) | ` +
+      `Full Compound 100% (1.0×) → ${fmtCompactMoney(t1.finalBalance)} (${fmtPctLarge(t1.avgDailyProfitPct, 2)}/d, DD ${t1.maxDdPct.toFixed(2)}%) | ` +
       `Fixed-Base 0% → ${fmtCompactMoney(t5.finalBalance)} (${fmtPctLarge(t5.avgDailyProfitPct, 2)}/d, DD ${t5.maxDdPct.toFixed(2)}%).`;
   }
 
@@ -471,16 +575,16 @@ function renderOverview() {
   pBtn.innerHTML = `
     <div class="pair-top">
       <span class="pair-sym">★ 14-Pair Portfolio</span>
-      <span class="pill pill-pos">PF ${Number(tier.profitFactor).toFixed(2)}</span>
+      <span class="pill pill-pos">PF ${Number(tier.profitFactor ?? pf.profitFactor).toFixed(2)}</span>
     </div>
     <div class="pair-metrics">
-      <div><span>Net Pips</span><strong class="text-pos">${fmtSigned(tier.netPips, 'p', 0)}</strong></div>
+      <div><span>Net Pips</span><strong class="text-pos">${fmtSigned(tier.netPips ?? pf.netPips, 'p', 0)}</strong></div>
       <div><span>Final ($)</span><strong>${fmtCompactMoney(tier.finalBalance)}</strong></div>
       <div><span>Max DD</span><strong>${Number(tier.maxDdPct).toFixed(1)}%</strong></div>
     </div>
     <div class="pair-split">
-      <span class="${tier.oos2025.returnPct >= 0 ? 'text-pos' : 'text-neg'}">2025: ${fmtSigned(tier.oos2025.returnPct, '%', 0)}</span>
-      <span class="${tier.oos2026.returnPct >= 0 ? 'text-pos' : 'text-neg'}">2026: ${fmtSigned(tier.oos2026.returnPct, '%', 1)}</span>
+      <span class="${tier.oos2025.returnPct >= 0 ? 'text-pos' : 'text-neg'}">2025: ${fmtPctLarge(tier.oos2025.returnPct, 0)}</span>
+      <span class="${tier.oos2026.returnPct >= 0 ? 'text-pos' : 'text-neg'}">2026: ${fmtPctLarge(tier.oos2026.returnPct, 1)}</span>
     </div>
   `;
   pBtn.addEventListener('click', () => {
@@ -545,7 +649,9 @@ function renderStartingAccounts() {
   const tb = $('#starting-accounts-tbody');
   const accts = state.report?.portfolio?.startingAccounts;
   if (!tb || !accts) return;
-  const order = ['10k_cent', '20k_cent', '35k_cent', '50k_cent', '50k_std'];
+  const baseOrder = ['10k_cent', '20k_cent', '35k_cent', '50k_cent', '50k_std'];
+  const extraKeys = Object.keys(accts).filter((k) => !baseOrder.includes(k));
+  const order = [...baseOrder, ...extraKeys];
   tb.innerHTML = order.map((k) => {
     const a = accts[k];
     if (!a) return '';
@@ -555,18 +661,19 @@ function renderStartingAccounts() {
       : `$${Number(a.initialUsd).toLocaleString('en-US')} USD`;
     const finalTxt = isCent
       ? `${Math.round(a.finalUnits).toLocaleString('en-US')} USC`
-      : `$${Number(a.finalUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const usdEqTxt = `$${Number(a.finalUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (+${Number(a.netReturnPct).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)`;
-    const dailyTxt = `${fmtSigned(a.avgDailyProfitPct, '%/d', 2)} (+$${Number(a.avgDailyProfitUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/d)`;
+      : fmtCompactMoney(a.finalUsd);
+    const usdEqTxt = `${a.finalUsd >= 1e6 ? fmtCompactMoney(a.finalUsd) : `$${Number(a.finalUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} (${fmtPctLarge(a.netReturnPct, 1)})`;
+    const dailyUsdTxt = a.avgDailyProfitUsd >= 1e4 ? fmtCompactMoney(a.avgDailyProfitUsd) : `+$${Number(a.avgDailyProfitUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const dailyTxt = `${fmtPctLarge(a.avgDailyProfitPct, 2)}/d (${dailyUsdTxt}/d)`;
     const href = `/api/preset/${encodeURIComponent(a.presetFile)}`;
     return `<tr>
-      <td><strong>${a.label}</strong></td>
+      <td><strong>${escapeHtml(a.label)}</strong></td>
       <td class="mono">${startTxt}</td>
       <td class="mono text-pos"><strong>${finalTxt}</strong></td>
       <td class="mono text-pos">${usdEqTxt}</td>
       <td class="mono text-pos">${dailyTxt}</td>
       <td class="mono">${Number(a.maxDdPct).toFixed(2)}%</td>
-      <td><a class="btn btn-sm btn-primary" href="${href}" download="${a.presetFile}"><span class="mono">${a.presetFile}</span> &darr;</a></td>
+      <td><a class="btn btn-sm btn-primary" href="${href}" download="${escapeHtml(a.presetFile)}"><span class="mono">${escapeHtml(a.presetFile)}</span> &darr;</a></td>
     </tr>`;
   }).join('');
 }
@@ -575,21 +682,21 @@ function renderVersionHistory() {
   const tb = $('#version-history-tbody');
   if (!tb || !state.report) return;
   const rows = state.report.versionHistory || [];
-  const activeVer = `v${state.report.version || '11.0'}`;
+  const activeVer = `v${state.report.version || '11.1'}`;
   tb.innerHTML = rows.map((r) => {
     const isCur = r.version === activeVer;
     return `<tr style="${isCur ? 'background:var(--accent-soft);font-weight:600;' : ''}">
-      <td class="mono"><strong>${r.version}</strong></td>
-      <td>${r.sizing}</td>
+      <td class="mono"><strong>${escapeHtml(r.version)}</strong></td>
+      <td>${escapeHtml(r.sizing)}</td>
       <td class="mono">${r.slotsCap}</td>
-      <td class="mono">${r.pairs5yIsOos}</td>
+      <td class="mono">${escapeHtml(r.pairs5yIsOos)}</td>
       <td class="mono">${Number(r.trades).toLocaleString()}</td>
       <td class="mono">${Number(r.winRate).toFixed(2)}% / ${Number(r.profitFactor).toFixed(2)}</td>
       <td class="mono text-pos">${fmtSigned(r.netPips, 'p', 1)}</td>
       <td class="mono text-pos">${fmtPctLarge(r.avgDailyProfitPct, 2)}/d</td>
       <td class="mono">${Number(r.maxDdPct).toFixed(2)}%</td>
-      <td class="mono"><span class="${r.oos2025ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(r.oos2025ReturnPct, '%', 1)}</span> / <span class="${r.oos2026ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(r.oos2026ReturnPct, '%', 1)}</span></td>
-      <td style="white-space:normal;min-inline-size:210px;">${r.keyUpgrade}</td>
+      <td class="mono"><span class="${r.oos2025ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(r.oos2025ReturnPct, 1)}</span> / <span class="${r.oos2026ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(r.oos2026ReturnPct, 1)}</span></td>
+      <td style="white-space:normal;min-inline-size:210px;">${escapeHtml(r.keyUpgrade)}</td>
     </tr>`;
   }).join('');
 }
@@ -603,6 +710,7 @@ function renderExitAnatomy(scopeLabel, tp, trail, be, sl, total, avgHoldMins, ma
   const winProfPct = tpPct + trPct + bePct;
   const symPreset = !isPortfolio ? state.report?.symbols?.[state.selectedSym]?.preset : null;
   const slCapLabel = isPortfolio ? 'Capped 15–27p SL' : `Capped -${symPreset?.slPips ?? 20}p SL`;
+  const pfLossCap = TIER_META[state.selectedTier]?.maxDailyLossPct ?? state.report?.portfolio?.maxDailyLossPct ?? 4.0;
   $('#exit-anatomy-scope').textContent = scopeLabel;
   $('#exit-seg-tp').style.inlineSize = `${tpPct.toFixed(1)}%`;
   const trSeg = $('#exit-seg-trail');
@@ -618,7 +726,7 @@ function renderExitAnatomy(scopeLabel, tp, trail, be, sl, total, avgHoldMins, ma
     <div class="exit-stat"><span>Max Consec. Losses</span><strong>${maxConsec ?? '—'} trades</strong></div>
   `;
   const tpSlIntro = isPortfolio
-    ? `Every pair trades its own IS-calibrated empirical TP/SL (14 distinct pairs from EURGBP 17/15p up to GBPJPY 42/27p) with Causal Nearest-TP snap inside closed 3-bar M3 structural swings, zero martingale, zero averaging down, and a ${state.report?.portfolio?.maxDailyLossPct ?? 4.0}% daily loss circuit breaker.`
+    ? `Every pair trades its own IS-calibrated empirical TP/SL (14 distinct pairs from EURGBP 17/15p up to GBPJPY 42/27p) with Causal Nearest-TP snap inside closed 3-bar M3 structural swings, zero martingale, zero averaging down, and a ${Number(pfLossCap).toFixed(1)}% daily loss circuit breaker.`
     : `${state.selectedSym} uses an IS-calibrated +${symPreset?.tpPips ?? 30}p base TP and -${symPreset?.slPips ?? 20}p hard SL, snapping TP inside closed M3 swing pivots (${nearestSnaps.toLocaleString()} Nearest-TP snaps, L=${symPreset?.nearestTpLookbackM3 ?? 20}, minRatio=${symPreset?.nearestTpMinRatio ?? 0.65}) with a ${symPreset?.maxDailyLossPct ?? 4.0}% daily loss circuit breaker.`;
   $('#exit-anatomy-note').textContent =
     `Does equity drop continuously while trading? No. ${tpSlIntro} ` +
@@ -631,20 +739,25 @@ function renderSelectedDetails() {
 
   if (state.selectedSym === '__PORTFOLIO__') {
     const tier = getActivePortfolioTier() || rep.portfolio;
+    const tierMeta = TIER_META[state.selectedTier] || TIER_META.turboV8;
     const rc = rep.riskCalibration || {};
+    const effSlots = tier.maxAccountSlots ?? tierMeta.maxAccountSlots ?? rep.portfolio.maxAccountSlots ?? 8;
+    const effMult = tier.riskMultiplier ?? tierMeta.riskMultiplier ?? 1.0;
+    const effBaseRisk = Number(rc.baseRiskPct || 0.80) * effMult;
     $('#selected-pair-subtitle').textContent =
-      `14-Pair Shared Account • ${tier.label || TIER_META[state.selectedTier].label} • 14 Distinct TP/SL (${rep.tpPipsRange || '17–42p'}) • ${rep.portfolio.maxAccountSlots} max slots`;
+      `14-Pair Shared Account • ${tier.label || tierMeta.label} • 14 Distinct TP/SL (${rep.tpPipsRange || '17–42p'}) • ${effSlots} max slots`;
     const oosBadge = $('#oos-badge');
     const o26Ok = tier.oos2026 && tier.oos2026.returnPct > 0;
-    oosBadge.textContent = `OOS 2025–26: ${tier.oosReturnPct >= 0 && o26Ok ? 'PASS' : 'MIXED'} (${fmtSigned(tier.oosReturnPct, '%', 1)})`;
-    oosBadge.className = `pill ${tier.oosReturnPct >= 0 && o26Ok ? 'pill-pos' : 'pill-warn'}`;
+    const oosRet = tier.oosReturnPct ?? 0;
+    oosBadge.textContent = `OOS 2025–26: ${oosRet >= 0 && o26Ok ? 'PASS' : 'MIXED'} (${fmtPctLarge(oosRet, 1)})`;
+    oosBadge.className = `pill ${oosRet >= 0 && o26Ok ? 'pill-pos' : 'pill-warn'}`;
 
     $('#walkforward-split-box').innerHTML = `
       <div class="table-scroll" tabindex="0">
         <table style="min-inline-size:320px;font-size:0.78rem;">
           <thead><tr><th>Window</th><th>Trades</th><th>Net Pips</th><th>Return</th></tr></thead>
           <tbody>
-            <tr><td><strong>Full 5Y (2022–26)</strong></td><td class="mono">${tier.trades.toLocaleString()}</td><td class="mono text-pos">${fmtSigned(tier.netPips, 'p', 1)}</td><td class="mono text-pos">${fmtPctLarge(tier.netReturnPct, 1)}</td></tr>
+            <tr><td><strong>Full 5Y (2022–26)</strong></td><td class="mono">${tier.trades.toLocaleString()}</td><td class="mono text-pos">${fmtSigned(tier.netPips, 'p', 1)}</td><td class="mono text-pos">${fmtPctLarge(tier.netReturnPct ?? tier.returnPct, 1)}</td></tr>
             <tr><td><strong>OOS 2025</strong> <span class="pill pill-accent" style="padding:0.1rem 0.35rem;font-size:0.65rem;">OOS</span></td><td class="mono">${tier.oos2025.trades}</td><td class="mono ${tier.oos2025.netPips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(tier.oos2025.netPips, 'p', 1)}</td><td class="mono ${tier.oos2025.returnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(tier.oos2025.returnPct, 1)}</td></tr>
             <tr><td><strong>OOS 2026</strong> <span class="pill pill-accent" style="padding:0.1rem 0.35rem;font-size:0.65rem;">OOS</span></td><td class="mono">${tier.oos2026.trades}</td><td class="mono ${tier.oos2026.netPips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(tier.oos2026.netPips, 'p', 1)}</td><td class="mono ${tier.oos2026.returnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(tier.oos2026.returnPct, 1)}</td></tr>
           </tbody>
@@ -653,15 +766,15 @@ function renderSelectedDetails() {
     `;
     $('#mc-heading').textContent = 'Shared-Account Risk Calibration & Stats';
     $('#mc-summary-grid').innerHTML = `
-      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Base Risk / Slot</div><div class="kpi-value" style="font-size:1.1rem;">${Number(rc.baseRiskPct || 0.80).toFixed(2)}%</div></div>
+      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Base Risk / Slot</div><div class="kpi-value" style="font-size:1.1rem;">${effBaseRisk.toFixed(2)}%${effMult !== 1 ? ` (${effMult}×)` : ''}</div></div>
       <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Geo Daily Return</div><div class="kpi-value text-pos" style="font-size:1.1rem;">${fmtSigned(tier.geoDailyReturnPct ?? 0, '%', 3)}</div></div>
-      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Profitable Active Days</div><div class="kpi-value text-pos" style="font-size:1.1rem;">${Number(tier.profitableActiveDaysPct ?? 0).toFixed(1)}%</div></div>
-      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Max DD (Pips / %)</div><div class="kpi-value" style="font-size:1.1rem;">${Number(tier.maxDdPips ?? 0).toFixed(0)}p / ${Number(tier.maxDdPct).toFixed(1)}%</div></div>
+      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Profitable Active Days</div><div class="kpi-value text-pos" style="font-size:1.1rem;">${Number(tier.profitableActiveDaysPct ?? rep.portfolio.profitableActiveDaysPct ?? 0).toFixed(1)}%</div></div>
+      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Max DD (Pips / %)</div><div class="kpi-value" style="font-size:1.1rem;">${Number(tier.maxDdPips ?? rep.portfolio.maxDdPips ?? 0).toFixed(0)}p / ${Number(tier.maxDdPct).toFixed(1)}%</div></div>
     `;
     const totReEntries = Object.values(rep.symbols || {}).reduce((acc, s) => acc + Number(s.full?.reEntryTrades || 0), 0);
     const totSnaps = Object.values(rep.symbols || {}).reduce((acc, s) => acc + Number(s.full?.nearestTpSnaps || 0), 0);
     renderExitAnatomy(
-      `Portfolio (${tier.label || 'v11.0'})`,
+      `Portfolio (${tier.label || tierMeta.label || 'v11.1'})`,
       tier.tpTrades ?? rep.portfolio.tpTrades ?? 0,
       tier.trailTrades ?? rep.portfolio.trailTrades ?? 0,
       tier.beTrades ?? rep.portfolio.beTrades ?? 0,
@@ -673,7 +786,6 @@ function renderSelectedDetails() {
       totReEntries,
       totSnaps
     );
-    // Keep baseline & heatmap populated using EURUSD reference when portfolio card selected
     const refInfo = rep.symbols[getLedgerSymbol()];
     if (refInfo) populateBaselineAndHeatmap(getLedgerSymbol(), refInfo);
     return;
@@ -740,7 +852,7 @@ function renderSelectedDetails() {
 }
 
 function populateBaselineAndHeatmap(sym, info) {
-  const verLabel = state.report?.version || '11.0';
+  const verLabel = state.report?.version || '11.1';
   const bBody = $('#baseline-tbody');
   const rows = [
     { name: `★ Apex MTF Scalper v${verLabel} (${sym} • ${info.preset.tpPips}/${info.preset.slPips}p + NearTP)`, m: info.full, isApex: true },
@@ -778,21 +890,21 @@ function renderMainChart() {
   const rep = state.report;
   const canvas = $('#main-equity-canvas');
   if (!rep || !canvas) return;
-  const verLabel = rep.version || '11.0';
+  const verLabel = rep.version || '11.1';
   const dark = getEffectiveDark();
   const mode = state.chartMode;
   const apexColor = dark ? '#58a6ff' : '#0f52ba';
   const refColor = dark ? '#34d399' : '#047857';
   const b1Color = dark ? '#f87171' : '#dc2626';
   const b2Color = dark ? '#fbbf24' : '#d97706';
-  const b3Color = dark ? '#a78bfa' : '#7c3aed';
+  const b3Color = dark ? '#38bdf8' : '#0284c7';
 
   let series = [];
   const yUnit = mode === 'pips' ? 'p' : mode === 'eq' ? '$' : '%';
 
   if (state.selectedSym === '__PORTFOLIO__') {
     const tier = getActivePortfolioTier() || rep.portfolio;
-    const tLabel = tier.label || TIER_META[state.selectedTier].label;
+    const tLabel = tier.label || TIER_META[state.selectedTier]?.label || 'v8-Turbo';
     $('#equity-chart-title').textContent =
       mode === 'pips' ? `14-Pair Shared Portfolio — Cumulative Pips (${tLabel})`
         : mode === 'eq' ? `14-Pair Shared Portfolio — Equity Curve (${tLabel})`
@@ -955,7 +1067,15 @@ function populateLabFromOptimal(sym) {
   const ver = $('#lab-preset-ver')?.value || 'v11';
   const legacy = rep.legacyPresets || {};
   let p = info.preset;
-  if (ver === 'v8' && legacy.v8 && legacy.v8[sym]) p = legacy.v8[sym];
+  if (ver === 'v11_1') {
+    p = {
+      ...info.preset,
+      reinvestPct: 100,
+      maxRiskDollars: 0,
+      riskPct: Number((Number(info.preset.riskPct || 0.80) * 1.85).toFixed(2)),
+      maxDailyLossPct: 5.5,
+    };
+  } else if (ver === 'v8' && legacy.v8 && legacy.v8[sym]) p = legacy.v8[sym];
   else if (ver === 'v9' && legacy.v9 && legacy.v9[sym]) p = legacy.v9[sym];
   else if (ver === 'v10_0' && legacy.v10_0 && legacy.v10_0[sym]) p = legacy.v10_0[sym];
   else if (ver === 'v10_1' && legacy.v10_1 && legacy.v10_1[sym]) p = legacy.v10_1[sym];
@@ -965,9 +1085,14 @@ function populateLabFromOptimal(sym) {
 function syncTierDropdownFromInputs() {
   const reinv = Number($('#lab-reinvest').value);
   const cap = Number($('#lab-max-risk-usd').value);
+  const risk = Number($('#lab-risk').value);
+  const sym = $('#lab-symbol')?.value || 'EURUSD';
+  const baseRisk = Number(state.report?.symbols?.[sym]?.preset?.riskPct ?? 0.80);
+  const turboRisk = Number((baseRisk * 1.85).toFixed(2));
   const sel = $('#lab-tier-select');
   if (!sel) return;
-  if (Math.abs(reinv - 35) < 0.01 && cap === 0) sel.value = 'optimum';
+  if (Math.abs(reinv - 100) < 0.01 && cap === 0 && Math.abs(risk - turboRisk) < 0.03) sel.value = 'turboV8';
+  else if (Math.abs(reinv - 35) < 0.01 && cap === 0) sel.value = 'optimum';
   else if (Math.abs(reinv - 100) < 0.01 && cap === 0) sel.value = 'full100';
   else if (Math.abs(reinv - 100) < 0.01 && Math.abs(cap - 20000) < 1) sel.value = 'ecn100Lot';
   else if (Math.abs(reinv - 50) < 0.01 && cap === 0) sel.value = 'half50';
@@ -1261,7 +1386,7 @@ async function triggerPortfolioSim() {
       $('#sim-ret').textContent = `Return: ${fmtPctLarge(d.returnPct, 1)}`;
     }
     const o26 = $('#sim-oos26');
-    o26.textContent = `${fmtSigned(d.oos2025.returnPct, '%', 0)} / ${fmtSigned(d.oos2026.returnPct, '%', 1)}`;
+    o26.textContent = `${fmtPctLarge(d.oos2025.returnPct, 0)} / ${fmtPctLarge(d.oos2026.returnPct, 1)}`;
     o26.className = `kpi-value ${d.oos2026.returnPct >= 0 ? 'text-pos' : 'text-neg'}`;
     $('#sim-oos-sub').textContent = `25: ${fmtSigned(d.oos2025.netPips, 'p', 0)} • 26: ${fmtSigned(d.oos2026.netPips, 'p', 0)}`;
     $('#sim-dd').textContent = `${d.maxDdPct.toFixed(2)}%`;
@@ -1286,6 +1411,27 @@ function drawPortfolioSimChart() {
     width: 2.3,
     points: (d.equityCurve || []).map((pt) => ({ t: pt.t, y: pt.eq })),
   }], isCent ? '' : '$');
+}
+
+function applySimTierPreset(tierKey) {
+  const t = TIER_META[tierKey];
+  if (!t) return;
+  $('#sim-tier').value = tierKey;
+  if (tierKey === 'turboV8') {
+    $('#sim-reinv').value = 100;
+    $('#sim-max-risk').value = 0;
+    $('#sim-risk-mult').value = 1.85;
+    $('#sim-slots').value = 10;
+    $('#sim-daily-loss').value = 5.5;
+    state.simUnit = 'USD';
+  } else {
+    $('#sim-reinv').value = t.reinvestPct;
+    $('#sim-max-risk').value = t.maxRiskDollars;
+    $('#sim-risk-mult').value = 1.0;
+    $('#sim-slots').value = state.report?.portfolio?.maxAccountSlots || 8;
+    $('#sim-daily-loss').value = state.report?.portfolio?.maxDailyLossPct || 4.0;
+    if (tierKey === 'ecn100Lot' || tierKey === 'full100') state.simUnit = 'USD';
+  }
 }
 
 function initLab() {
@@ -1315,10 +1461,21 @@ function initLab() {
     scheduleLiveLabRun();
   });
   $('#lab-tier-select').addEventListener('change', (e) => {
-    const t = TIER_META[e.target.value];
+    const val = e.target.value;
+    const t = TIER_META[val];
     if (t) {
+      const sym = $('#lab-symbol').value;
+      const basePreset = state.report?.symbols?.[sym]?.preset;
+      const baseRisk = Number(basePreset?.riskPct ?? 0.80);
       $('#lab-reinvest').value = t.reinvestPct;
       $('#lab-max-risk-usd').value = t.maxRiskDollars;
+      if (val === 'turboV8') {
+        $('#lab-risk').value = Number((baseRisk * 1.85).toFixed(2));
+        $('#lab-daily-loss').value = 5.5;
+      } else if (basePreset && ($('#lab-preset-ver').value === 'v11' || $('#lab-preset-ver').value === 'v11_1')) {
+        $('#lab-risk').value = baseRisk;
+        $('#lab-daily-loss').value = basePreset.maxDailyLossPct ?? 4.0;
+      }
       scheduleLiveLabRun();
     }
   });
@@ -1333,7 +1490,9 @@ function initLab() {
       e.target.classList.remove('user-invalid-fallback');
     }
     if (e.target.id === 'lab-auto-run') return;
-    if (e.target.id === 'lab-reinvest' || e.target.id === 'lab-max-risk-usd') syncTierDropdownFromInputs();
+    if (e.target.id === 'lab-reinvest' || e.target.id === 'lab-max-risk-usd' || e.target.id === 'lab-risk') {
+      syncTierDropdownFromInputs();
+    }
     scheduleLiveLabRun();
   });
   $('#lab-form').addEventListener('change', (e) => {
@@ -1387,18 +1546,22 @@ function initLab() {
     });
   }
 
-  // Starting-Account Quick-Select Chips (10K / 20K / 35K / 50K Cent & $50K Standard)
+  // Starting-Account & v8-Turbo Quick-Select Chips
   for (const btn of $$('[data-sim-acct]')) {
     btn.addEventListener('click', () => {
       const [balStr, kind] = (btn.dataset.simAcct || '10000|cent').split('|');
-      state.simUnit = kind === 'cent' ? 'USC' : 'USD';
       $('#sim-init-bal').value = Number(balStr) || 10000;
-      $('#sim-tier').value = 'optimum';
-      $('#sim-reinv').value = 35;
-      $('#sim-max-risk').value = kind === 'usd' ? 20000 : 0;
-      $('#sim-risk-mult').value = 1.0;
-      $('#sim-slots').value = state.report?.portfolio?.maxAccountSlots || 8;
-      $('#sim-daily-loss').value = state.report?.portfolio?.maxDailyLossPct || 4.0;
+      if (kind === 'turbo') {
+        applySimTierPreset('turboV8');
+      } else {
+        state.simUnit = kind === 'cent' ? 'USC' : 'USD';
+        $('#sim-tier').value = 'optimum';
+        $('#sim-reinv').value = 35;
+        $('#sim-max-risk').value = kind === 'usd' ? 20000 : 0;
+        $('#sim-risk-mult').value = 1.0;
+        $('#sim-slots').value = state.report?.portfolio?.maxAccountSlots || 8;
+        $('#sim-daily-loss').value = state.report?.portfolio?.maxDailyLossPct || 4.0;
+      }
       for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', String(b === btn));
       triggerPortfolioSim();
     });
@@ -1406,31 +1569,29 @@ function initLab() {
 
   // Portfolio simulator live controls
   $('#sim-tier').addEventListener('change', (e) => {
-    const t = TIER_META[e.target.value];
-    if (t) {
-      $('#sim-reinv').value = t.reinvestPct;
-      $('#sim-max-risk').value = t.maxRiskDollars;
-      if (e.target.value === 'ecn100Lot') state.simUnit = 'USD';
+    const val = e.target.value;
+    applySimTierPreset(val);
+    for (const b of $$('[data-sim-acct]')) {
+      const matchTurbo = val === 'turboV8' && b.dataset.simAcct === '10000|turbo' && Number($('#sim-init-bal').value) === 10000;
+      b.setAttribute('aria-pressed', String(matchTurbo));
     }
-    for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', 'false');
     triggerPortfolioSim();
   });
   for (const id of ['sim-init-bal', 'sim-reinv', 'sim-max-risk', 'sim-risk-mult', 'sim-slots', 'sim-daily-loss']) {
     const el = document.getElementById(id);
     if (el) el.addEventListener('input', () => {
-      if (id === 'sim-init-bal' || id === 'sim-reinv' || id === 'sim-max-risk') {
-        for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', 'false');
-      }
+      for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', 'false');
       clearTimeout(state.simTimer);
       state.simTimer = setTimeout(triggerPortfolioSim, 180);
     });
   }
 }
 
-// ---------- EA Downloads & 10K-50K Account / Tier / Symbol Presets ----------
+// ---------- Tab 4: Complete Version Hub (v11.1 down to v6.0) & ZIP Bundles ----------
 async function loadEaCode(kind) {
   state.codeTab = kind;
   const viewer = $('#code-viewer');
+  if (!viewer) return;
   if (state.codeCache[kind]) { viewer.textContent = state.codeCache[kind]; return; }
   viewer.textContent = `Loading ApexMTF_Scalper.${kind}…`;
   try {
@@ -1443,60 +1604,524 @@ async function loadEaCode(kind) {
   }
 }
 
-function renderPresetDownloads() {
-  const { accountPresets, masterTiers, symbolPresets } = state.presetsCache;
-  const tier = TIER_META[state.dlTier] || TIER_META.optimum;
-  const aWrap = $('#account-preset-downloads');
-  if (aWrap) {
-    aWrap.innerHTML = (accountPresets || []).map((name) => `
-      <a class="btn btn-sm btn-primary" href="/api/preset/${encodeURIComponent(name)}" download="${name}" style="justify-content:space-between;">
-        <span class="mono">${name}</span>
-        <span aria-hidden="true">&darr;</span>
-      </a>
-    `).join('');
+function buildFallbackVersionsData() {
+  const rep = state.report;
+  const histMap = new Map();
+  for (const row of (rep?.versionHistory || [])) {
+    histMap.set(row.version, row);
   }
-  const mWrap = $('#master-tier-downloads');
-  if (mWrap) {
-    mWrap.innerHTML = (masterTiers || []).map((name) => `
-      <a class="btn btn-sm" href="/api/preset/${encodeURIComponent(name)}" download="${name}" style="justify-content:space-between;">
-        <span class="mono">${name}</span>
-        <span aria-hidden="true">&darr;</span>
-      </a>
-    `).join('');
+  const tTurbo = rep?.portfolio?.tiers?.turboV8;
+  const defaults = {
+    'v11.1': {
+      title: 'Apex MTF Scalper v11.1 — v8-Turbo & 7-Tier Dual-Engine Release',
+      badge: 'Flagship High-Velocity • +3,408%/d',
+      sizing: '100% v8-Turbo (1.85x • 7 Tiers)',
+      slotsCap: 10,
+      pairs5yIsOos: '14/14 · 14/14 · 9/14',
+      trades: tTurbo?.trades ?? 9804,
+      winRate: tTurbo?.winRate ?? 55.88,
+      profitFactor: tTurbo?.profitFactor ?? 1.23,
+      netPips: tTurbo?.netPips ?? 22586.1,
+      finalBalance: tTurbo?.finalBalance ?? 442430000,
+      avgDailyProfitPct: tTurbo?.avgDailyProfitPct ?? 3408.44,
+      maxDdPct: tTurbo?.maxDdPct ?? 72.76,
+      oos2025ReturnPct: tTurbo?.oos2025?.returnPct ?? 166.5,
+      oos2026ReturnPct: tTurbo?.oos2026?.returnPct ?? 43.0,
+      keyUpgrade: 'Tier 7 v8-Turbo (100% compound, 1.85× risk = ~1.48%/slot, 10 slots) + zero-dependency PKZIP version folders (v6.0–v11.1)',
+    },
+    'v11.0': {
+      title: 'Apex MTF Scalper v11.0 — Per-Pair Empirical TP/SL & Low-DD Vault',
+      badge: 'Capital-Preservation Vault • 19.77% DD',
+      sizing: '35% Optimum Vault (1-10%/d)',
+      slotsCap: 8,
+      pairs5yIsOos: '14/14 · 14/14 · 9/14',
+      trades: 10129,
+      winRate: 55.88,
+      profitFactor: 1.23,
+      netPips: 22586.1,
+      finalBalance: 422694.6,
+      avgDailyProfitPct: 3.179,
+      maxDdPct: 19.77,
+      oos2025ReturnPct: 47.69,
+      oos2026ReturnPct: 28.06,
+      keyUpgrade: '14 distinct IS-optimal TP/SL (17-42p/15-27p) + causal Nearest-TP snap + 10K/20K/35K/50K Cent & USD sets',
+    },
+    'v10.1': {
+      title: 'Apex MTF Scalper v10.1 — 2-Step Runner TP & Step Trail',
+      badge: 'Historical Archive • +641%/d',
+      sizing: '100% Compound (5 Tiers)',
+      slotsCap: 12,
+      pairs5yIsOos: '14/14 · 14/14 · 9/14',
+      trades: 10643,
+      winRate: 48.62,
+      profitFactor: 1.17,
+      netPips: 18407.5,
+      finalBalance: 83262458.32,
+      avgDailyProfitPct: 641.39,
+      maxDdPct: 73.13,
+      oos2025ReturnPct: 402.61,
+      oos2026ReturnPct: 45.62,
+      keyUpgrade: '2-step capped runner TP (+40/+50p) + MT5 tick-order parity + IS Geo-Calmar risk-parity',
+    },
+    'v10.0': {
+      title: 'Apex MTF Scalper v10.0 — 10-Pip Step Trailing SL & Re-Entry',
+      badge: 'Historical Archive • +377%/d',
+      sizing: '100% Compound (5 Tiers)',
+      slotsCap: 12,
+      pairs5yIsOos: '14/14 · 14/14 · 10/14',
+      trades: 9591,
+      winRate: 49.52,
+      profitFactor: 1.15,
+      netPips: 15010,
+      finalBalance: 48924625.01,
+      avgDailyProfitPct: 376.846,
+      maxDdPct: 79.58,
+      oos2025ReturnPct: 388.34,
+      oos2026ReturnPct: 0.31,
+      keyUpgrade: '10-pip step trailing SL + dynamic runner TP + valid-setup continuation re-entry',
+    },
+    'v9.0': {
+      title: 'Apex MTF Scalper v9.0 — IS Shrinkage Risk-Parity Suite',
+      badge: 'Historical Archive • +1,400%/d',
+      sizing: '100% Compound (5 Tiers)',
+      slotsCap: 12,
+      pairs5yIsOos: '14/14 · 14/14 · 14/14',
+      trades: 9320,
+      winRate: 50.47,
+      profitFactor: 1.19,
+      netPips: 17183,
+      finalBalance: 181735276.3,
+      avgDailyProfitPct: 1400.041,
+      maxDdPct: 75.93,
+      oos2025ReturnPct: 2519.65,
+      oos2026ReturnPct: 28.07,
+      keyUpgrade: 'IS Shrinkage Risk-Parity + 5-tier .set + live optimizer & portfolio sim',
+    },
+    'v8.0': {
+      title: 'Apex MTF Scalper v8.0 — Full Compound Causal BE Baseline',
+      badge: 'Historical Archive • +2,589%/d',
+      sizing: '100% Full Compound',
+      slotsCap: 12,
+      pairs5yIsOos: '14/14 · 14/14 · 14/14',
+      trades: 9199,
+      winRate: 50.56,
+      profitFactor: 1.19,
+      netPips: 17120.5,
+      finalBalance: 336025526.47,
+      avgDailyProfitPct: 2588.717,
+      maxDdPct: 77.76,
+      oos2025ReturnPct: 3865.84,
+      oos2026ReturnPct: -7.48,
+      keyUpgrade: 'Per-symbol causal BE locking (OOS 2026 variance drag later resolved by v11.1)',
+    },
+    'v7.0': {
+      title: 'Apex MTF Scalper v7.0 — High-Frequency 8-Mode Router',
+      badge: 'Historical Archive • 20% Vault',
+      sizing: '20% Profit-Vault',
+      slotsCap: 16,
+      pairs5yIsOos: '14/14 · 14/14 · 6/14',
+      trades: 15054,
+      winRate: 42.87,
+      profitFactor: 1.13,
+      netPips: 21620,
+      finalBalance: 166384.93,
+      avgDailyProfitPct: 1.205,
+      maxDdPct: 24.99,
+      oos2025ReturnPct: 43.76,
+      oos2026ReturnPct: 19.84,
+      keyUpgrade: 'High-frequency 8-mode router (11.6t/d)',
+    },
+    'v6.0': {
+      title: 'Apex MTF Scalper v6.0 — 14-Pair Walk-Forward Foundation',
+      badge: 'Historical Archive • 20% Vault',
+      sizing: '20% Profit-Vault',
+      slotsCap: 10,
+      pairs5yIsOos: '13/14 · 14/14 · 7/14',
+      trades: 8310,
+      winRate: 42.68,
+      profitFactor: 1.12,
+      netPips: 11150,
+      finalBalance: 312796.71,
+      avgDailyProfitPct: 2.333,
+      maxDdPct: 30.49,
+      oos2025ReturnPct: 40.62,
+      oos2026ReturnPct: 15.4,
+      keyUpgrade: 'Expanded 8 → 14 pairs through Dec 2026',
+    },
+  };
+
+  const syms = Object.keys(rep?.symbols || {
+    EURUSD: 1, GBPUSD: 1, USDJPY: 1, USDCHF: 1, AUDUSD: 1, USDCAD: 1, NZDUSD: 1,
+    EURJPY: 1, GBPJPY: 1, EURGBP: 1, AUDJPY: 1, EURAUD: 1, EURCHF: 1, XAUUSD: 1,
+  });
+
+  const versions = VERSION_ORDER.map((id) => {
+    const h = histMap.get(id) || {};
+    const d = defaults[id];
+    const isV11 = id === 'v11.1' || id === 'v11.0';
+    const files = [];
+    if (isV11 && (state.presetsCache.accountPresets.length || state.presetsCache.symbolPresets.length)) {
+      for (const name of state.presetsCache.accountPresets) {
+        files.push({ name, category: 'account', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
+      }
+      for (const name of state.presetsCache.masterTiers) {
+        files.push({ name, category: 'master', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
+      }
+      for (const name of state.presetsCache.symbolPresets) {
+        files.push({ name, category: 'symbol', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
+      }
+    } else {
+      for (const sym of syms) {
+        const name = `ApexMTF_${sym}.set`;
+        files.push({ name, category: 'symbol', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
+      }
+    }
+    return {
+      id,
+      title: d.title,
+      badge: d.badge,
+      sizing: h.sizing || d.sizing,
+      slotsCap: h.slotsCap ?? d.slotsCap,
+      pairs5yIsOos: h.pairs5yIsOos || d.pairs5yIsOos,
+      trades: h.trades ?? d.trades,
+      winRate: h.winRate ?? d.winRate,
+      profitFactor: h.profitFactor ?? d.profitFactor,
+      netPips: h.netPips ?? d.netPips,
+      finalBalance: h.finalBalance ?? d.finalBalance,
+      avgDailyProfitPct: h.avgDailyProfitPct ?? d.avgDailyProfitPct,
+      maxDdPct: h.maxDdPct ?? d.maxDdPct,
+      oos2025ReturnPct: h.oos2025ReturnPct ?? d.oos2025ReturnPct,
+      oos2026ReturnPct: h.oos2026ReturnPct ?? d.oos2026ReturnPct,
+      keyUpgrade: h.keyUpgrade || d.keyUpgrade,
+      bundleUrl: `/api/bundle/${id}`,
+      supportsTierZip: isV11,
+      files,
+    };
+  });
+
+  return {
+    defaultVersion: 'v11.1',
+    masterBundleUrl: '/api/bundle/all',
+    accountsBundleUrl: '/api/bundle/accounts',
+    versions,
+  };
+}
+
+function getOrderedVersionsList() {
+  const raw = state.versionsData?.versions || [];
+  const byId = new Map(raw.map((v) => [v.id, v]));
+  const ordered = [];
+  for (const id of VERSION_ORDER) {
+    if (byId.has(id)) ordered.push(byId.get(id));
   }
-  const sWrap = $('#preset-downloads');
-  if (sWrap) {
-    sWrap.innerHTML = (symbolPresets || []).map((name) => {
-      const dlName = `${name.slice(0, -4)}_${tier.fileTag}.set`;
-      const href = `/api/preset/${encodeURIComponent(name)}?tier=${encodeURIComponent(state.dlTier)}`;
-      return `
-        <a class="btn btn-sm" href="${href}" download="${dlName}" style="justify-content:space-between;">
-          <span class="mono">${dlName}</span>
-          <span aria-hidden="true">&darr;</span>
-        </a>
-      `;
+  for (const v of raw) {
+    if (!ordered.includes(v)) ordered.push(v);
+  }
+  return ordered;
+}
+
+function renderVersionTabs() {
+  const tablist = $('#version-tablist');
+  if (!tablist) return;
+  const list = getOrderedVersionsList();
+  if (!list.length) return;
+  if (!list.some((v) => v.id === state.selectedVersionId)) {
+    state.selectedVersionId = list[0].id;
+  }
+  tablist.innerHTML = list.map((ver) => {
+    const isSel = ver.id === state.selectedVersionId;
+    const domId = verIdToDomId(ver.id);
+    return `<button type="button" role="tab" class="version-tab" id="${domId}" data-ver-id="${escapeHtml(ver.id)}" aria-selected="${isSel}"${isSel ? ' focusgroupstart' : ''} tabindex="${isSel ? '0' : '-1'}">` +
+      `<span class="version-tab-ver">${escapeHtml(ver.id)}</span>` +
+      `<span class="version-tab-stat">${escapeHtml(fmtVersionTabStat(ver.avgDailyProfitPct))}</span>` +
+      `</button>`;
+  }).join('');
+}
+
+function selectVersionTab(verId, focusTab = false) {
+  const list = getOrderedVersionsList();
+  const ver = list.find((v) => v.id === verId);
+  if (!ver) return;
+  state.selectedVersionId = ver.id;
+  if (ver.id === 'v11.1') state.dlTier = 'turboV8';
+  else if (ver.id === 'v11.0' && state.dlTier === 'turboV8') state.dlTier = 'optimum';
+
+  const tablist = $('#version-tablist');
+  let activeBtn = null;
+  if (tablist) {
+    for (const btn of tablist.querySelectorAll('.version-tab')) {
+      const sel = btn.dataset.verId === ver.id;
+      btn.setAttribute('aria-selected', String(sel));
+      btn.toggleAttribute('focusgroupstart', sel);
+      btn.tabIndex = sel ? 0 : -1;
+      if (sel) activeBtn = btn;
+    }
+  }
+  const panel = $('#version-hub-panel');
+  if (panel && activeBtn) {
+    panel.setAttribute('aria-labelledby', activeBtn.id);
+  }
+  if (activeBtn) {
+    activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (focusTab) activeBtn.focus();
+  }
+  renderVersionPanel();
+}
+
+function renderVersionPanel() {
+  const panel = $('#version-hub-panel');
+  if (!panel) return;
+  const list = getOrderedVersionsList();
+  const ver = list.find((v) => v.id === state.selectedVersionId) || list[0];
+  if (!ver) return;
+
+  const existingDetails = panel.querySelector('details.collapsible-files');
+  if (existingDetails) state.versionFilesOpen = existingDetails.open;
+
+  const badgeCls = ver.id === 'v11.1' ? 'pill-warn' : ver.id === 'v11.0' ? 'pill-pos' : 'pill-accent';
+  const bundleHref = ver.bundleUrl || `/api/bundle/${ver.id}`;
+  const canLoadLab = ['v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0'].includes(ver.id);
+  const tierObj = TIER_META[state.dlTier] || TIER_META.turboV8;
+
+  const tierControlsHtml = ver.supportsTierZip
+    ? `<select data-version-tier-select aria-label="Select Risk Tier for 15-symbol ZIP download">` +
+      TIER_SELECT_ORDER.map((k) => {
+        const tm = TIER_META[k];
+        return `<option value="${k}"${k === state.dlTier ? ' selected' : ''}>Tier ${tm.id} — ${escapeHtml(tm.label)}</option>`;
+      }).join('') +
+      `</select>` +
+      `<a class="btn" data-version-tier-zip href="/api/bundle/tier-${encodeURIComponent(state.dlTier)}" download="ApexMTF_v11_All15Symbols_${escapeHtml(tierObj.fileTag)}.zip">Download All 15 Symbol Sets for Selected Tier (.zip)</a>`
+    : '';
+
+  const labBtnHtml = canLoadLab
+    ? `<button type="button" class="btn" data-load-ver-lab="${escapeHtml(ver.id)}">Load ${escapeHtml(ver.id)} in Live Backtest Lab &rarr;</button>`
+    : '';
+
+  const files = Array.isArray(ver.files) ? ver.files : [];
+  const categories = [
+    { key: 'account', title: 'Starting Account Sets' },
+    { key: 'master', title: 'Master Risk-Tier Sets' },
+    { key: 'symbol', title: 'Per-Symbol Sets' },
+  ];
+  const groupedHtml = categories.map((cat) => {
+    const items = files.filter((f) => (f.category || 'symbol') === cat.key);
+    if (!items.length) return '';
+    const linksHtml = items.map((f) => {
+      const applyTier = ver.supportsTierZip && (f.category || 'symbol') === 'symbol';
+      const sep = (f.url || '').includes('?') ? '&' : '?';
+      const href = applyTier ? `${f.url}${sep}tier=${encodeURIComponent(state.dlTier)}` : f.url;
+      const dlName = applyTier && f.name.endsWith('.set')
+        ? `${f.name.slice(0, -4)}_${tierObj.fileTag}.set`
+        : f.name;
+      const displayLabel = applyTier ? dlName : (f.label || f.name);
+      const btnCls = cat.key === 'account' ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+      return `<a class="${btnCls}" href="${escapeHtml(href)}" download="${escapeHtml(dlName)}" style="justify-content:space-between;">` +
+        `<span class="mono">${escapeHtml(displayLabel)}</span>` +
+        `<span aria-hidden="true">&darr;</span>` +
+        `</a>`;
     }).join('');
+    return `<div class="file-cat-group">` +
+      `<h4 class="file-cat-title">${escapeHtml(cat.title)} (${items.length})</h4>` +
+      `<div class="preset-grid">${linksHtml}</div>` +
+      `</div>`;
+  }).filter(Boolean).join('');
+
+  panel.innerHTML = `
+    <div class="card-header" style="margin-block-end:0.75rem;">
+      <div>
+        <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+          <h3 class="card-title" style="font-size:1.05rem;">${escapeHtml(ver.title || `Apex MTF Scalper ${ver.id}`)}</h3>
+          <span class="pill ${badgeCls}">${escapeHtml(ver.badge || ver.sizing || ver.id)}</span>
+        </div>
+        <p class="card-sub" style="margin-block-start:0.25rem;">${escapeHtml(ver.keyUpgrade || '')}</p>
+      </div>
+    </div>
+
+    <div class="version-meta-grid">
+      <div><span>Default Sizing</span><strong>${escapeHtml(ver.sizing)}</strong></div>
+      <div><span>Slots Cap</span><strong class="mono">${Number(ver.slotsCap)} slots</strong></div>
+      <div><span>Pairs+ (5Y · IS · OOS)</span><strong class="mono">${escapeHtml(ver.pairs5yIsOos)}</strong></div>
+      <div><span>Trades</span><strong class="mono">${Number(ver.trades).toLocaleString()}</strong></div>
+      <div><span>WR / PF</span><strong class="mono">${Number(ver.winRate).toFixed(2)}% / ${Number(ver.profitFactor).toFixed(2)}</strong></div>
+      <div><span>Net Pips</span><strong class="mono ${ver.netPips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(ver.netPips, 'p', 1)}</strong></div>
+      <div><span>Avg Daily Profit (vs $10k)</span><strong class="mono ${ver.avgDailyProfitPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(ver.avgDailyProfitPct, 2)}/d</strong></div>
+      <div><span>Final Equity</span><strong class="mono text-pos">${fmtCompactMoney(ver.finalBalance)}</strong></div>
+      <div><span>Max DD</span><strong class="mono">${Number(ver.maxDdPct).toFixed(2)}%</strong></div>
+      <div><span>OOS 2025 / 2026</span><strong class="mono"><span class="${ver.oos2025ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(ver.oos2025ReturnPct, 1)}</span> / <span class="${ver.oos2026ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(ver.oos2026ReturnPct, 1)}</span></strong></div>
+    </div>
+
+    <div class="version-actions-bar">
+      <a class="btn ${ver.id === 'v11.1' ? 'btn-gold' : 'btn-primary'}" href="${escapeHtml(bundleHref)}" download="ApexMTF_${escapeHtml(ver.id)}_Complete_Folder.zip">Download Complete ${escapeHtml(ver.id)} Folder (.zip &mdash; EAs + All Presets)</a>
+      ${tierControlsHtml}
+      ${labBtnHtml}
+    </div>
+
+    <details class="collapsible-files"${state.versionFilesOpen ? ' open' : ''}>
+      <summary>Inspect / download individual <code>.set</code> files inside <strong>${escapeHtml(ver.id)}</strong> folder (${files.length} files)</summary>
+      ${groupedHtml || '<p class="card-sub">All presets are bundled in the combined .zip folder above.</p>'}
+    </details>
+  `;
+}
+
+function loadVersionInLab(verId) {
+  const verMap = {
+    'v11.1': 'v11_1',
+    'v11.0': 'v11',
+    'v10.1': 'v10_1',
+    'v10.0': 'v10_0',
+    'v9.0': 'v9',
+    'v8.0': 'v8',
+  };
+  const labVer = verMap[verId];
+  if (!labVer) return;
+  const presetSel = $('#lab-preset-ver');
+  if (presetSel) presetSel.value = labVer;
+  const sym = $('#lab-symbol')?.value || 'EURUSD';
+  populateLabFromOptimal(sym);
+
+  if (verId === 'v11.1') {
+    $('#sim-init-bal').value = 10000;
+    applySimTierPreset('turboV8');
+    for (const b of $$('[data-sim-acct]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.simAcct === '10000|turbo'));
+    }
+    triggerPortfolioSim();
+  } else if (verId === 'v11.0') {
+    $('#sim-init-bal').value = 10000;
+    state.simUnit = 'USD';
+    applySimTierPreset('optimum');
+    for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', 'false');
+    triggerPortfolioSim();
+  }
+
+  activateMainTab('tab-lab', true);
+  triggerLabRun(`Loaded ${verId} parameters in Live Backtest Lab…`);
+  announce(`Loaded ${verId} into Live Backtest Lab.`);
+}
+
+async function loadVersionsArchive() {
+  try {
+    const r = await fetch('/api/presets');
+    if (r.ok) {
+      const pData = await r.json();
+      const all = pData.presets || [];
+      state.presetsCache.accountPresets = pData.accountPresets || all.filter((f) => f.startsWith('ApexMTF_Account_'));
+      state.presetsCache.masterTiers = pData.masterTiers || all.filter((f) => f.startsWith('ApexMTF_Tier'));
+      state.presetsCache.symbolPresets = pData.symbolPresets || all.filter((f) => !f.startsWith('ApexMTF_Tier') && !f.startsWith('ApexMTF_Account_'));
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  try {
+    const resp = await fetch('/api/versions');
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    if (!data || !Array.isArray(data.versions) || data.versions.length === 0) {
+      throw new Error('Empty versions payload');
+    }
+    state.versionsData = data;
+  } catch {
+    state.versionsData = buildFallbackVersionsData();
+  }
+
+  if (state.versionsData.masterBundleUrl && $('#dl-bundle-all')) {
+    $('#dl-bundle-all').href = state.versionsData.masterBundleUrl;
+  }
+  if (state.versionsData.accountsBundleUrl && $('#dl-bundle-accounts')) {
+    $('#dl-bundle-accounts').href = state.versionsData.accountsBundleUrl;
+  }
+  state.selectedVersionId = state.versionsData.defaultVersion || 'v11.1';
+  renderVersionTabs();
+  renderVersionPanel();
+}
+
+function initVersionHub() {
+  const tablist = $('#version-tablist');
+  if (tablist) {
+    tablist.addEventListener('click', (e) => {
+      const btn = e.target.closest('.version-tab');
+      if (btn && btn.dataset.verId) {
+        selectVersionTab(btn.dataset.verId, false);
+      }
+    });
+    tablist.addEventListener('keydown', (e) => {
+      const tabs = Array.from(tablist.querySelectorAll('.version-tab'));
+      const curIdx = tabs.indexOf(document.activeElement);
+      if (curIdx < 0 || !tabs.length) return;
+      let nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (curIdx + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (curIdx - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = tabs.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        selectVersionTab(tabs[nextIdx].dataset.verId, true);
+      }
+    });
+  }
+
+  const panel = $('#version-hub-panel');
+  if (panel) {
+    panel.addEventListener('change', (e) => {
+      if (e.target && e.target.matches('[data-version-tier-select]')) {
+        state.dlTier = e.target.value;
+        const details = panel.querySelector('details.collapsible-files');
+        if (details) state.versionFilesOpen = details.open;
+        renderVersionPanel();
+        const newSel = panel.querySelector('[data-version-tier-select]');
+        if (newSel) newSel.focus();
+      }
+    });
+    panel.addEventListener('click', (e) => {
+      const labBtn = e.target.closest('[data-load-ver-lab]');
+      if (labBtn && labBtn.dataset.loadVerLab) {
+        loadVersionInLab(labBtn.dataset.loadVerLab);
+      }
+    });
+    panel.addEventListener('toggle', (e) => {
+      if (e.target && e.target.matches('details.collapsible-files')) {
+        state.versionFilesOpen = e.target.open;
+      }
+    }, true);
   }
 }
 
-async function initPresets() {
-  for (const btn of $$('[data-dl-tier]')) {
-    btn.addEventListener('click', () => {
-      state.dlTier = btn.dataset.dlTier;
-      for (const b of $$('[data-dl-tier]')) b.setAttribute('aria-pressed', String(b === btn));
-      renderPresetDownloads();
-    });
-  }
+async function ensureTurboTierInReport() {
+  const pf = state.report && state.report.portfolio;
+  if (!pf) return;
+  if (!pf.tiers) pf.tiers = {};
+  if (pf.tiers.turboV8) return;
   try {
-    const r = await fetch('/api/presets');
-    const data = await r.json();
-    const all = data.presets || [];
-    state.presetsCache.accountPresets = data.accountPresets || all.filter((f) => f.startsWith('ApexMTF_Account_'));
-    state.presetsCache.masterTiers = data.masterTiers || all.filter((f) => f.startsWith('ApexMTF_Tier'));
-    state.presetsCache.symbolPresets = data.symbolPresets || all.filter((f) => !f.startsWith('ApexMTF_Tier') && !f.startsWith('ApexMTF_Account_'));
-    renderPresetDownloads();
+    const resp = await fetch('/api/portfolio-sim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        initialBalance: 10000,
+        reinvestPct: 100,
+        maxRiskDollars: 0,
+        riskMultiplier: 1.85,
+        maxAccountSlots: 10,
+        maxDailyLossPct: 5.5,
+      }),
+    });
+    if (!resp.ok) return;
+    const sim = await resp.json();
+    const o25Ret = sim.oos2025?.returnPct ?? 0;
+    const o26Ret = sim.oos2026?.returnPct ?? 0;
+    const compOosPct = ((1 + o25Ret / 100) * (1 + o26Ret / 100) - 1) * 100;
+    pf.tiers.turboV8 = {
+      ...sim,
+      label: TIER_META.turboV8.label,
+      netReturnPct: sim.returnPct,
+      oosReturnPct: Number(compOosPct.toFixed(2)),
+      oosTrades: (sim.oos2025?.trades || 0) + (sim.oos2026?.trades || 0),
+      oosNetPips: Number(((sim.oos2025?.netPips || 0) + (sim.oos2026?.netPips || 0)).toFixed(1)),
+      maxAccountSlots: 10,
+      riskMultiplier: 1.85,
+    };
   } catch {
-    // Non-fatal
+    // Non-fatal fallback
   }
 }
 
@@ -1517,14 +2142,13 @@ async function boot() {
   initSortableTable('baseline-table');
   initSortableTable('ledger-table');
   initLab();
-  initPresets();
+  initVersionHub();
 
   for (const btn of $$('[data-tier-key]')) {
-    btn.addEventListener('click', () => {
-      state.selectedTier = btn.dataset.tierKey;
-      for (const b of $$('[data-tier-key]')) b.setAttribute('aria-pressed', String(b === btn));
-      renderOverview();
-    });
+    btn.addEventListener('click', () => setSelectedOverviewTier(btn.dataset.tierKey));
+  }
+  for (const btn of $$('[data-activate-tier]')) {
+    btn.addEventListener('click', () => setSelectedOverviewTier(btn.dataset.activateTier));
   }
   for (const btn of $$('[data-chart-mode]')) {
     btn.addEventListener('click', () => {
@@ -1550,6 +2174,8 @@ async function boot() {
     const [repResp, manResp] = await Promise.all([fetch('/api/report'), fetch('/api/manifest')]);
     state.report = await repResp.json();
     state.manifest = await manResp.json();
+    await ensureTurboTierInReport();
+
     const symEntries = Object.entries(state.manifest.symbols || {});
     const totalBars = symEntries.reduce((s, [, x]) => s + x.barCount, 0);
     $('#data-coverage-pill').textContent = `${(totalBars / 1e6).toFixed(2)}M M1 Bars • ${symEntries.length} Pairs (2022–2026)`;
@@ -1577,11 +2203,15 @@ async function boot() {
     renderOverview();
     renderArchAndLedger();
     populateLabFromOptimal('EURUSD');
+    await loadVersionsArchive();
     state.booted = true;
     // Warm up live portfolio simulator and initial Lab evaluation on load
     triggerPortfolioSim();
     triggerLabRun('Initial live evaluation…');
   } catch (err) {
+    state.versionsData = buildFallbackVersionsData();
+    renderVersionTabs();
+    renderVersionPanel();
     $('#pf-trades').textContent = 'ERR';
     announce(`Failed loading benchmark report: ${err.message}`);
   }

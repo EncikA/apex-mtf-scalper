@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — 35K Cent Account (35,000 USC = $350 USD Start)
+; Apex MTF Scalper v11.10 — 35K Cent Account (35,000 USC = $350 USD Start)
 ; 5Y Walk-Forward (2022-2026): 35,000 -> 1,479,431.12 USC ($350 -> $14,794.31 USD | +4126.95%)
 ; Avg Daily Profit: +3.179%/day (+$11.13 USD/day) | MaxDD: 19.77% | 14 Distinct Per-Pair TP/SL + Nearest-TP
 ; Attach to ANY M1 Cent chart (e.g. EURUSDc / XAUUSDc) in MT5 for single-chart 14-pair mode, or to each M1 Cent chart in MT4.
@@ -14,6 +14,7 @@ InpNearestTPLookbackM3=20
 InpNearestTPBufferPips=1.0
 InpNearestTPMinRatio=0.65
 InpRiskPercent=0.73
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=35000.0
 InpProfitReinvestPct=35.0

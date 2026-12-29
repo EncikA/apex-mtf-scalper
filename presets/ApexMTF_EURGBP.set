@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — EURGBP — TP 17p / SL 15p + Nearest-TP (L=28, r>=0.72)
+; Apex MTF Scalper v11.10 — EURGBP — TP 17p / SL 15p + Nearest-TP (L=28, r>=0.72)
 ; 5Y: 420t | WR 65.0% | PF 1.08 | Net +175.1p | OOS 2025-26: -112.4p
 InpAutoSymbolPreset=false
 InpUsePresetTpSl=false
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=28
 InpNearestTPBufferPips=0.8
 InpNearestTPMinRatio=0.72
 InpRiskPercent=0.72
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=35.0

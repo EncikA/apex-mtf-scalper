@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — EURUSD — TP 35p / SL 21p + Nearest-TP (L=20, r>=0.65)
+; Apex MTF Scalper v11.10 — EURUSD — TP 35p / SL 21p + Nearest-TP (L=20, r>=0.65)
 ; 5Y: 1290t | WR 53.57% | PF 1.09 | Net +1166.9p | OOS 2025-26: -163.4p
 InpAutoSymbolPreset=false
 InpUsePresetTpSl=false
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=20
 InpNearestTPBufferPips=1.0
 InpNearestTPMinRatio=0.65
 InpRiskPercent=0.73
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=35.0

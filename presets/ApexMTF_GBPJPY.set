@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — GBPJPY — TP 42p / SL 27p + Nearest-TP (L=16, r>=0.76)
+; Apex MTF Scalper v11.10 — GBPJPY — TP 42p / SL 27p + Nearest-TP (L=16, r>=0.76)
 ; 5Y: 1251t | WR 60.75% | PF 1.29 | Net +3901.6p | OOS 2025-26: +683.6p
 InpAutoSymbolPreset=false
 InpUsePresetTpSl=false
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=16
 InpNearestTPBufferPips=1.0
 InpNearestTPMinRatio=0.76
 InpRiskPercent=0.91
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=35.0

@@ -1,12 +1,12 @@
 //+------------------------------------------------------------------+
 //|                                              ApexMTF_Scalper.mq5 |
-//|   v11.00 — Per-Pair Empirical TP/SL + Causal Nearest-TP Snap EA  |
-//|   1-10%/Day Low-DD Vault • 10K-50K Cent & USD Ready • 14-Pair    |
+//|   v11.10 — Per-Pair Empirical TP/SL + Causal Nearest-TP Snap EA  |
+//|   v8-Turbo +3,408%/d & 35% Low-DD Vault • 10K-50K Cent/USD Ready |
 //|   Walk-Forward 2022-2026 (+22586p | 7.80t/d | PF 1.23 | OOS +5130p) |
 //+------------------------------------------------------------------+
 #property copyright "Apex MTF Scalper Quantitative Research"
-#property version   "11.00"
-#property description "v11.00 MT5 Execution-Hardened 24/5 14-Pair M1+M3 Scalping EA (14 Distinct IS-Optimal Per-Pair TP/SL 17-42p/15-27p, Causal Closed-M3 Nearest-TP Structural Snap, Step Trailing SL, Continuation Re-Entry, 35% Low-DD Optimum Vault +3.18%/d MaxDD 19.77%, 10K/20K/35K/50K Cent & Standard Ready)."
+#property version   "11.10"
+#property description "v11.10 MT5 Execution-Hardened 24/5 14-Pair M1+M3 Scalping EA (14 Distinct IS-Optimal Per-Pair TP/SL 17-42p/15-27p, Causal Closed-M3 Nearest-TP Structural Snap, Step Trailing SL, Continuation Re-Entry, Tier 7 v8-Turbo +3,408.44%/d MaxDD 72.76% & Tier 6 35% Low-DD Optimum Vault +3.18%/d MaxDD 19.77%, 10K-50K Cent & Standard Ready)."
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -19,7 +19,8 @@ enum ENUM_RISK_TIER
    TIER_HALF_KELLY_50     = 3, // Tier 3: Half-Kelly (50% Reinvest, 50% Vaulted)
    TIER_PROFIT_VAULT_20   = 4, // Tier 4: Profit-Vault (20% Reinvest, 80% Locked)
    TIER_FIXED_BASE_0      = 5, // Tier 5: Fixed-Base (0% Reinvest, Linear Risk)
-   TIER_OPTIMUM_VAULT     = 6  // Tier 6: Flagship Optimum Vault (35% Reinvest, 1-10%/d Low-DD)
+   TIER_OPTIMUM_VAULT     = 6, // Tier 6: Flagship Optimum Vault (35% Reinvest, 1-10%/d Low-DD)
+   TIER_TURBO_V8          = 7  // Tier 7: v8-Turbo Compound (100% Reinvest, 1.85x Risk, +3,408%/d)
 };
 
 enum ENUM_GOLD_PIP_MODE
@@ -40,8 +41,8 @@ enum ENUM_ENTRY_MODE
    MODE_TREND_PULSE = 7  // TrendPulse 24/5 (Snap + Range + M3 EMA21 Pullback)
 };
 
-//--- Inputs: General, 6-Tier Risk, Per-Pair TP/SL, Nearest-TP & v11.00 Execution Controls
-input bool               InpAutoSymbolPreset        = true;               // Auto-load v11.0 walk-forward preset by symbol name (14/14 5Y profitable)
+//--- Inputs: General, 7-Tier Risk, Per-Pair TP/SL, Nearest-TP & v11.10 Execution Controls
+input bool               InpAutoSymbolPreset        = true;               // Auto-load v11.1 walk-forward preset by symbol name (14/14 5Y profitable)
 input bool               InpUsePresetTpSl           = true;               // Use IS-calibrated per-pair distinct TP & SL (17-42p / 15-27p) when auto-preset is on
 input bool               InpUsePresetRisk           = true;               // Use IS-calibrated risk % per symbol when auto-preset is on
 input ENUM_GOLD_PIP_MODE InpGoldPipMode             = GOLD_PIP_010;       // Gold (XAUUSD) pip scale ($0.10/pip institutional default)
@@ -52,9 +53,10 @@ input int                InpNearestTPLookbackM3     = 24;                 // Clo
 input double             InpNearestTPBufferPips     = 1.0;                // Front-run buffer inside M3 structural high/low (pips)
 input double             InpNearestTPMinRatio       = 0.68;               // Minimum Nearest-TP distance ratio vs pair base TP (0.50-0.98)
 input double             InpRiskPercent             = 0.80;               // Manual risk per slot (% sizing capital; 0 = Fixed Lots)
+input double             InpRiskMultiplier          = 1.00;               // Risk multiplier across pair risk % (1.00 = standard; 1.85 = v8-Turbo +3,408%/d)
 input double             InpFixedLots               = 0.0;                // Fixed Lots per slot (used only if RiskPercent <= 0)
 input double             InpBaseCapital             = 0.0;                // Profit-Vault base capital (0 = snapshot equity on OnInit; 10000/20000/35000/50000 for Cent/USD sets)
-input ENUM_RISK_TIER     InpRiskTier                = TIER_OPTIMUM_VAULT; // Built-in portfolio risk tier (6 = Optimum 35% Low-DD 1-10%/d Vault)
+input ENUM_RISK_TIER     InpRiskTier                = TIER_OPTIMUM_VAULT; // Built-in portfolio risk tier (6 = Optimum 35% Low-DD Vault; 7 = v8-Turbo 1.85x)
 input double             InpProfitReinvestPct       = 35.0;               // Reinvest % of gains above base (35 = Optimum Low-DD, 100 = Full, 20 = Vault, 0 = Fixed)
 input double             InpMaxRiskDollars          = 0.0;                // Max risk cap per slot in account currency (0 = uncapped, 20000 = ECN 100-lot cap)
 input double             InpMaxFloatingDdPct        = 0.0;                // Optional daily closed+floating equity guard % (0 = off, closes managed positions)
@@ -1180,10 +1182,17 @@ void ManageTrailingAndBreakEvenForSymbol(SymbolContext &ctx)
    }
 }
 
-void ResolveRiskTier(double &effReinv, double &effMaxRiskUsd, string &tierTag)
+void ResolveRiskTier(double &effReinv, double &effMaxRiskUsd, double &effRiskMult, string &tierTag)
 {
+   effRiskMult = (InpRiskMultiplier > 0.0) ? InpRiskMultiplier : 1.0;
    switch(InpRiskTier)
    {
+      case TIER_TURBO_V8:
+         effReinv = 100.0;
+         effMaxRiskUsd = 0.0;
+         if(MathAbs(InpRiskMultiplier - 1.0) < 1e-6) effRiskMult = 1.85;
+         tierTag = "v8Turbo100%";
+         break;
       case TIER_OPTIMUM_VAULT:     effReinv = 35.0;  effMaxRiskUsd = 0.0;     tierTag = "OptVault35%"; break;
       case TIER_FULL_COMPOUND_100: effReinv = 100.0; effMaxRiskUsd = 0.0;     tierTag = "Full100%";  break;
       case TIER_ECN_100LOT_CAP:    effReinv = 100.0; effMaxRiskUsd = 20000.0; tierTag = "ECN100Lot"; break;
@@ -1200,15 +1209,15 @@ bool IsMinLotRiskOvershoot(SymbolContext &ctx, ENUM_ORDER_TYPE orderType, double
       return false;
    double minLot = SymbolInfoDouble(ctx.sym, SYMBOL_VOLUME_MIN);
    if(minLot <= 0.0) minLot = 0.01;
-   double effReinv = InpProfitReinvestPct, effMaxRiskUsd = InpMaxRiskDollars;
+   double effReinv = InpProfitReinvestPct, effMaxRiskUsd = InpMaxRiskDollars, effRiskMult = 1.0;
    string tierTag = "";
-   ResolveRiskTier(effReinv, effMaxRiskUsd, tierTag);
+   ResolveRiskTier(effReinv, effMaxRiskUsd, effRiskMult, tierTag);
    double equity = AccountInfoDouble(ACCOUNT_EQUITY);
    if(equity <= 0.0) equity = AccountInfoDouble(ACCOUNT_BALANCE);
    double sizingEq = equity;
    if(effReinv < 99.999 && g_baseCapital > 0.0 && equity > g_baseCapital)
       sizingEq = g_baseCapital + (MathMax(0.0, effReinv) / 100.0) * (equity - g_baseCapital);
-   double riskMoney = sizingEq * (ctx.cfg.riskPct / 100.0);
+   double riskMoney = sizingEq * ((ctx.cfg.riskPct * effRiskMult) / 100.0);
    if(effMaxRiskUsd > 0.0 && riskMoney > effMaxRiskUsd) riskMoney = effMaxRiskUsd;
    if(riskMoney <= 0.0) return false;
 
@@ -1229,7 +1238,7 @@ bool IsMinLotRiskOvershoot(SymbolContext &ctx, ENUM_ORDER_TYPE orderType, double
    {
       if(!ctx.minLotWarned)
       {
-         PrintFormat("[Apex v11.00] MIN-LOT RISK GUARD on %s: minLot %.2f risks %.2f vs target %.2f -> capping symbol to 1 slot (on Cent accounts, attach to %sc Cent symbol).",
+         PrintFormat("[Apex v11.10] MIN-LOT RISK GUARD on %s: minLot %.2f risks %.2f vs target %.2f -> capping symbol to 1 slot (on Cent accounts, attach to %sc Cent symbol).",
                      ctx.sym, minLot, minLotLoss, riskMoney, ctx.sym);
          ctx.minLotWarned = true;
       }
@@ -1283,8 +1292,9 @@ double CalculateLotSizeForSymbol(const SymbolContext &ctx, ENUM_ORDER_TYPE order
    {
       double effReinv = InpProfitReinvestPct;
       double effMaxRiskUsd = InpMaxRiskDollars;
+      double effRiskMult = 1.0;
       string tierTag = "";
-      ResolveRiskTier(effReinv, effMaxRiskUsd, tierTag);
+      ResolveRiskTier(effReinv, effMaxRiskUsd, effRiskMult, tierTag);
 
       double equity = AccountInfoDouble(ACCOUNT_EQUITY);
       if(equity <= 0.0) equity = AccountInfoDouble(ACCOUNT_BALANCE);
@@ -1294,7 +1304,7 @@ double CalculateLotSizeForSymbol(const SymbolContext &ctx, ENUM_ORDER_TYPE order
          double clampedReinv = MathMax(0.0, effReinv);
          sizingEq = g_baseCapital + (clampedReinv / 100.0) * (equity - g_baseCapital);
       }
-      double riskMoney = sizingEq * (ctx.cfg.riskPct / 100.0);
+      double riskMoney = sizingEq * ((ctx.cfg.riskPct * effRiskMult) / 100.0);
       if(effMaxRiskUsd > 0.0 && riskMoney > effMaxRiskUsd)
          riskMoney = effMaxRiskUsd;
 
@@ -1567,16 +1577,16 @@ void UpdateHUD(int acctOpen, double todayPct)
 {
    if(!InpShowHUD || g_ctxCount <= 0) return;
    string lines[10];
-   double hReinv = 0.0, hCap = 0.0; string hTier = ""; ResolveRiskTier(hReinv, hCap, hTier);
+   double hReinv = 0.0, hCap = 0.0, hMult = 1.0; string hTier = ""; ResolveRiskTier(hReinv, hCap, hMult, hTier);
 
    string tfWarn = (_Period != PERIOD_M1) ? (" [Chart " + EnumToString(_Period) + " -> Recommend M1]") : "";
-   lines[0] = "APEX MTF SCALPER v11.00 (MT5 • Per-Pair TP/SL + Nearest-TP + Low-DD Vault)" + tfWarn;
+   lines[0] = "APEX MTF SCALPER v11.10 (MT5 • Per-Pair TP/SL + Nearest-TP + v8-Turbo & Vault)" + tfWarn;
 
    if(g_ctxCount == 1)
    {
       lines[1] = "Preset: " + g_ctx[0].cfg.presetName;
-      lines[2] = StringFormat("TP/SL: %.1fp/%.1fp (NearTP:%s) | Risk: %.2f%% | %s (%.0f%%) | BE:%s TR:%s RE:%s",
-                              g_ctx[0].cfg.tpPips, g_ctx[0].cfg.slPips, g_ctx[0].cfg.useNearestTp ? "ON" : "OFF", g_ctx[0].cfg.riskPct, hTier, hReinv,
+      lines[2] = StringFormat("TP/SL: %.1fp/%.1fp (NearTP:%s) | Risk: %.2f%% (x%.2f) | %s (%.0f%%) | BE:%s TR:%s RE:%s",
+                              g_ctx[0].cfg.tpPips, g_ctx[0].cfg.slPips, g_ctx[0].cfg.useNearestTp ? "ON" : "OFF", g_ctx[0].cfg.riskPct * hMult, hMult, hTier, hReinv,
                               g_ctx[0].cfg.useBreakEven ? "ON" : "OFF", g_ctx[0].cfg.useTrailing ? "ON" : "OFF", g_ctx[0].cfg.useReEntry ? "ON" : "OFF");
       lines[3] = StringFormat("Acct Slots: %d/%d | Sym Cap: %d | Dist >= %.1fp | Eval: %s",
                               acctOpen, InpMaxAccountOpenTrades, g_ctx[0].cfg.maxPositions, g_ctx[0].cfg.minSlotDistPips, g_ctx[0].cfg.evalEveryM1 ? "Every M1" : "Fresh M3");

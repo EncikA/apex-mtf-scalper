@@ -1,4 +1,4 @@
-; Apex MTF Scalper v11.00 — USDCAD — TP 38p / SL 24p + Nearest-TP (L=16, r>=0.76)
+; Apex MTF Scalper v11.10 — USDCAD — TP 38p / SL 24p + Nearest-TP (L=16, r>=0.76)
 ; 5Y: 1012t | WR 49.51% | PF 1.31 | Net +3843.8p | OOS 2025-26: +1223.0p
 InpAutoSymbolPreset=false
 InpUsePresetTpSl=false
@@ -12,6 +12,7 @@ InpNearestTPLookbackM3=16
 InpNearestTPBufferPips=1.0
 InpNearestTPMinRatio=0.76
 InpRiskPercent=0.83
+InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=35.0

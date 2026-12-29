@@ -1,12 +1,12 @@
-; Apex MTF Scalper v10.00 Preset — EURGBP
-; Walk-Forward 2022-2026 | 400t | +340.0p | PF 1.11 | OOS -6.5p | 10p Step-Trail + Re-Entry
+; Apex MTF Scalper v10.10 Preset — EURGBP
+; EURGBP v10.10 (399t/0.26d | +286p | PF 1.09 | OOS-33p | BE14/1.5 TR22/10)
 InpAutoSymbolPreset=false
 InpUsePresetRisk=false
 InpRiskTier=0
 InpGoldPipMode=0
 InpTakeProfitPips=30.0
 InpStopLossPips=20.0
-InpRiskPercent=1.34
+InpRiskPercent=1.07
 InpFixedLots=0.00
 InpBaseCapital=0.0
 InpProfitReinvestPct=100.0
@@ -24,7 +24,7 @@ InpUseBreakEven=true
 InpBETriggerPips=14.0
 InpBELockPips=1.5
 InpUseTrailingStop=true
-InpTrailStartPips=24.0
+InpTrailStartPips=22.0
 InpTrailDistancePips=10.0
 InpTrailStepPips=10.0
 InpTrailExtendTP=false

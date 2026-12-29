@@ -428,11 +428,13 @@ function renderOverview() {
   pfPipsEl.textContent = `Net: ${fmtSigned(tier.netPips ?? pf.netPips, 'p', 0)} • ${pf.maxAccountSlots ?? 12} acct slots`;
   pfPipsEl.className = `kpi-note ${(tier.netPips ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
 
-  // Headline badge
+  // Headline badge & dynamic page title
   const syms = Object.keys(rep.symbols || {});
   const oosPos = syms.filter((s) => rep.symbols[s].outOfSample.netPips > 0).length;
+  const verLabel = rep.version || '10.1';
   const hb = $('#headline-badge');
   if (hb) hb.textContent = `${oosPos}/${syms.length} OOS Profitable • Trail 10p + ReEntry • Base TP 30p / SL 20p`;
+  document.title = `Apex MTF Scalper v${verLabel} — ${oosPos}/${syms.length} OOS-Profitable Quantitative Terminal & Live Lab`;
 
   // Compounding reality check
   const compNote = $('#compounding-note');
@@ -449,7 +451,7 @@ function renderOverview() {
       `Half-Kelly 50% → ${fmtCompactMoney(t3.finalBalance)} (${fmtPctLarge(t3.avgDailyProfitPct, 2)}/d, DD ${t3.maxDdPct.toFixed(2)}%) | ` +
       `Profit-Vault 20% → ${fmtCompactMoney(t4.finalBalance)} (${fmtPctLarge(t4.avgDailyProfitPct, 2)}/d, DD ${t4.maxDdPct.toFixed(2)}%) | ` +
       `Fixed-Base 0% → ${fmtCompactMoney(t5.finalBalance)} (${fmtPctLarge(t5.avgDailyProfitPct, 2)}/d, DD ${t5.maxDdPct.toFixed(2)}%). ` +
-      `v10 OOS 2026 Return (Full 100%): ${fmtSigned(t1.oos2026.returnPct, '%', 2)} (${fmtSigned(t1.oos2026.netPips, 'p', 0)}).`;
+      `v${verLabel} OOS 2026 Return (Full 100%): ${fmtSigned(t1.oos2026.returnPct, '%', 2)} (${fmtSigned(t1.oos2026.netPips, 'p', 0)}).`;
   }
 
   // Cards: Portfolio card first, then all 14 symbols
@@ -532,8 +534,9 @@ function renderVersionHistory() {
   const tb = $('#version-history-tbody');
   if (!tb || !state.report) return;
   const rows = state.report.versionHistory || [];
+  const activeVer = `v${state.report.version || '10.1'}`;
   tb.innerHTML = rows.map((r) => {
-    const isCur = r.version === 'v10.0';
+    const isCur = r.version === activeVer;
     return `<tr style="${isCur ? 'background:var(--accent-soft);font-weight:600;' : ''}">
       <td class="mono"><strong>${r.version}</strong></td>
       <td>${r.sizing}</td>
@@ -571,10 +574,16 @@ function renderExitAnatomy(scopeLabel, tp, trail, be, sl, total, avgHoldMins, ma
     <div class="exit-stat"><span>Avg Hold / ReEntry</span><strong>${Number(avgHoldMins || 0).toFixed(1)}m${reEntries > 0 ? ` · ${reEntries.toLocaleString()} re` : ''}</strong></div>
     <div class="exit-stat"><span>Max Consec. Losses</span><strong>${maxConsec ?? '—'} trades</strong></div>
   `;
+  const symPreset = !isPortfolio ? state.report?.symbols?.[state.selectedSym]?.preset : null;
+  const runnerDesc = isPortfolio
+    ? `SL trails 10p behind each 10p move; pairs with 2-step runner TP enabled step TP to +40p/+50p, while non-extended pairs bank at +30.0p.`
+    : (symPreset && symPreset.trailExtendTp
+      ? `SL trails 10p behind each 10p move (trigger ${symPreset.trailStartPips}p) and TP steps up 2× (+40.0p / +50.0p cap) for runners.`
+      : `SL trails 10p behind each 10p move (trigger ${symPreset?.trailStartPips ?? 22}p) toward the hard +30.0p TP (runner extension OFF).`);
   $('#exit-anatomy-note').textContent =
     `Does equity drop continuously while trading? No. Every position starts with a hard -20.0p SL and +30.0p TP (1.5R), zero martingale, zero averaging down, and a 4.5% daily loss circuit breaker. ` +
     `On ${scopeLabel}, ${winProfPct.toFixed(1)}% of all ${total.toLocaleString()} closed trades finished in profit (${tp.toLocaleString()} TP + ${trail.toLocaleString()} 10-pip step Trailing SL + ${be.toLocaleString()} causal Break-Even locks) while ${slPct.toFixed(1)}% closed at the capped -20p stop. ` +
-    `When a trade hits profit, SL trails 10p behind each 10p move while TP extends ahead for runners, and valid continuation setups can re-enter while risk-free${isPortfolio ? '.' : '.'}`;
+    `When a trade hits profit, ${runnerDesc} Valid continuation setups can re-enter while risk-free.`;
 }
 
 function renderSelectedDetails() {
@@ -612,7 +621,7 @@ function renderSelectedDetails() {
     `;
     const totReEntries = Object.values(rep.symbols || {}).reduce((acc, s) => acc + Number(s.full?.reEntryTrades || 0), 0);
     renderExitAnatomy(
-      `Portfolio (${tier.label || 'v10'})`,
+      `Portfolio (${tier.label || 'v10.1'})`,
       tier.tpTrades ?? rep.portfolio.tpTrades ?? 0,
       tier.trailTrades ?? rep.portfolio.trailTrades ?? 0,
       tier.beTrades ?? rep.portfolio.beTrades ?? 0,
@@ -690,7 +699,7 @@ function renderSelectedDetails() {
 function populateBaselineAndHeatmap(sym, info) {
   const bBody = $('#baseline-tbody');
   const rows = [
-    { name: `★ Apex MTF Scalper v10 (${sym})`, m: info.full, isApex: true },
+    { name: `★ Apex MTF Scalper v10.1 (${sym})`, m: info.full, isApex: true },
     { name: info.baselines.ema_m1.name, m: info.baselines.ema_m1, isApex: false },
     { name: info.baselines.rsi_m1.name, m: info.baselines.rsi_m1, isApex: false },
     { name: info.baselines.m1_m15.name, m: info.baselines.m1_m15, isApex: false },
@@ -759,21 +768,21 @@ function renderMainChart() {
     const info = rep.symbols[state.selectedSym];
     if (!info) return;
     $('#equity-chart-title').textContent =
-      mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v10 vs Baselines`
+      mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v10.1 vs Baselines`
         : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.riskPct}%/Slot)`
           : `${state.selectedSym} Historical Drawdown (%)`;
 
     if (mode === 'dd') {
-      series = [{ name: `Apex v10 ${state.selectedSym} DD%`, color: b1Color, width: 2.2, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: -pt.dd })) }];
+      series = [{ name: `Apex v10.1 ${state.selectedSym} DD%`, color: b1Color, width: 2.2, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: -pt.dd })) }];
     } else if (mode === 'eq') {
       series = [
-        { name: `Apex v10 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
+        { name: `Apex v10.1 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
         { name: 'M1 EMA(9/21)', color: b1Color, width: 1.4, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
         { name: 'M1 RSI(14)', color: b2Color, width: 1.4, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) },
       ];
     } else {
       series = [
-        { name: `Apex v10 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
+        { name: `Apex v10.1 (${state.selectedSym})`, color: apexColor, width: 2.6, points: info.analytics.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
         { name: 'M1 EMA(9/21)', color: b1Color, width: 1.3, dash: [5, 4], points: info.baselines.ema_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
         { name: 'M1 RSI(14)', color: b2Color, width: 1.3, dash: [3, 3], points: info.baselines.rsi_m1.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
         { name: 'M1+M15 Only', color: b3Color, width: 1.3, dash: [2, 4], points: info.baselines.m1_m15.equityCurve.map((pt) => ({ t: pt.t, y: pt.pips })) },
@@ -885,9 +894,11 @@ function populateLabFromOptimal(sym) {
   const ver = $('#lab-preset-ver')?.value || 'v10';
   const legacyV8 = rep.legacyPresets && rep.legacyPresets.v8 && rep.legacyPresets.v8[sym];
   const legacyV9 = rep.legacyPresets && rep.legacyPresets.v9 && rep.legacyPresets.v9[sym];
+  const legacyV10_0 = rep.legacyPresets && rep.legacyPresets.v10_0 && rep.legacyPresets.v10_0[sym];
   let p = info.preset;
   if (ver === 'v8' && legacyV8) p = legacyV8;
   else if (ver === 'v9' && legacyV9) p = legacyV9;
+  else if (ver === 'v10_0' && legacyV10_0) p = legacyV10_0;
   applyPresetToLabForm(sym, p, info);
 }
 

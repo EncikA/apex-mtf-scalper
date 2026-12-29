@@ -513,7 +513,7 @@ function runBacktest(symbol, rawParams = {}) {
   const reasons = ['SL', 'TP', 'BE', 'TRAIL', 'EOD'];
   const kinds = ['CalmSnap', 'ImpulseBO', 'RangeRevert', 'Baseline', 'WickSnap', 'TrendPull', 'ReEntry'];
 
-  function evalSlotOnBar(slot, h, l, c) {
+  function evalSlotOnBar(slot, o, h, l, c) {
     if (slot.dir === 1) {
       if (l <= slot.slPrice) {
         return { exited: true, exitPrice: slot.slPrice, exitReason: slot.trailed ? 3 : (slot.beArmed ? 2 : 0) };
@@ -532,7 +532,8 @@ function runBacktest(symbol, rawParams = {}) {
             slot.trailed = true;
           }
           if (p.trailExtendTp) {
-            const candTp = slot.entryPrice + Math.max(p.tpPips, milestone + p.tpPips) * pipSize;
+            const extSteps = Math.min(2.0, steps + 1.0);
+            const candTp = slot.entryPrice + (p.tpPips + extSteps * stepP) * pipSize;
             if (candTp > slot.tpPrice + 1e-9) slot.tpPrice = candTp;
           }
         }
@@ -547,7 +548,8 @@ function runBacktest(symbol, rawParams = {}) {
       if (h >= slot.tpPrice) {
         return { exited: true, exitPrice: slot.tpPrice, exitReason: 1 };
       }
-      if (slot.trailed && c <= slot.slPrice) {
+      const postHighMin = c < o ? l : c;
+      if (slot.trailed && postHighMin <= slot.slPrice) {
         return { exited: true, exitPrice: slot.slPrice, exitReason: 3 };
       }
     } else {
@@ -571,7 +573,8 @@ function runBacktest(symbol, rawParams = {}) {
             slot.trailed = true;
           }
           if (p.trailExtendTp) {
-            const candTp = slot.entryPrice - Math.max(p.tpPips, milestone + p.tpPips) * pipSize;
+            const extSteps = Math.min(2.0, steps + 1.0);
+            const candTp = slot.entryPrice - (p.tpPips + extSteps * stepP) * pipSize;
             if (candTp < slot.tpPrice - 1e-9) slot.tpPrice = candTp;
           }
         }
@@ -586,7 +589,9 @@ function runBacktest(symbol, rawParams = {}) {
       if (askL <= slot.tpPrice) {
         return { exited: true, exitPrice: slot.tpPrice, exitReason: 1 };
       }
-      if (slot.trailed && askC >= slot.slPrice) {
+      const askO = o + spread;
+      const postLowMax = askC > askO ? askH : askC;
+      if (slot.trailed && postLowMax >= slot.slPrice) {
         return { exited: true, exitPrice: slot.slPrice, exitReason: 3 };
       }
     }
@@ -719,7 +724,7 @@ function runBacktest(symbol, rawParams = {}) {
     for (let s = 0; s < maxSlotCap; s++) {
       const slot = slots[s];
       if (!slot.active) continue;
-      const ev = evalSlotOnBar(slot, m1.h[i], m1.l[i], m1.c[i]);
+      const ev = evalSlotOnBar(slot, m1.o[i], m1.h[i], m1.l[i], m1.c[i]);
       if (ev.exited) {
         recordExit(slot, i, ev.exitPrice, ev.exitReason);
       } else {
@@ -1104,7 +1109,7 @@ function runBacktest(symbol, rawParams = {}) {
         if (setupKind === 6) reEntryChain++;
         else reEntryChain = 0;
 
-        const ev = evalSlotOnBar(slot, m1.h[i], m1.l[i], m1.c[i]);
+        const ev = evalSlotOnBar(slot, m1.o[i], m1.h[i], m1.l[i], m1.c[i]);
         if (ev.exited) recordExit(slot, i, ev.exitPrice, ev.exitReason);
         break;
       }
@@ -1332,10 +1337,10 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
       addCand({ maxAtrM3Pips: Math.max(1.5, Number((bp.maxAtrM3Pips + da).toFixed(2))) });
     }
   }
-  addCand({ useTrailing: 1, trailStartPips: 20.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
-  addCand({ useTrailing: 1, trailStartPips: 24.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
+  addCand({ useTrailing: 1, trailStartPips: 22.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
+  addCand({ useTrailing: 1, trailStartPips: 25.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 1, useReEntry: 1 });
   addCand({ useTrailing: 1, trailStartPips: 28.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 1, useReEntry: 1 });
-  addCand({ useTrailing: 1, trailStartPips: 24.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 0 });
+  addCand({ useTrailing: 1, trailStartPips: 29.0, trailDistPips: 10.0, trailStepPips: 10.0, trailExtendTp: 0, useReEntry: 1 });
   for (const dr of [-3.0, 3.0]) {
     addCand({ oversoldRsiM3: Math.max(20.0, Math.min(48.0, Number((bp.oversoldRsiM3 + dr).toFixed(1)))) });
   }

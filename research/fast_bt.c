@@ -485,7 +485,7 @@ typedef struct {
 static inline int eval_slot_bar(
     Slot *slot, const Params *p, double pip, double inv_pip,
     double spread, double be_trig, double be_lock,
-    double h, double l, double c,
+    double o, double h, double l, double c,
     double *out_exit_price, int *out_exit_reason
 ) {
     if (slot->dir == 1) {
@@ -508,7 +508,8 @@ static inline int eval_slot_bar(
                     slot->trailed = 1;
                 }
                 if (p->trail_extend_tp) {
-                    double cand_tp = slot->entry_price + fmax(p->tp_pips, milestone + p->tp_pips) * pip;
+                    double ext_steps = fmin(2.0, steps + 1.0);
+                    double cand_tp = slot->entry_price + (p->tp_pips + ext_steps * step_p) * pip;
                     if (cand_tp > slot->tp_price + 1e-9) slot->tp_price = cand_tp;
                 }
             }
@@ -525,7 +526,8 @@ static inline int eval_slot_bar(
             *out_exit_reason = 1;
             return 1;
         }
-        if (slot->trailed && c <= slot->sl_price) {
+        double post_high_min = (c < o) ? l : c;
+        if (slot->trailed && post_high_min <= slot->sl_price) {
             *out_exit_price = slot->sl_price;
             *out_exit_reason = 3;
             return 1;
@@ -553,7 +555,8 @@ static inline int eval_slot_bar(
                     slot->trailed = 1;
                 }
                 if (p->trail_extend_tp) {
-                    double cand_tp = slot->entry_price - fmax(p->tp_pips, milestone + p->tp_pips) * pip;
+                    double ext_steps = fmin(2.0, steps + 1.0);
+                    double cand_tp = slot->entry_price - (p->tp_pips + ext_steps * step_p) * pip;
                     if (cand_tp < slot->tp_price - 1e-9) slot->tp_price = cand_tp;
                 }
             }
@@ -570,7 +573,9 @@ static inline int eval_slot_bar(
             *out_exit_reason = 1;
             return 1;
         }
-        if (slot->trailed && ask_c >= slot->sl_price) {
+        double ask_o = o + spread;
+        double post_low_max = (ask_c > ask_o) ? ask_h : ask_c;
+        if (slot->trailed && post_low_max >= slot->sl_price) {
             *out_exit_price = slot->sl_price;
             *out_exit_reason = 3;
             return 1;
@@ -665,7 +670,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
             double exit_price = 0.0;
             int exit_reason = 0;
             int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock,
-                                       m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
+                                       m1->o[i], m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
             if (exited) {
                 double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
                 double pnl = slots[s].risk_dollars * (trade_pips / p->sl_pips);
@@ -1104,7 +1109,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 double exit_price = 0.0;
                 int exit_reason = 0;
                 int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock,
-                                           m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
+                                           m1->o[i], m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
 
                 if (exited) {
                     double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;

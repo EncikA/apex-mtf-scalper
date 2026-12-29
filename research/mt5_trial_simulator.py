@@ -684,14 +684,15 @@ def main():
         sl = entry - 20.0 * pip
         tp = entry + 30.0 * pip
         t_start, t_dist, t_step, base_tp = 25.0, 10.0, 10.0, 30.0
-        for move_p, exp_lock_p, exp_tp_p in [(25.0, 15.0, 55.0), (35.0, 25.0, 65.0), (45.0, 35.0, 75.0)]:
+        for move_p, exp_lock_p, exp_tp_p in [(25.0, 15.0, 40.0), (35.0, 25.0, 50.0), (45.0, 35.0, 50.0)]:
             bid = entry + move_p * pip
             prof = (bid - entry) / pip
             steps = int(math.floor((prof - t_start) / t_step + 1e-9))
             ms = t_start + steps * t_step
             lock_p = max(1.0, ms - t_dist)
+            ext_steps = min(2.0, steps + 1.0)
             cand_sl = entry + lock_p * pip
-            cand_tp = entry + max(base_tp, ms + base_tp) * pip
+            cand_tp = entry + (base_tp + ext_steps * t_step) * pip
             if cand_sl > sl:
                 sl = cand_sl
             if cand_tp > tp:
@@ -705,7 +706,7 @@ def main():
             s11_ok += 1
         else:
             s11_errs.append("PULLBACK_TRAIL_EXIT_FAIL")
-    check(11, "10-Pip Step Trailing SL & Runner TP Extension (+25/+35/+45p)", s11_ok, len(s11_errs), s11_errs)
+    check(11, "10-Pip Step Trailing SL & 2-Step Runner TP (+25/+35/+45p -> TP 40/50/50p)", s11_ok, len(s11_errs), s11_errs)
 
     # S12: Valid-Setup Continuation Re-Entry, Free-Roll Slot Unlock & -20p SL Disarm
     s12_errs = []

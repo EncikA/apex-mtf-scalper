@@ -261,10 +261,10 @@ def score_is(m: Metrics, sym: str, relaxed: bool = False) -> float:
         cal = m.net_pips / max(160.0, m.max_dd_pips)
         if cal < min_cal:
             return -1.0
-        return (m.profit_factor - 1.0) * (cal ** 1.45) * (min(m.trades, 1800) ** 0.55) * (1.8 if pos_yrs == 3 else 1.0)
+        return (m.profit_factor - 1.0) * (cal ** 1.45) * (min(m.trades, 950) ** 0.45) * (1.8 if pos_yrs == 3 else 1.0)
     min_t = 115 if sym in ("AUDUSD", "EURGBP", "NZDUSD") else (450 if sym == "EURUSD" else 240)
     min_pf = 1.08 if relaxed else 1.10
-    max_dd = 600.0 if relaxed else 520.0
+    max_dd = 620.0 if relaxed else 560.0
     if m.trades < min_t or m.profit_factor < min_pf or m.max_dd_pips > max_dd:
         return -1.0
     cal = m.net_pips / max(150.0, m.max_dd_pips)
@@ -422,10 +422,10 @@ def candidate_configs(sym: str):
                                             "reinvestPct": 100.0,
                                             "dailyProfitTargetPct": 0.0,
                                             "useTrailing": 1,
-                                            "trailStartPips": 25.0,
+                                            "trailStartPips": 28.0,
                                             "trailDistPips": 10.0,
                                             "trailStepPips": 10.0,
-                                            "trailExtendTp": 0,
+                                            "trailExtendTp": 1,
                                             "useReEntry": 1,
                                             "reEntryWindowBars": 90,
                                         })
@@ -629,8 +629,8 @@ def select_is_winner(sym: str, meta: dict):
     if not viable:
         for cfg in cfgs:
             rc = dict(cfg)
-            rc["trailStartPips"] = 28.0
-            rc["trailExtendTp"] = 1
+            rc["trailStartPips"] = 22.0
+            rc["trailExtendTp"] = 0
             p_is = make_params(rc, spread, slip, start_utc=TS_2022, end_utc=TS_2025, strategy_type=0)
             lib.run_backtest(ds, ctypes.byref(p_is), ctypes.byref(m_tmp), None, 0)
             sc = score_is(m_tmp, sym, relaxed=False)
@@ -649,12 +649,9 @@ def select_is_winner(sym: str, meta: dict):
 
     viable.sort(key=lambda x: x[0], reverse=True)
 
-    # Pass 1a-refine: strictly IS (2022-2024) step-trail trigger & TP-extension selection (dist=10, step=10, reEntry=1)
+    # Pass 1a-refine: strictly IS (2022-2024) step-trail trigger & 2-step runner TP selection (dist=10, step=10, reEntry=1)
     refined = []
-    if viable and viable[0][1].get("trailExtendTp", 0) == 0:
-        refine_grid = ((24.0, 0), (26.0, 0), (28.0, 0))
-    else:
-        refine_grid = ((26.0, 1), (28.0, 1))
+    refine_grid = ((22.0, 0), (25.0, 1), (28.0, 1), (29.0, 0))
     for _, base_cfg, _ in viable[:24]:
         for t_start, ext_tp in refine_grid:
             rc = dict(base_cfg)
@@ -1102,11 +1099,13 @@ def main():
     with open(os.path.join(DATA_DIR, "manifest.json"), "r") as f:
         manifest = json.load(f)
 
-    # Preserve v8 & v9 presets and v9.0 history row before overwriting benchmark_report.json
+    # Preserve v8, v9 & v10.0 presets and history rows before overwriting benchmark_report.json
     prev_report_path = os.path.join(DATA_DIR, "benchmark_report.json")
     v8_presets = {}
     v9_presets = {}
+    v10_0_presets = {}
     v9_hist_row = None
+    v10_0_hist_row = None
     if os.path.exists(prev_report_path):
         try:
             with open(prev_report_path, "r") as f:
@@ -1121,17 +1120,23 @@ def main():
                     p_copy["useTrailing"] = 0
                     p_copy["useReEntry"] = 0
                     v9_presets[s_k] = p_copy
+            if "legacyPresets" in prev_rep and "v10_0" in prev_rep["legacyPresets"]:
+                v10_0_presets = prev_rep["legacyPresets"]["v10_0"]
+            elif str(prev_rep.get("version", "")) == "10.0":
+                for s_k, s_v in prev_rep.get("symbols", {}).items():
+                    v10_0_presets[s_k] = dict(s_v["preset"])
             for row in prev_rep.get("versionHistory", []):
                 if row.get("version") == "v9.0":
                     v9_hist_row = dict(row)
-                    break
+                elif row.get("version") == "v10.0":
+                    v10_0_hist_row = dict(row)
         except Exception as exc:
-            print(f"[WARN] Could not load legacy v8/v9 presets: {exc}", flush=True)
+            print(f"[WARN] Could not load legacy v8/v9/v10.0 presets: {exc}", flush=True)
 
     t0 = time.time()
     syms = list(manifest["symbols"].keys())
     n_workers = min(8, os.cpu_count() or 4)
-    print(f"=== Apex MTF Scalper v10 Training across {len(syms)} pairs ({n_workers} workers): {syms} ===", flush=True)
+    print(f"=== Apex MTF Scalper v10.1 Training across {len(syms)} pairs ({n_workers} workers): {syms} ===", flush=True)
 
     # Pass 1: Strictly In-Sample (2022-2024) optimization per symbol
     is_results = {}
@@ -1179,21 +1184,24 @@ def main():
                 "slots_cap": slots_cap,
                 "br": br,
                 "is_daily": sim["avgDailyProfitPct"],
+                "is_geo": sim["geoDailyReturnPct"],
                 "is_dd": sim["maxDdPct"],
                 "is_trades": sim["trades"],
                 "is_pips": sim["netPips"],
                 "rmap": rmap,
             })
 
-    pref = [x for x in sweep_results if x["is_daily"] >= 110.0 and x["is_dd"] <= 46.0]
+    pref = [x for x in sweep_results if x["is_daily"] >= 140.0 and x["is_dd"] <= 43.0]
+    if not pref:
+        pref = [x for x in sweep_results if x["is_daily"] >= 110.0 and x["is_dd"] <= 46.0]
     if not pref:
         pref = [x for x in sweep_results if x["is_dd"] <= 46.0]
-    chosen = max(pref, key=lambda x: x["is_daily"] / max(20.0, x["is_dd"])) if pref else min(sweep_results, key=lambda x: x["is_dd"])
+    chosen = max(pref, key=lambda x: x["is_geo"] / max(20.0, x["is_dd"])) if pref else min(sweep_results, key=lambda x: x["is_dd"])
 
     print(
         f"\n[IS Shrinkage Risk-Parity Calibration] Chosen slots_cap={chosen['slots_cap']} base_risk={chosen['br']:.2f}% | "
         f"IS portfolio={chosen['is_trades']}t ({chosen['is_trades'] / 780.0:.2f}/d) {chosen['is_pips']:+.0f}p "
-        f"Daily={chosen['is_daily']:+.3f}%/d MaxDD={chosen['is_dd']:.2f}% | "
+        f"Daily={chosen['is_daily']:+.3f}%/d Geo={chosen['is_geo']:+.4f}%/d MaxDD={chosen['is_dd']:.2f}% | "
         f"weights={ {s: round(v, 3) for s, v in norm_w.items()} } | risks={chosen['rmap']}",
         flush=True,
     )
@@ -1208,11 +1216,11 @@ def main():
         cfg["maxRiskDollars"] = 0.0
         frozen_cfgs[sym] = cfg
 
-    # Pass 2: Final evaluation of frozen v10 presets (full 2022-2026 through 2026-12-26 + IS + unseen OOS 2025-2026 + baselines)
+    # Pass 2: Final evaluation of frozen v10.1 presets (full 2022-2026 through 2026-12-26 + IS + unseen OOS 2025-2026 + baselines)
     report = {
-        "version": "10.0",
+        "version": "10.1",
         "generatedAtUtc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "strategyName": "Apex MTF Scalper v10 (10-Pip Step Trailing SL + Valid-Setup Continuation Re-Entry)",
+        "strategyName": "Apex MTF Scalper v10.1 (10-Pip Step Trailing SL + 2-Step Runner TP + Valid-Setup Continuation Re-Entry)",
         "pairCount": len(syms),
         "inSampleWindow": "2022-01-01 to 2024-12-31",
         "outOfSampleWindow": "2025-01-01 to 2026-12-26",
@@ -1221,14 +1229,14 @@ def main():
         "tpPips": 30.0,
         "slPips": 20.0,
         "riskCalibration": {
-            "method": "IS-Only James-Stein Shrinkage Risk-Parity (exp=0.20, clamp [0.85, 1.15])",
+            "method": "IS-Only James-Stein Shrinkage Risk-Parity (exp=0.20, clamp [0.85, 1.15], Geo-Calmar)",
             "baseRiskPct": chosen["br"],
             "slotsCap": chosen["slots_cap"],
             "weights": {s: round(v, 3) for s, v in norm_w.items()},
         },
         "symbols": {},
         "portfolio": {},
-        "legacyPresets": {"v8": v8_presets, "v9": v9_presets},
+        "legacyPresets": {"v8": v8_presets, "v9": v9_presets, "v10_0": v10_0_presets},
         "versionHistory": [],
     }
 
@@ -1259,9 +1267,9 @@ def main():
     )
     report["portfolio"] = portfolio
 
-    v10_full_pos = sum(1 for s in syms if report["symbols"][s]["full"]["netPips"] > 0)
-    v10_is_pos = sum(1 for s in syms if report["symbols"][s]["inSample"]["netPips"] > 0)
-    v10_oos_pos = sum(1 for s in syms if report["symbols"][s]["outOfSample"]["netPips"] > 0)
+    v10_1_full_pos = sum(1 for s in syms if report["symbols"][s]["full"]["netPips"] > 0)
+    v10_1_is_pos = sum(1 for s in syms if report["symbols"][s]["inSample"]["netPips"] > 0)
+    v10_1_oos_pos = sum(1 for s in syms if report["symbols"][s]["outOfSample"]["netPips"] > 0)
 
     if v9_hist_row is None:
         v9_hist_row = {
@@ -1280,6 +1288,25 @@ def main():
             "oos2025ReturnPct": 2519.65,
             "oos2026ReturnPct": 28.07,
             "keyUpgrade": "IS Shrinkage Risk-Parity + 5-tier .set + live optimizer & portfolio sim",
+        }
+
+    if v10_0_hist_row is None:
+        v10_0_hist_row = {
+            "version": "v10.0",
+            "sizing": "100% Compound (5 Tiers)",
+            "slotsCap": 12,
+            "pairs5yIsOos": "14/14 · 14/14 · 10/14",
+            "trades": 9591,
+            "winRate": 49.52,
+            "profitFactor": 1.15,
+            "netPips": 15010.0,
+            "finalBalance": 48924625.01,
+            "avgDailyProfitPct": 376.846,
+            "geoDailyReturnPct": 0.6566,
+            "maxDdPct": 79.58,
+            "oos2025ReturnPct": 388.34,
+            "oos2026ReturnPct": 0.31,
+            "keyUpgrade": "10-pip step trailing SL + dynamic runner TP + valid-setup continuation re-entry",
         }
 
     report["versionHistory"] = [
@@ -1333,11 +1360,12 @@ def main():
             "keyUpgrade": "Per-symbol causal BE locking (OOS 2026 variance drag)",
         },
         v9_hist_row,
+        v10_0_hist_row,
         {
-            "version": "v10.0",
+            "version": "v10.1",
             "sizing": "100% Compound (5 Tiers)",
             "slotsCap": portfolio["maxAccountSlots"],
-            "pairs5yIsOos": f"{v10_full_pos}/14 · {v10_is_pos}/14 · {v10_oos_pos}/14",
+            "pairs5yIsOos": f"{v10_1_full_pos}/14 · {v10_1_is_pos}/14 · {v10_1_oos_pos}/14",
             "trades": portfolio["trades"],
             "winRate": portfolio["winRate"],
             "profitFactor": portfolio["profitFactor"],
@@ -1348,14 +1376,14 @@ def main():
             "maxDdPct": portfolio["maxDdPct"],
             "oos2025ReturnPct": portfolio["oos2025"]["returnPct"],
             "oos2026ReturnPct": portfolio["oos2026"]["returnPct"],
-            "keyUpgrade": "10-pip step trailing SL + dynamic runner TP + valid-setup continuation re-entry",
+            "keyUpgrade": "2-step capped runner TP (+40/+50p) + MT5 tick-order parity + IS Geo-Calmar risk-parity",
         },
     ]
 
     sym_idx_map = {s: idx for idx, s in enumerate(syms)}
     sorted_all = sorted(all_trades, key=lambda x: (x[0], x[1], x[2]))
     pt_payload = {
-        "version": "10.0",
+        "version": "10.1",
         "tradingDays": 1298,
         "defaultSlots": chosen["slots_cap"],
         "defaultMaxDailyLossPct": 4.5,
@@ -1371,9 +1399,9 @@ def main():
         json.dump(pt_payload, f, separators=(",", ":"))
     print(f"Saved {pt_path} ({os.path.getsize(pt_path) / 1024:.1f} KB, {len(pt_payload['trades'])} trades)", flush=True)
 
-    print(f"\n=== APEX MTF SCALPER v10 — {len(syms)}-PAIR SHARED-ACCOUNT PORTFOLIO (2022-01-01 to 2026-12-26) ===", flush=True)
+    print(f"\n=== APEX MTF SCALPER v10.1 — {len(syms)}-PAIR SHARED-ACCOUNT PORTFOLIO (2022-01-01 to 2026-12-26) ===", flush=True)
     print(
-        f"Pairs+: {v10_full_pos}/14 Full · {v10_is_pos}/14 IS · {v10_oos_pos}/14 OOS | "
+        f"Pairs+: {v10_1_full_pos}/14 Full · {v10_1_is_pos}/14 IS · {v10_1_oos_pos}/14 OOS | "
         f"SlotsCap={portfolio['maxAccountSlots']} | Trades={portfolio['trades']} ({portfolio['tradesPerDay']:.2f}/day) | WR={portfolio['winRate']}% | PF={portfolio['profitFactor']} | "
         f"TP/TR/BE/SL={portfolio['tpTrades']}/{portfolio['trailTrades']}/{portfolio['beTrades']}/{portfolio['slTrades']} | "
         f"NetPips={portfolio['netPips']:+.1f}p | OOS25-26={portfolio['oosTrades']}t ({portfolio['oosTradesPerDay']:.2f}/day) / {portfolio['oosNetPips']:+.1f}p / {portfolio['oosReturnPct']:+.2f}% "

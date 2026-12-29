@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Apex MTF Scalper v10 — 14/14 OOS-Profitable Quantitative Terminal &amp; Live Lab</title>
+  <title>Apex MTF Scalper v10.1 — Quantitative Terminal &amp; Live Lab</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -16,8 +16,8 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">M1/3</div>
         <div>
-          <h1>Apex MTF Scalper v10</h1>
-          <p class="brand-sub">10-Pip Step Trailing SL + Dynamic Runner TP &bull; Valid-Setup Continuation Re-Entry &bull; M15 + M30 Macro Alignment &bull; 5 Risk Tiers &bull; Live IS Optimizer</p>
+          <h1>Apex MTF Scalper v10.1</h1>
+          <p class="brand-sub">10-Pip Step Trailing SL + 2-Step Runner TP &bull; Valid-Setup Continuation Re-Entry &bull; M15 + M30 Macro Alignment &bull; 5 Risk Tiers &bull; Live IS Optimizer</p>
         </div>
       </div>
       <div class="top-actions">
@@ -115,8 +115,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Version Evolution (v6.0 &rarr; v7.0 &rarr; v8.0 &rarr; v9.0 &rarr; v10.0)</h2>
-                <p class="card-sub">Historical walk-forward results preserved verbatim alongside v10.0 Step Trailing SL + Continuation Re-Entry (all run through 26 Dec 2026)</p>
+                <h2 class="card-title">Version Evolution (v6.0 &rarr; v7.0 &rarr; v8.0 &rarr; v9.0 &rarr; v10.0 &rarr; v10.1)</h2>
+                <p class="card-sub">Historical walk-forward results preserved verbatim alongside v10.1 2-Step Runner TP + Continuation Re-Entry (all run through 26 Dec 2026)</p>
               </div>
             </div>
             <div class="table-scroll" role="region" aria-label="Version history comparison" tabindex="0">
@@ -143,7 +143,7 @@
 
           <div class="callout" id="compounding-callout">
             <strong>Compounding Reality Check &amp; Companion Risk Tiers (100% Full Compound vs ECN 100-Lot Cap vs 50% Half-Kelly vs 20% Vault vs 0% Base):</strong>
-            <span id="compounding-note">Loading v10 risk tier breakdown…</span>
+            <span id="compounding-note">Loading v10.1 risk tier breakdown…</span>
           </div>
 
           <div class="callout" id="gold-pip-callout">
@@ -226,7 +226,8 @@
                 <div class="field full">
                   <label for="lab-preset-ver">Preset Baseline Version</label>
                   <select id="lab-preset-ver" name="presetVersion">
-                    <option value="v10">v10.0 Optimal (10p Step Trail + ReEntry)</option>
+                    <option value="v10">v10.1 Optimal (10p Step Trail + 2-Step Runner TP)</option>
+                    <option value="v10_0">v10.0 Legacy (Step Trail v10.0)</option>
                     <option value="v9">v9.0 Legacy (IS Shrinkage Risk-Parity)</option>
                     <option value="v8">v8.0 Legacy (Full Compound Baseline)</option>
                   </select>
@@ -332,8 +333,8 @@
                   <input type="number" id="lab-trail-step" name="trailStepPips" value="10" min="1" max="100" step="any">
                 </div>
                 <div class="check-row">
-                  <input type="checkbox" id="lab-trail-ext-tp" name="trailExtendTp" checked>
-                  <label for="lab-trail-ext-tp">Extend Runner TP with Trail</label>
+                  <input type="checkbox" id="lab-trail-ext-tp" name="trailExtendTp">
+                  <label for="lab-trail-ext-tp">Extend Runner TP (+40p / +50p Steps)</label>
                 </div>
                 <div class="check-row">
                   <input type="checkbox" id="lab-reentry" name="useReEntry" checked>
@@ -346,7 +347,7 @@
               </fieldset>
 
               <fieldset>
-                <legend>v10 24/5 Multi-Slot &amp; Signal Controls</legend>
+                <legend>v10.1 24/5 Multi-Slot &amp; Signal Controls</legend>
                 <div class="field full">
                   <label for="lab-mode">Entry Archetype</label>
                   <select id="lab-mode" name="entryMode">
@@ -616,7 +617,7 @@
                 <div class="card-header" style="margin-block-end:0.6rem;">
                   <div>
                     <h2 class="card-title">Live 14-Pair Shared-Account Portfolio Simulator</h2>
-                    <p class="card-sub">Replays all frozen v10.0 trades chronologically in ~15 ms with your custom capital, compounding tier, lot cap, risk multiplier &amp; slot limit</p>
+                    <p class="card-sub">Replays all frozen v10.1 trades chronologically in ~15 ms with your custom capital, compounding tier, lot cap, risk multiplier &amp; slot limit</p>
                   </div>
                   <span class="pill pill-accent mono" id="pf-sim-latency">—</span>
                 </div>
@@ -676,8 +677,8 @@
       <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.35rem;">v10 24/5 Step-Trailing &amp; Continuation Re-Entry Causal MTF Pipeline (Zero Lookahead)</h2>
-            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Adds 10-pip step trailing SL (with optional runner TP extension) and valid-setup continuation re-entry after profitable exits or while open slots are risk-free.</p>
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v10.1 24/5 Step-Trailing &amp; Continuation Re-Entry Causal MTF Pipeline (Zero Lookahead)</h2>
+            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Adds 10-pip step trailing SL (with optional 2-step +40p/+50p runner TP extension), exact pessimistic MT5 tick-order parity, and valid-setup continuation re-entry after profitable exits or while open slots are risk-free.</p>
             <div class="mtf-grid">
               <div class="mtf-step">
                 <span class="pill pill-accent">Layer 1 &bull; M30</span>
@@ -766,7 +767,7 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Universal Master Account &amp; Single-Chart 14-Pair Presets (v10.00 — 6 Files)</h2>
+                <h2 class="card-title">Universal Master Account &amp; Single-Chart 14-Pair Presets (v10.10 — 6 Files)</h2>
                 <p class="card-sub">Keep <code>InpAutoSymbolPreset=true</code> and load one master tier <code>.set</code> onto your M1 chart(s). Use <code>ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set</code> to run <strong>all 14 pairs together from ONE single MT5 chart or Strategy Tester run</strong> (auto-adapts spread &amp; supports <code>?tier=</code> risk rewriting).</p>
               </div>
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
@@ -780,8 +781,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Per-Symbol v10.00 Presets (15 Files &times; 5 Risk Tiers = 75 Downloads)</h2>
-                <p class="card-sub">Select a risk tier below to dynamically patch <code>InpRiskTier</code>, <code>InpProfitReinvestPct</code>, and <code>InpMaxRiskDollars</code>. Every v10.00 preset includes all 65 inputs (10-pip step trailing + continuation re-entry), sets <code>InpMaxSpreadPips=0.0</code> (Auto rollover-safe cap), and <code>InpPresetTargetSymbol</code>.</p>
+                <h2 class="card-title">Per-Symbol v10.10 Presets (15 Files &times; 5 Risk Tiers = 75 Downloads)</h2>
+                <p class="card-sub">Select a risk tier below to dynamically patch <code>InpRiskTier</code>, <code>InpProfitReinvestPct</code>, and <code>InpMaxRiskDollars</code>. Every v10.10 preset includes all 65 inputs (10-pip step trailing + 2-step runner TP + continuation re-entry), sets <code>InpMaxSpreadPips=0.0</code> (Auto rollover-safe cap), and <code>InpPresetTargetSymbol</code>.</p>
               </div>
             </div>
             <div class="tier-chips" id="preset-tier-chips" style="margin-block-end:0.8rem;">
@@ -797,7 +798,7 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Source Code Inspector (v10.00)</h2>
+                <h2 class="card-title">Source Code Inspector (v10.10)</h2>
                 <p class="card-sub">Inspect the full execution-hardened MT5 (native M3 + 14-pair mode) or MT4 (real-time Synthetic M3 aggregator) source</p>
               </div>
               <div class="seg-group">
@@ -809,7 +810,7 @@
           </div>
 
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation &amp; Zero-Trade Troubleshooting Guide (MT5 &amp; MT4 v10.00)</h2>
+            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation &amp; Zero-Trade Troubleshooting Guide (MT5 &amp; MT4 v10.10)</h2>
             <ol style="margin:0;padding-inline-start:1.25rem;font-size:0.86rem;line-height:1.7;">
               <li><strong>Copy EA file:</strong> Open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>. Place <code>ApexMTF_Scalper.mq5</code> in <code>MQL5/Experts/</code> (or <code>ApexMTF_Scalper.mq4</code> in <code>MQL4/Experts/</code>).</li>
               <li><strong>Copy presets:</strong> Place downloaded <code>.set</code> files inside <code>MQL5/Presets/</code> (or <code>MQL4/Presets/</code>). In MT5, load <strong><code>ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set</code></strong> to trade all 14 pairs from a single chart or Strategy Tester run.</li>

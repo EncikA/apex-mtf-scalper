@@ -465,7 +465,7 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
       if(StringLen(nt) > 0 && StringFind(u, nt) < 0)
       {
          autoPreset = true;
-         PrintFormat("[Apex v11.00] Cross-symbol .set guard: preset target '%s' != chart '%s' -> auto-loading %s preset.",
+         PrintFormat("[Apex v11.10] Cross-symbol .set guard: preset target '%s' != chart '%s' -> auto-loading %s preset.",
                      InpPresetTargetSymbol, sym, sym);
       }
    }
@@ -814,7 +814,7 @@ void LoadSymbolConfig(const string sym, ActiveConfig &cfg)
          cfg.m1MaxRangePips = 0.0;
          cfg.useTrailing = true; cfg.trailStartPips = 24.0; cfg.trailDistPips = 10.0; cfg.trailStepPips = 10.0; cfg.trailExtendTp = false;
          cfg.useReEntry = true; cfg.reEntryWindowBars = 90;
-         PrintFormat("[Apex v11.00] '%s' not in 14 canonical pairs -> enabling adaptive 12 bps ATR fallback.", sym);
+         PrintFormat("[Apex v11.10] '%s' not in 14 canonical pairs -> enabling adaptive 12 bps ATR fallback.", sym);
       }
    }
 
@@ -1349,7 +1349,7 @@ double CalculateLotSizeForSymbol(const SymbolContext &ctx, ENUM_ORDER_TYPE order
       {
          double clampedLots = MathFloor((lots * (marginBudget / marginReq)) / lotStep) * lotStep;
          clampedLots = MathMax(minLot, MathMin(maxLot, clampedLots));
-         PrintFormat("[Apex v11.00] %s Margin clamp: %.2f -> %.2f lots (req=%.2f > budget=%.2f free=%.2f)",
+         PrintFormat("[Apex v11.10] %s Margin clamp: %.2f -> %.2f lots (req=%.2f > budget=%.2f free=%.2f)",
                      ctx.sym, lots, clampedLots, marginReq, marginBudget, freeMargin);
          lots = clampedLots;
       }
@@ -1413,7 +1413,7 @@ bool CheckTradingPermissions(SymbolContext &ctx)
    {
       if(!ctx.permWarned)
       {
-         PrintFormat("[Apex v11.00] TRADING BLOCKED on %s: %s", ctx.sym, reason);
+         PrintFormat("[Apex v11.10] TRADING BLOCKED on %s: %s", ctx.sym, reason);
          ctx.permWarned = true;
       }
       g_lastStatus = reason;
@@ -1475,12 +1475,12 @@ bool ExecuteMarketOrder(SymbolContext &ctx, int sig, double slPipsIn, double tpP
    double tpDist = tpPipsIn * ctx.pipSize;
    if(slDist < minStopDist)
    {
-      PrintFormat("[Apex v11.00] %s Stops auto-widen: SL %.5f -> %.5f (broker stops/freeze)", ctx.sym, slDist, minStopDist);
+      PrintFormat("[Apex v11.10] %s Stops auto-widen: SL %.5f -> %.5f (broker stops/freeze)", ctx.sym, slDist, minStopDist);
       slDist = minStopDist;
    }
    if(tpDist < minStopDist)
    {
-      PrintFormat("[Apex v11.00] %s Stops auto-widen: TP %.5f -> %.5f (broker stops/freeze)", ctx.sym, tpDist, minStopDist);
+      PrintFormat("[Apex v11.10] %s Stops auto-widen: TP %.5f -> %.5f (broker stops/freeze)", ctx.sym, tpDist, minStopDist);
       tpDist = minStopDist;
    }
 
@@ -1495,7 +1495,7 @@ bool ExecuteMarketOrder(SymbolContext &ctx, int sig, double slPipsIn, double tpP
    int fillCount = 0;
    BuildFillingModes(ctx.sym, fills, fillCount);
 
-   long execMode = SymbolInfoInteger(ctx.sym, SYMBOL_TRADE_EXECUTION_MODE);
+   long execMode = SymbolInfoInteger(ctx.sym, SYMBOL_TRADE_EXEMODE);
    bool forceTwoStep = (execMode == SYMBOL_TRADE_EXECUTION_EXCHANGE);
 
    bool ok = false;
@@ -1546,7 +1546,7 @@ bool ExecuteMarketOrder(SymbolContext &ctx, int sig, double slPipsIn, double tpP
    if(!ok)
    {
       ctx.cntOrdersFail++;
-      PrintFormat("[Apex v11.00] ORDER FAIL %s %s %.2f lots | retcode=%u (%s) | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f | freeMargin=%.2f",
+      PrintFormat("[Apex v11.10] ORDER FAIL %s %s %.2f lots | retcode=%u (%s) | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f | freeMargin=%.2f",
                   ctx.sym, (sig == 1 ? "BUY" : "SELL"), lots, rc, rcDesc, (int)usedFill,
                   (ask - bid) / ctx.pipSize, sl, tp, AccountInfoDouble(ACCOUNT_MARGIN_FREE));
       g_lastStatus = StringFormat("Order Error %u: %s", rc, rcDesc);
@@ -1558,13 +1558,13 @@ bool ExecuteMarketOrder(SymbolContext &ctx, int sig, double slPipsIn, double tpP
    {
       if(!g_trade.PositionModify(outPosTicket, sl, tp))
       {
-         PrintFormat("[Apex v11.00] WARN 2-step SL/TP modify failed on %s ticket #%I64u | retcode=%u (%s)",
+         PrintFormat("[Apex v11.10] WARN 2-step SL/TP modify failed on %s ticket #%I64u | retcode=%u (%s)",
                      ctx.sym, outPosTicket, g_trade.ResultRetcode(), g_trade.ResultRetcodeDescription());
       }
    }
 
    ctx.cntOrdersOk++;
-   PrintFormat("[Apex v11.00] ORDER OK %s %s %.2f lots | ticket=#%I64u | mode=%s | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f",
+   PrintFormat("[Apex v11.10] ORDER OK %s %s %.2f lots | ticket=#%I64u | mode=%s | fill=%d | spread=%.2fp | sl=%.5f tp=%.5f",
                ctx.sym, (sig == 1 ? "BUY" : "SELL"), lots, outPosTicket,
                (usedTwoStep ? "2-step" : "1-step"), (int)usedFill, (ask - bid) / ctx.pipSize, sl, tp);
    return true;
@@ -1678,7 +1678,7 @@ bool InitContext(SymbolContext &ctx, const string sym)
       ctx.hM3Rsi   == INVALID_HANDLE || ctx.hM3Slow  == INVALID_HANDLE ||
       ctx.hM1Rsi   == INVALID_HANDLE)
    {
-      PrintFormat("[Apex v11.00] Failed to create indicator handles for %s (err=%d).", sym, GetLastError());
+      PrintFormat("[Apex v11.10] Failed to create indicator handles for %s (err=%d).", sym, GetLastError());
       return false;
    }
    return true;
@@ -1691,7 +1691,7 @@ int OnInit()
    g_trade.SetTypeFillingBySymbol(_Symbol);
 
    if(_Period != PERIOD_M1)
-      PrintFormat("[Apex v11.00] WARNING: Chart timeframe is %s! Attach/run Strategy Tester on PERIOD_M1 for exact backtest parity.", EnumToString(_Period));
+      PrintFormat("[Apex v11.10] WARNING: Chart timeframe is %s! Attach/run Strategy Tester on PERIOD_M1 for exact backtest parity.", EnumToString(_Period));
 
    ArrayResize(g_ctx, 0);
    g_ctxCount = 0;
@@ -1704,7 +1704,7 @@ int OnInit()
          string resolved = ResolveBrokerSymbol(g_canonSymbols[i]);
          if(StringLen(resolved) == 0)
          {
-            PrintFormat("[Apex v11.00] Portfolio skip: canonical pair %s not found on broker.", g_canonSymbols[i]);
+            PrintFormat("[Apex v11.10] Portfolio skip: canonical pair %s not found on broker.", g_canonSymbols[i]);
             continue;
          }
          // Avoid duplicates
@@ -1718,7 +1718,7 @@ int OnInit()
       ArrayResize(g_ctx, g_ctxCount);
       if(g_ctxCount == 0)
       {
-         Print("[Apex v11.00] Portfolio mode failed to initialize any symbols; falling back to chart symbol.");
+         Print("[Apex v11.10] Portfolio mode failed to initialize any symbols; falling back to chart symbol.");
          ArrayResize(g_ctx, 1);
          if(!InitContext(g_ctx[0], _Symbol)) return INIT_FAILED;
          g_ctxCount = 1;
@@ -1743,9 +1743,9 @@ int OnInit()
    }
 
    g_lastStatus = StringFormat("Ready (%d symbol%s active)", g_ctxCount, (g_ctxCount > 1 ? "s" : ""));
-   PrintFormat("[Apex v11.00] Initialized | Symbols=%d | Primary=%s | Preset=%s | Risk=%.2f%% | MaxSpread=%.1fp (Inp=%.1f) | Base=%.2f | ExecMode=%d | FillMask=%d | PipSize=%.5f",
+   PrintFormat("[Apex v11.10] Initialized | Symbols=%d | Primary=%s | Preset=%s | Risk=%.2f%% | MaxSpread=%.1fp (Inp=%.1f) | Base=%.2f | ExecMode=%d | FillMask=%d | PipSize=%.5f",
                g_ctxCount, g_ctx[0].sym, g_ctx[0].cfg.presetName, g_ctx[0].cfg.riskPct, g_ctx[0].cfg.maxSpreadPips, InpMaxSpreadPips,
-               g_baseCapital, (int)SymbolInfoInteger(g_ctx[0].sym, SYMBOL_TRADE_EXECUTION_MODE),
+               g_baseCapital, (int)SymbolInfoInteger(g_ctx[0].sym, SYMBOL_TRADE_EXEMODE),
                (int)SymbolInfoInteger(g_ctx[0].sym, SYMBOL_FILLING_MODE), g_ctx[0].pipSize);
    return INIT_SUCCEEDED;
 }
@@ -1754,7 +1754,7 @@ void OnDeinit(const int reason)
 {
    if(g_timerActive) { EventKillTimer(); g_timerActive = false; }
 
-   PrintFormat("=== [Apex v11.00] Diagnostic Summary (reason=%d, symbols=%d) ===", reason, g_ctxCount);
+   PrintFormat("=== [Apex v11.10] Diagnostic Summary (reason=%d, symbols=%d) ===", reason, g_ctxCount);
    for(int i = 0; i < g_ctxCount; i++)
    {
       PrintFormat("  %s | Bars=%I64d SyncWait=%I64d SpreadBlk=%I64d AtrBlk=%I64d ShockBlk=%I64d Signals=%I64d OrdersOK=%I64d OrdersFail=%I64d TrailMods=%I64d ReEntry=%I64d LastRC=%u (%s)",
@@ -1801,7 +1801,7 @@ void EvaluateSymbol(SymbolContext &ctx, const MqlDateTime &gmt, double dailyPnl,
       {
          double initSpreadPips = spreadPips;
          double adapted = MathMin(25.0, initSpreadPips * 1.25);
-         PrintFormat("[Apex v11.00] TESTER SPREAD AUTO-ADAPT %s: initial spread %.2fp > auto cap %.2fp -> raised cap to %.2fp (Tip: use fixed 6-15 pts ECN spread in Tester for realistic results).",
+         PrintFormat("[Apex v11.10] TESTER SPREAD AUTO-ADAPT %s: initial spread %.2fp > auto cap %.2fp -> raised cap to %.2fp (Tip: use fixed 6-15 pts ECN spread in Tester for realistic results).",
                      ctx.sym, initSpreadPips, ctx.cfg.maxSpreadPips, adapted);
          ctx.cfg.maxSpreadPips = adapted;
       }
@@ -2215,13 +2215,13 @@ void ProcessCycle()
       g_selfTestDone = true;
       if(ExecuteMarketOrder(g_ctx[0], 1, g_ctx[0].cfg.slPips, g_ctx[0].cfg.tpPips, "ApexMTFv11_SelfTest", minLot, stTicket, stLots))
       {
-         PrintFormat("[Apex v11.00] SELF-TEST PASS: Opened ticket #%I64u (%.2f lots) on %s — closing immediately.", stTicket, stLots, g_ctx[0].sym);
+         PrintFormat("[Apex v11.10] SELF-TEST PASS: Opened ticket #%I64u (%.2f lots) on %s — closing immediately.", stTicket, stLots, g_ctx[0].sym);
          if(stTicket > 0) g_trade.PositionClose(stTicket);
          g_lastStatus = "Broker Self-Test PASSED";
       }
       else
       {
-         PrintFormat("[Apex v11.00] SELF-TEST FAIL on %s — check retcode above!", g_ctx[0].sym);
+         PrintFormat("[Apex v11.10] SELF-TEST FAIL on %s — check retcode above!", g_ctx[0].sym);
       }
    }
 

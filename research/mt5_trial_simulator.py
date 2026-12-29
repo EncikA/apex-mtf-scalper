@@ -94,7 +94,12 @@ def parse_mq5_metadata(src):
     )
     has_tester_spread_adapt = "MQL_TESTER" in src and "initSpreadPips" in src
     has_multi_fill = "ORDER_FILLING_RETURN" in src and "TRADE_RETCODE_INVALID_FILL" in src
-    has_exchange_2step = "SYMBOL_TRADE_EXECUTION_EXCHANGE" in src and "PositionModify(" in src
+    has_exchange_2step = (
+        "SYMBOL_TRADE_EXEMODE" in src
+        and "SYMBOL_TRADE_EXECUTION_MODE" not in src
+        and "SYMBOL_TRADE_EXECUTION_EXCHANGE" in src
+        and "PositionModify(" in src
+    )
     has_tick_normalize = "NormalizeToTick(" in src or "SYMBOL_TRADE_TICK_SIZE" in src and "MathRound(" in src
     has_stops_widen = bool(re.search(r"slDist\s*=\s*minStopDist|slDist\s*=\s*stopsDist", src))
     has_order_calc_profit = "OrderCalcProfit(" in src

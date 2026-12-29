@@ -317,7 +317,7 @@ void LoadActiveConfig()
       if(StringLen(nt) > 0 && StringFind(u, nt) < 0)
       {
          autoPreset = true;
-         PrintFormat("[Apex v11.00] Cross-symbol .set guard: preset target '%s' != chart '%s' -> auto-loading %s preset.",
+         PrintFormat("[Apex v11.10] Cross-symbol .set guard: preset target '%s' != chart '%s' -> auto-loading %s preset.",
                      InpPresetTargetSymbol, Symbol(), Symbol());
       }
    }
@@ -664,7 +664,7 @@ void LoadActiveConfig()
          g_cfg.m1MaxRangePips = 0.0;
          g_cfg.useTrailing = true; g_cfg.trailStartPips = 24.0; g_cfg.trailDistPips = 10.0; g_cfg.trailStepPips = 10.0; g_cfg.trailExtendTp = false;
          g_cfg.useReEntry = true; g_cfg.reEntryWindowBars = 90;
-         PrintFormat("[Apex v11.00] '%s' not in 14 canonical pairs -> enabling adaptive 12 bps ATR fallback.", Symbol());
+         PrintFormat("[Apex v11.10] '%s' not in 14 canonical pairs -> enabling adaptive 12 bps ATR fallback.", Symbol());
       }
    }
 
@@ -1258,7 +1258,7 @@ double CalculateLotSize(int cmd, double slDistPrice, double fixedOverride)
       {
          double clamped = MathFloor((marginBudget / marginPerLot) / lotStep) * lotStep;
          clamped = MathMax(minLot, MathMin(maxLot, clamped));
-         PrintFormat("[Apex v11.00] %s Margin clamp: %.2f -> %.2f lots (req=%.2f > budget=%.2f free=%.2f)",
+         PrintFormat("[Apex v11.10] %s Margin clamp: %.2f -> %.2f lots (req=%.2f > budget=%.2f free=%.2f)",
                      Symbol(), lots, clamped, lots * marginPerLot, marginBudget, freeMargin);
          lots = clamped;
       }
@@ -1276,7 +1276,7 @@ bool ExecuteMt4Order(int sig, double slPipsIn, double tpPipsIn, string comment, 
    if(!IsTradeAllowed())
    {
       g_lastStatus = "AutoTrading OFF or Trade Context Busy";
-      Print("[Apex v11.00] TRADING BLOCKED: IsTradeAllowed() == false.");
+      Print("[Apex v11.10] TRADING BLOCKED: IsTradeAllowed() == false.");
       return false;
    }
    RefreshRates();
@@ -1287,12 +1287,12 @@ bool ExecuteMt4Order(int sig, double slPipsIn, double tpPipsIn, string comment, 
    double tpDist = tpPipsIn * g_pipSize;
    if(slDist < stopDist)
    {
-      PrintFormat("[Apex v11.00] %s Stops auto-widen: SL %.5f -> %.5f", Symbol(), slDist, stopDist);
+      PrintFormat("[Apex v11.10] %s Stops auto-widen: SL %.5f -> %.5f", Symbol(), slDist, stopDist);
       slDist = stopDist;
    }
    if(tpDist < stopDist)
    {
-      PrintFormat("[Apex v11.00] %s Stops auto-widen: TP %.5f -> %.5f", Symbol(), tpDist, stopDist);
+      PrintFormat("[Apex v11.10] %s Stops auto-widen: TP %.5f -> %.5f", Symbol(), tpDist, stopDist);
       tpDist = stopDist;
    }
 
@@ -1316,7 +1316,7 @@ bool ExecuteMt4Order(int sig, double slPipsIn, double tpPipsIn, string comment, 
          if(ticket > 0)
          {
             if(!OrderModify(ticket, px, sl, tp, 0, (sig == 1) ? clrDodgerBlue : clrCrimson))
-               PrintFormat("[Apex v11.00] WARN 2-step SL/TP modify failed #%d err=%d", ticket, GetLastError());
+               PrintFormat("[Apex v11.10] WARN 2-step SL/TP modify failed #%d err=%d", ticket, GetLastError());
          }
          else
          {
@@ -1327,7 +1327,7 @@ bool ExecuteMt4Order(int sig, double slPipsIn, double tpPipsIn, string comment, 
       if(ticket < 0)
       {
          g_cntOrdersFail++;
-         PrintFormat("[Apex v11.00] ORDER FAIL %s %s %.2f lots err=%d spread=%.2fp sl=%.5f tp=%.5f free=%.2f",
+         PrintFormat("[Apex v11.10] ORDER FAIL %s %s %.2f lots err=%d spread=%.2fp sl=%.5f tp=%.5f free=%.2f",
                      Symbol(), (sig == 1 ? "BUY" : "SELL"), lots, err, (Ask - Bid) / g_pipSize, sl, tp, AccountFreeMargin());
          g_lastStatus = "OrderSend Err: " + IntegerToString(err);
          return false;
@@ -1335,7 +1335,7 @@ bool ExecuteMt4Order(int sig, double slPipsIn, double tpPipsIn, string comment, 
    }
    outTicket = ticket;
    g_cntOrdersOk++;
-   PrintFormat("[Apex v11.00] ORDER OK %s %s %.2f lots #%d spread=%.2fp sl=%.5f tp=%.5f",
+   PrintFormat("[Apex v11.10] ORDER OK %s %s %.2f lots #%d spread=%.2fp sl=%.5f tp=%.5f",
                Symbol(), (sig == 1 ? "BUY" : "SELL"), lots, ticket, (Ask - Bid) / g_pipSize, sl, tp);
    return true;
 }
@@ -1396,9 +1396,9 @@ int OnInit()
    g_testerSpreadChecked = false;
    g_selfTestDone = false;
    if(Period() != PERIOD_M1)
-      PrintFormat("[Apex v11.00] WARNING: Chart period is M%d! Use M1 for exact backtest parity.", Period());
+      PrintFormat("[Apex v11.10] WARNING: Chart period is M%d! Use M1 for exact backtest parity.", Period());
    g_lastStatus = "Ready (Attach to M1 chart)";
-   PrintFormat("[Apex v11.00] MT4 initialized on %s | Preset=%s | Risk=%.2f%% | MaxSpread=%.1fp (Inp=%.1f) | Base=%.2f | PipSize=%.5f",
+   PrintFormat("[Apex v11.10] MT4 initialized on %s | Preset=%s | Risk=%.2f%% | MaxSpread=%.1fp (Inp=%.1f) | Base=%.2f | PipSize=%.5f",
                Symbol(), g_cfg.presetName, g_cfg.riskPct, g_cfg.maxSpreadPips, InpMaxSpreadPips, g_baseCapital, g_pipSize);
    return INIT_SUCCEEDED;
 }
@@ -1434,8 +1434,8 @@ void OnTick()
       {
          RefreshRates();
          if(!OrderClose(stTicket, stLots, Bid, InpSlippagePoints, clrGray))
-            Print("[Apex v11.00] SELF-TEST WARN close err=", GetLastError());
-         PrintFormat("[Apex v11.00] SELF-TEST PASS: ticket #%d (%.2f lots)", stTicket, stLots);
+            Print("[Apex v11.10] SELF-TEST WARN close err=", GetLastError());
+         PrintFormat("[Apex v11.10] SELF-TEST PASS: ticket #%d (%.2f lots)", stTicket, stLots);
       }
    }
 
@@ -1467,7 +1467,7 @@ void OnTick()
       if(InpMaxSpreadPips == 0.0 && g_cfg.maxSpreadPips > 0.0 && spreadPips > g_cfg.maxSpreadPips)
       {
          double adapted = MathMin(25.0, spreadPips * 1.25);
-         PrintFormat("[Apex v11.00] TESTER SPREAD AUTO-ADAPT %s: %.2fp -> cap %.2fp", Symbol(), spreadPips, adapted);
+         PrintFormat("[Apex v11.10] TESTER SPREAD AUTO-ADAPT %s: %.2fp -> cap %.2fp", Symbol(), spreadPips, adapted);
          g_cfg.maxSpreadPips = adapted;
       }
    }

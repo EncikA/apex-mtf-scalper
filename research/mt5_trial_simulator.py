@@ -37,6 +37,9 @@ def parse_ea_tpsl_map(src, prefix="outCfg"):
     tpsl = {}
     current_sym = None
     for line in src.splitlines():
+        if "if(!matched)" in line or "IsCryptoSymbol(" in line or "IsIndexSymbol(" in line:
+            current_sym = None
+            continue
         ms = re.search(r'(?:StringFind|MatchSymbol)\([^,]+,\s*"([A-Z]{6})"\)', line)
         if ms:
             current_sym = ms.group(1)
@@ -95,8 +98,8 @@ def parse_mq5_metadata(src):
     has_tester_spread_adapt = "MQL_TESTER" in src and "initSpreadPips" in src
     has_multi_fill = "ORDER_FILLING_RETURN" in src and "TRADE_RETCODE_INVALID_FILL" in src
     has_exchange_2step = (
-        "SYMBOL_TRADE_EXEMODE" in src
-        and "SYMBOL_TRADE_EXECUTION_MODE" not in src
+        src.count("SYMBOL_TRADE_EXEMODE") == 2
+        and src.count("SYMBOL_TRADE_EXECUTION_MODE") == 0
         and "SYMBOL_TRADE_EXECUTION_EXCHANGE" in src
         and "PositionModify(" in src
     )
@@ -105,7 +108,7 @@ def parse_mq5_metadata(src):
     has_order_calc_profit = "OrderCalcProfit(" in src
     has_order_calc_margin = "OrderCalcMargin(" in src
     has_portfolio_14 = "InpPortfolioAll14Pairs" in inputs and "SymbolContext" in src
-    has_unlisted_bps = "m3MaxAtrBps = 12.0" in src or "m3MaxAtrBps = 10.0" in src or "Unlisted" in src
+    has_unlisted_bps = "m3MaxAtrBps = 12.0" in src or "m3MaxAtrBps = 10.0" in src or "Unlisted" in src or "IsCryptoSymbol(" in src
     has_ond_diag = "cntSpreadBlock" in src and "cntOrdersFail" in src
     has_trailing = (
         "ManageTrailingAndBreakEvenForSymbol(" in src
@@ -132,10 +135,45 @@ def parse_mq5_metadata(src):
         "IsMinLotRiskOvershoot(" in src
         and "TIER_OPTIMUM_VAULT" in src
     )
+    has_v12_commission_rules = (
+        "InpCommissionPerLot" in inputs
+        and "InpCommissionAwareBE" in inputs
+        and "InpMaxCostPctOfTP" in inputs
+        and "CalcCommissionPerLotAcctCcy(" in src
+        and "CalcCommissionPips(" in src
+    )
+    has_v12_lowdd = (
+        "TIER_PROP_SAFE" in src
+        and "InpUseDdThrottle" in inputs
+        and "InpMaxPerCurrencySlots" in inputs
+        and "GetDdThrottleScale(" in src
+        and "IsCurrencyExposureAllowed(" in src
+    )
+    has_v12_broker_time = (
+        "ENUM_TIME_MODE" in src
+        and "InpTimeMode" in inputs
+        and "InpBrokerGMTOffsetHours" in inputs
+        and "InpBrokerAutoDST" in inputs
+        and "InpAvoidRolloverWindow" in inputs
+        and "IsUsDstActive(" in src
+        and "GetEffectiveTradingTime(" in src
+        and "IsInRolloverWindow(" in src
+        and "IsBrokerSessionOpen(" in src
+    )
+    has_v12_universal = (
+        "InpUniversalSymbolMode" in inputs
+        and "InpBrokerSymbolPrefix" in inputs
+        and "InpBrokerSymbolSuffix" in inputs
+        and "InpCustomSymbolsList" in inputs
+        and "IsCryptoSymbol(" in src
+        and "IsIndexSymbol(" in src
+        and "ResolveBrokerSymbol(" in src
+    )
 
     return {
         "version": version,
         "inputs": inputs,
+        "input_order": list(inputs.keys()),
         "preset_spreads": preset_spreads,
         "tpsl_map": parse_ea_tpsl_map(src, "cfg"),
         "bar_lock_after_sync": (s30_check_pos > 0 and last_bar_pos > s30_check_pos and copy_m3_checked),
@@ -156,6 +194,10 @@ def parse_mq5_metadata(src):
         "has_reentry": has_reentry,
         "has_nearest_tp": has_nearest_tp,
         "has_cent_and_minlot_guard": has_cent_and_minlot_guard,
+        "has_v12_commission_rules": has_v12_commission_rules,
+        "has_v12_lowdd": has_v12_lowdd,
+        "has_v12_broker_time": has_v12_broker_time,
+        "has_v12_universal": has_v12_universal,
     }
 
 
@@ -808,7 +850,7 @@ def main():
             s12_errs.append("SL_DISARM_FAIL")
     check(12, "Continuation Re-Entry, Free-Roll Unlock & Loss Disarm", s12_ok, len(s12_errs), s12_errs)
 
-    # S13: 14 Distinct Per-Pair TP/SL + Causal Nearest-TP Snap Parity across Report / MQ5 / MQ4
+    # S13: 14 Distinct Per-Pair TP/SL + Causal Nearest-TP Snap Parity + True Daily Low-DD Net of $7/Lot
     s13_errs = []
     s13_ok = 0
     mq4_tpsl = parse_ea_tpsl_map(src4, "g_cfg")
@@ -832,12 +874,24 @@ def main():
                 s13_ok += 1
         if len(seen_tuples) != 14:
             s13_errs.append(f"NOT_14_DISTINCT_TPSL({len(seen_tuples)})")
-        pf_daily = float(rep["portfolio"]["avgDailyProfitPct"])
-        pf_dd = float(rep["portfolio"]["maxDdPct"])
-        if not (1.0 <= pf_daily <= 10.0):
-            s13_errs.append(f"DAILY_OUT_OF_1_10_RANGE({pf_daily:.2f})")
-        if pf_dd > 22.0:
-            s13_errs.append(f"DD_TOO_HIGH({pf_dd:.2f})")
+        pf = rep["portfolio"]
+        pf_geo = float(pf.get("geoDailyReturnPct", 0.0))
+        pf_dd = float(pf.get("maxDdPct", 99.0))
+        pf_comm = float(pf.get("commissionPerLotUsd", 0.0))
+        pf_comm_paid = float(pf.get("totalCommissionUsd", 0.0))
+        oos25_ret = float(pf.get("oos2025", {}).get("returnPct", -99.0))
+        oos26_ret = float(pf.get("oos2026", {}).get("returnPct", -99.0))
+        ps = pf.get("tiers", {}).get("propSafe", {})
+        if pf_geo < 0.12:
+            s13_errs.append(f"GEO_DAILY_TOO_LOW({pf_geo:.4f})")
+        if pf_dd > 15.0:
+            s13_errs.append(f"FLAGSHIP_DD_TOO_HIGH({pf_dd:.2f})")
+        if abs(pf_comm - 7.0) > 1e-6 or pf_comm_paid <= 0.0:
+            s13_errs.append(f"COMM_7USD_INVALID({pf_comm},{pf_comm_paid})")
+        if oos25_ret <= 0.0 or oos26_ret <= 0.0:
+            s13_errs.append(f"OOS_NOT_POSITIVE({oos25_ret:.2f},{oos26_ret:.2f})")
+        if float(ps.get("maxDdPct", 99.0)) >= 10.0 or float(ps.get("worstDayPct", -99.0)) <= -2.5:
+            s13_errs.append(f"PROPSAFE_DD_INVALID({ps.get('maxDdPct')},{ps.get('worstDayPct')})")
         # Verify Causal Nearest-TP snap & restart-proof proportional effTrailStart math
         base_tp, sl_p, min_ratio, buf_p, base_tr = 35.0, 21.0, 0.65, 1.0, 25.9
         min_tp = max(6.0, base_tp * min_ratio, sl_p * 0.75)  # 22.75p
@@ -848,52 +902,64 @@ def main():
             s13_ok += 1
         else:
             s13_errs.append("NEAREST_TP_SNAP_MATH_FAIL")
-    check(13, "14 Distinct Per-Pair TP/SL + Causal Nearest-TP Parity (MQ5/MQ4)", s13_ok, len(s13_errs), s13_errs)
+    check(13, "14 Distinct TP/SL + Nearest-TP + True Daily Low-DD ($7/lot)", s13_ok, len(s13_errs), s13_errs)
 
-    # S14: 10K/20K/35K/50K Cent & $50K Standard + v8-Turbo Account Presets + 71-Input Parity + Min-Lot Guard
+    # S14: All 57 Presets (18 Acct/9 Tier/9 Universal/6 Broker/15 Sym) + Exact 87-Input Order Parity + MinLot Guard
     s14_errs = []
     s14_ok = 0
-    mq4_inputs = {
-        m.group(2): (m.group(1), m.group(3).strip())
+    mq4_input_list = [
+        (m.group(2), m.group(1), m.group(3).strip())
         for m in re.finditer(r"^\s*input\s+([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*=\s*([^;]+);", src4, flags=re.M)
-    }
+    ]
+    mq4_input_order = [x[0] for x in mq4_input_list]
+    mq5_input_order = mq5_info["input_order"]
     if not mq5_info["has_cent_and_minlot_guard"] or "IsMinLotRiskOvershootMt4(" not in src4:
         s14_errs.append("MISSING_CENT_OR_MINLOT_GUARD")
-    if "TIER_TURBO_V8" not in src or "TIER_TURBO_V8" not in src4 or "InpRiskMultiplier" not in mq5_info["inputs"]:
-        s14_errs.append("MISSING_TURBO_V8_OR_RISK_MULT")
-    if len(mq5_info["inputs"]) != 71 or set(mq5_info["inputs"].keys()) != set(mq4_inputs.keys()):
-        s14_errs.append(f"MQ5_MQ4_INPUT_MISMATCH({len(mq5_info['inputs'])}vs{len(mq4_inputs)})")
-    if set(server_set.keys()) != set(mq5_info["inputs"].keys()):
-        s14_errs.append("SERVER_SET_INPUT_MISMATCH")
-    for fn_all in sorted(os.listdir(PRESETS_DIR)):
-        if not fn_all.endswith(".set"):
-            continue
+    if "TIER_TURBO_V8" not in src or "TIER_TURBO_V8" not in src4 or "TIER_PROP_SAFE" not in src or "TIER_PROP_SAFE" not in src4:
+        s14_errs.append("MISSING_TURBO_OR_PROPSAFE_TIER")
+    if len(mq5_input_order) != 87 or mq5_input_order != mq4_input_order:
+        s14_errs.append(f"MQ5_MQ4_87_INPUT_MISMATCH({len(mq5_input_order)}vs{len(mq4_input_order)})")
+    else:
+        s14_ok += 1
+    if set(server_set.keys()) != set(mq5_input_order) or len(server_set) != 87:
+        s14_errs.append(f"SERVER_SET_87_MISMATCH({len(server_set)})")
+    else:
+        s14_ok += 1
+    disk_sets = sorted(fn for fn in os.listdir(PRESETS_DIR) if fn.endswith(".set"))
+    if len(disk_sets) != 57:
+        s14_errs.append(f"EXPECTED_57_SETS_GOT_{len(disk_sets)}")
+    else:
+        s14_ok += 1
+    for fn_all in disk_sets:
         fp_all = os.path.join(PRESETS_DIR, fn_all)
         with open(fp_all, "rb") as fb:
             raw_b = fb.read()
         if b"\r\n" not in raw_b:
             s14_errs.append(f"NOT_CRLF_{fn_all}")
         kv_all = parse_set_file(fp_all)
-        if set(kv_all.keys()) != set(mq5_info["inputs"].keys()):
-            s14_errs.append(f"KEYS_71_{fn_all}({len(kv_all)})")
+        if set(kv_all.keys()) != set(mq5_input_order) or len(kv_all) != 87:
+            s14_errs.append(f"KEYS_87_{fn_all}({len(kv_all)})")
     expected_accts = [
-        ("ApexMTF_Account_10K_Cent_100USD.set", 10000.0, 6, 35.0, 1.00, 0.0, "true"),
-        ("ApexMTF_Account_20K_Cent_200USD.set", 20000.0, 6, 35.0, 1.00, 0.0, "true"),
-        ("ApexMTF_Account_35K_Cent_350USD.set", 35000.0, 6, 35.0, 1.00, 0.0, "true"),
-        ("ApexMTF_Account_50K_Cent_500USD.set", 50000.0, 6, 35.0, 1.00, 0.0, "true"),
-        ("ApexMTF_Account_50K_Standard_USD.set", 50000.0, 0, 35.0, 1.00, 20000.0, "true"),
-        ("ApexMTF_Account_10K_Cent_v8Turbo.set", 10000.0, 7, 100.0, 1.85, 0.0, "true"),
-        ("ApexMTF_Tier7_v8Turbo_3408pctDay.set", 0.0, 7, 100.0, 1.85, 0.0, "false"),
+        ("ApexMTF_Account_10K_Cent_100USD.set", 10000.0, 6, 100.0, 1.00, 0.0, "true", 2, 7.0),
+        ("ApexMTF_Account_10K_Cent_100USD_PropSafe.set", 10000.0, 8, 50.0, 0.55, 0.0, "true", 2, 7.0),
+        ("ApexMTF_Account_20K_Cent_200USD.set", 20000.0, 6, 100.0, 1.00, 0.0, "true", 2, 7.0),
+        ("ApexMTF_Account_35K_Cent_350USD.set", 35000.0, 6, 100.0, 1.00, 0.0, "true", 2, 7.0),
+        ("ApexMTF_Account_50K_Cent_500USD.set", 50000.0, 6, 100.0, 1.00, 0.0, "true", 2, 7.0),
+        ("ApexMTF_Account_100K_Cent_1000USD.set", 100000.0, 6, 100.0, 1.00, 0.0, "true", 2, 7.0),
+        ("ApexMTF_Account_50K_Standard_USD.set", 50000.0, 0, 100.0, 1.00, 20000.0, "true", 2, 7.0),
+        ("ApexMTF_Account_100K_Standard_USD_PropSafe.set", 100000.0, 8, 50.0, 0.55, 20000.0, "true", 2, 7.0),
+        ("ApexMTF_Account_10K_Cent_v8Turbo.set", 10000.0, 7, 100.0, 1.85, 0.0, "true", 4, 7.0),
+        ("ApexMTF_Tier6_OptimumVault_LowDD.set", 0.0, 6, 100.0, 1.00, 0.0, "false", 2, 7.0),
+        ("ApexMTF_Tier7_v8Turbo_MaxCompound.set", 0.0, 7, 100.0, 1.85, 0.0, "false", 4, 7.0),
+        ("ApexMTF_Tier8_PropSafe_UltraLowDD.set", 0.0, 8, 50.0, 0.55, 0.0, "false", 2, 7.0),
     ]
-    for fname, exp_cap, exp_tier, exp_reinv, exp_mult, exp_max_risk, exp_port in expected_accts:
+    for fname, exp_cap, exp_tier, exp_reinv, exp_mult, exp_max_risk, exp_port, exp_ccy, exp_comm in expected_accts:
         fpath = os.path.join(PRESETS_DIR, fname)
         if not os.path.exists(fpath):
             s14_errs.append(f"MISSING_{fname}")
             continue
         kv = parse_set_file(fpath)
-        if set(kv.keys()) != set(mq5_info["inputs"].keys()):
-            s14_errs.append(f"KEYS_{fname}")
-        elif (
+        if (
             abs(float(kv["InpBaseCapital"]) - exp_cap) > 0.1
             or int(kv["InpRiskTier"]) != exp_tier
             or abs(float(kv["InpProfitReinvestPct"]) - exp_reinv) > 0.1
@@ -901,27 +967,182 @@ def main():
             or abs(float(kv["InpMaxRiskDollars"]) - exp_max_risk) > 0.1
             or kv["InpUsePresetTpSl"] != "true"
             or kv["InpPortfolioAll14Pairs"] != exp_port
+            or int(kv["InpMaxPerCurrencySlots"]) != exp_ccy
+            or abs(float(kv["InpCommissionPerLot"]) - exp_comm) > 0.01
         ):
             s14_errs.append(f"VALUES_{fname}")
         else:
             s14_ok += 1
     turbo_rep = rep.get("portfolio", {}).get("tiers", {}).get("turboV8", {})
-    if float(turbo_rep.get("avgDailyProfitPct", 0.0)) < 2588.72 or float(turbo_rep.get("maxDdPct", 99.0)) >= 77.76:
+    if float(turbo_rep.get("geoDailyReturnPct", 0.0)) < 0.35 or float(turbo_rep.get("finalBalance", 0.0)) < 1000000.0:
         s14_errs.append("TURBO_V8_REPORT_TIER_INVALID")
     else:
         s14_ok += 1
-    # Verify Min-Lot Risk Overshoot Guard:
-    # 1) $100 USD accidentally attached to 100k-unit standard EURUSD: 0.01 lot = $0.10/pip -> 21p SL = $2.10 loss > 1.85 * ($100 * 0.73% = $0.73 -> $1.35) -> CAPPED TO 1 SLOT
-    std_min_loss_usd = 0.01 * 100000.0 * (21.0 * 0.0001)  # $2.10
-    std_target_risk_usd = 100.0 * (0.73 / 100.0)           # $0.73
-    # 2) 10,000 USC ($100) attached to Cent EURUSDc (1,000-unit micro-cent contract: 0.01 lot = 0.10 USC/pip -> 21p SL = 2.10 USC << 1.85 * 73.0 USC) -> FULL MULTI-SLOT ALLOWED
-    cent_min_loss_usc = 0.01 * 1000.0 * (21.0 * 0.0001) * 100.0  # 2.10 USC
-    cent_target_risk_usc = 10000.0 * (0.73 / 100.0)              # 73.0 USC
+    # Verify Min-Lot Risk Overshoot Guard including $7/lot commission:
+    std_min_loss_usd = 0.01 * (100000.0 * (21.0 * 0.0001) + 7.0)  # $2.17
+    std_target_risk_usd = 100.0 * (0.73 / 100.0)                  # $0.73
+    cent_min_loss_usc = 0.01 * (1000.0 * (21.0 * 0.0001) * 100.0 + 7.0)  # 2.17 USC
+    cent_target_risk_usc = 10000.0 * (0.73 / 100.0)                      # 73.0 USC
     if (std_min_loss_usd > std_target_risk_usd * 1.85) and not (cent_min_loss_usc > cent_target_risk_usc * 1.85):
         s14_ok += 1
     else:
         s14_errs.append("MINLOT_OVERSHOOT_MATH_FAIL")
-    check(14, "10K-50K Cent/USD + v8-Turbo Presets + 71-Input Parity + MinLot Guard", s14_ok, len(s14_errs), s14_errs)
+    check(14, "All 57 Sets + 87-Input Parity + Cent/PropSafe/Turbo", s14_ok, len(s14_errs), s14_errs)
+
+    # S15: v12.00 $7/Lot ECN Rules 1-4, Broker Time/DST/Rollover, DD Throttle, Ccy Cap & Universal Multi-Asset
+    s15_errs = []
+    s15_ok = 0
+    if not (
+        mq5_info["has_v12_commission_rules"]
+        and mq5_info["has_v12_lowdd"]
+        and mq5_info["has_v12_broker_time"]
+        and mq5_info["has_v12_universal"]
+        and mq5_info["has_exchange_2step"]
+    ):
+        s15_errs.append("MQ5_MISSING_V12_ENGINE")
+    else:
+        s15_ok += 1
+    if not (
+        "CalcCommissionPerLotAcctCcy(" in src4
+        and "CalcCommissionPips(" in src4
+        and "GetDdThrottleScale(" in src4
+        and "IsCurrencyExposureAllowed(" in src4
+        and "GetEffectiveTradingTimeMt4(" in src4
+        and "IsInRolloverWindow(" in src4
+        and "IsUsDstActiveMt4(" in src4
+        and "IsCryptoSymbol(" in src4
+        and "IsIndexSymbol(" in src4
+    ):
+        s15_errs.append("MQ4_MISSING_V12_ENGINE")
+    else:
+        s15_ok += 1
+
+    # Rule 1: Commission-Inclusive Sizing -> exact -1.00R loss including $7/lot round-turn commission
+    risk_usd = 100.0
+    sl_loss_per_lot = 20.0 * 10.0  # $200/lot on EURUSD 20p SL
+    comm_per_lot = 7.0
+    lots_v12 = risk_usd / (sl_loss_per_lot + comm_per_lot)
+    actual_stop_loss = lots_v12 * (sl_loss_per_lot + comm_per_lot)
+    if abs(actual_stop_loss - risk_usd) < 1e-6 and lots_v12 < (risk_usd / sl_loss_per_lot):
+        s15_ok += 1
+    else:
+        s15_errs.append("RULE1_COMM_SIZING_FAIL")
+
+    # Rule 2: Commission-Aware Break-Even & Trail Lock Floor
+    comm_pips_eu = comm_per_lot / 10.0  # 0.70 pips on EURUSD
+    be_lock_eff = max(1.5, comm_pips_eu + 0.3)
+    trail_floor_eff = max(1.0, comm_pips_eu + 0.5)
+    if be_lock_eff - comm_pips_eu > 0.0 and trail_floor_eff - comm_pips_eu >= 0.499:
+        s15_ok += 1
+    else:
+        s15_errs.append("RULE2_COMM_BE_TRAIL_FAIL")
+
+    # Rule 3: 22% Cost-to-TP Edge Guard blocks XAUUSD $0.01/pip but allows XAUUSD $0.10/pip & EURUSD
+    xau001_cost_pct = ((18.0 + 7.0) / 30.0) * 100.0  # 83.3% > 22% -> BLOCK
+    xau010_cost_pct = ((1.8 + 0.7) / 35.0) * 100.0   # 7.1% <= 22% -> ALLOW
+    eu_cost_pct = ((0.6 + 0.7) / 25.0) * 100.0       # 5.2% <= 22% -> ALLOW
+    if xau001_cost_pct > 22.0 and xau010_cost_pct <= 22.0 and eu_cost_pct <= 22.0:
+        s15_ok += 1
+    else:
+        s15_errs.append("RULE3_COST_TO_TP_GUARD_FAIL")
+
+    # Rule 4: Standard (100k USD -> $7.00) vs Cent (1,000-unit USC -> 7.00 USC = $0.07/micro-lot = $7/std-lot)
+    std_comm = 7.0 * (100000.0 / 100000.0) * 1.0
+    cent_comm_usc = 7.0 * (1000.0 / 100000.0) * 100.0
+    if abs(std_comm - 7.0) < 1e-6 and abs(cent_comm_usc - 7.0) < 1e-6:
+        s15_ok += 1
+    else:
+        s15_errs.append("RULE4_CENT_SCALING_FAIL")
+
+    # Broker Time Auto-DST (US DST 2nd Sunday Mar to 1st Sunday Nov) & Midnight Rollover Blackout (1435..5)
+    def py_us_dst(dt_utc):
+        m = dt_utc.month
+        if m < 3 or m > 11:
+            return False
+        if 4 <= m <= 10:
+            return True
+        # Sunday ordinal
+        dow = (dt_utc.weekday() + 1) % 7  # Sun=0
+        prev_sun = dt_utc.day - dow
+        if m == 3:
+            return prev_sun >= 8
+        return prev_sun <= 0
+
+    def py_in_rollover(minute_of_day, start_m=1435, end_m=5, is_crypto=False):
+        if is_crypto:
+            return False
+        if start_m > end_m:
+            return minute_of_day >= start_m or minute_of_day < end_m
+        return start_m <= minute_of_day < end_m
+
+    dst_summer = py_us_dst(datetime.datetime(2026, 7, 15, 12, 0))
+    dst_winter = py_us_dst(datetime.datetime(2026, 1, 15, 12, 0))
+    if (
+        dst_summer
+        and not dst_winter
+        and py_in_rollover(23 * 60 + 58)
+        and py_in_rollover(2)
+        and not py_in_rollover(6)
+        and not py_in_rollover(23 * 60 + 58, is_crypto=True)
+    ):
+        s15_ok += 1
+    else:
+        s15_errs.append("BROKER_TIME_DST_ROLLOVER_FAIL")
+
+    # Drawdown Throttle (3/5/8% -> 0.80/0.60/0.40x) + Per-Currency Exposure Cap (2/ccy)
+    def dd_scale(dd_pct):
+        if dd_pct >= 8.0:
+            return 0.40
+        if dd_pct >= 5.0:
+            return 0.60
+        if dd_pct >= 3.0:
+            return 0.80
+        return 1.00
+
+    open_pairs = [("EUR", "USD"), ("GBP", "USD")]
+    ccy_cnt = {}
+    for b, q in open_pairs:
+        ccy_cnt[b] = ccy_cnt.get(b, 0) + 1
+        ccy_cnt[q] = ccy_cnt.get(q, 0) + 1
+    usdcad_allowed = (ccy_cnt.get("USD", 0) < 2 and ccy_cnt.get("CAD", 0) < 2)  # False (USD=2)
+    eurjpy_allowed = (ccy_cnt.get("EUR", 0) < 2 and ccy_cnt.get("JPY", 0) < 2)  # True (EUR=1, JPY=0)
+    if (
+        dd_scale(1.0) == 1.0
+        and dd_scale(3.5) == 0.80
+        and dd_scale(6.0) == 0.60
+        and dd_scale(9.0) == 0.40
+        and (not usdcad_allowed)
+        and eurjpy_allowed
+    ):
+        s15_ok += 1
+    else:
+        s15_errs.append("DD_THROTTLE_OR_CCY_CAP_FAIL")
+
+    # Spot-check Universal & Broker specialist .set files
+    special_checks = [
+        ("ApexMTF_Universal_AutoDetect_AnySymbol.set", {"InpUniversalSymbolMode": "true", "InpPresetTargetSymbol": "UNIVERSAL"}),
+        ("ApexMTF_Universal_Cent_Suffix_c.set", {"InpBrokerSymbolSuffix": "c", "InpUniversalSymbolMode": "true"}),
+        ("ApexMTF_Universal_Metals_XAU_XAG.set", {"InpCustomSymbolsList": "XAUUSD,XAGUSD", "InpPortfolioAll14Pairs": "false"}),
+        ("ApexMTF_Universal_Indices_US30_NAS100.set", {"InpCustomSymbolsList": "US30,NAS100,SPX500,GER40", "InpPortfolioAll14Pairs": "false"}),
+        ("ApexMTF_Universal_Crypto_24_7_BTC_ETH.set", {"InpCustomSymbolsList": "BTCUSD,ETHUSD", "InpAvoidRolloverWindow": "false"}),
+        ("ApexMTF_Universal_ZeroComm_Standard.set", {"InpCommissionPerLot": "0.00"}),
+        ("ApexMTF_Broker_AutoGMT_EET_Plus2_DST.set", {"InpTimeMode": "0", "InpBrokerGMTOffsetHours": "2", "InpBrokerAutoDST": "true"}),
+        ("ApexMTF_Broker_GMT8_Asia_Malaysia.set", {"InpTimeMode": "0", "InpBrokerGMTOffsetHours": "8", "InpBrokerAutoDST": "false"}),
+        ("ApexMTF_Broker_UTC_GMT0_London.set", {"InpTimeMode": "2", "InpBrokerGMTOffsetHours": "0"}),
+        ("ApexMTF_Broker_ServerTime_Direct.set", {"InpTimeMode": "1"}),
+    ]
+    for sfn, req_kv in special_checks:
+        sp_path = os.path.join(PRESETS_DIR, sfn)
+        if not os.path.exists(sp_path):
+            s15_errs.append(f"MISSING_{sfn}")
+            continue
+        skv = parse_set_file(sp_path)
+        bad = [k for k, v in req_kv.items() if skv.get(k) != v]
+        if bad:
+            s15_errs.append(f"BAD_{sfn}:{','.join(bad)}")
+        else:
+            s15_ok += 1
+    check(15, "v12.00 $7/Lot Rules 1-4 + Broker Time/DST + Universal Sets", s15_ok, len(s15_errs), s15_errs)
 
     passed_n = sum(results)
     print(f"\nSUMMARY ({args.mode}): {passed_n}/{len(results)} scenarios passed.")

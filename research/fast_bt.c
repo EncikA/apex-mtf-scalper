@@ -122,6 +122,16 @@ typedef struct {
     int32_t nearest_tp_lookback_m3;
     double nearest_tp_buffer_pips;
     double nearest_tp_min_ratio;
+
+    /* v12 $7/Lot ECN Commission Rules, Broker Rollover Blackout & Low-DD Throttle */
+    double commission_per_lot;
+    double pip_value_per_lot;
+    int32_t comm_aware_be;
+    double max_cost_pct_of_tp;
+    int32_t avoid_rollover;
+    int32_t rollover_start_min;
+    int32_t rollover_end_min;
+    int32_t use_dd_throttle;
 } Params;
 
 typedef struct {
@@ -174,6 +184,13 @@ typedef struct {
     int32_t trail_trades;
     int32_t reentry_trades;
     int32_t nearest_tp_snaps;
+    double total_commission_usd;
+    double comm_pips_per_trade;
+    double geo_daily_pct;
+    double worst_day_pct;
+    int32_t green_days;
+    int32_t active_days;
+    double green_days_pct;
 } Metrics;
 
 static inline void epoch_to_ymd_hw(uint32_t t, int *year, int *month, int *day, int *hour, int *wday) {
@@ -573,14 +590,21 @@ static inline double calc_nearest_tp_price(
     return best_price;
 }
 
+static inline int is_in_rollover_window(int min_of_day, int start_min, int end_min) {
+    if (start_min == end_min) return 0;
+    if (start_min < end_min) return (min_of_day >= start_min && min_of_day < end_min);
+    return (min_of_day >= start_min || min_of_day < end_min);
+}
+
 static inline int eval_slot_bar(
     Slot *slot, const Params *p, double pip, double inv_pip,
-    double spread, double be_trig, double be_lock,
+    double spread, double be_trig, double be_lock, double comm_pips,
     double o, double h, double l, double c,
     double *out_exit_price, int *out_exit_reason
 ) {
     double t_start = slot->trail_start_pips;
     double base_tp = slot->tp_pips > 0.0 ? slot->tp_pips : p->tp_pips;
+    double min_trail_lock = (p->comm_aware_be && comm_pips > 0.0) ? (1.0 + comm_pips) : 1.0;
     if (slot->dir == 1) {
         if (l <= slot->sl_price) {
             *out_exit_price = slot->sl_price;
@@ -594,7 +618,7 @@ static inline int eval_slot_bar(
             if (fav_pips >= t_start - 1e-9) {
                 double steps = floor((fav_pips - t_start + 1e-9) / step_p);
                 double milestone = t_start + steps * step_p;
-                double lock_pips = fmax(1.0, milestone - p->trail_dist_pips);
+                double lock_pips = fmax(min_trail_lock, milestone - p->trail_dist_pips);
                 double cand_sl = slot->entry_price + lock_pips * pip;
                 if (cand_sl > slot->sl_price + 1e-9) {
                     slot->sl_price = cand_sl;
@@ -641,7 +665,7 @@ static inline int eval_slot_bar(
             if (fav_pips >= t_start - 1e-9) {
                 double steps = floor((fav_pips - t_start + 1e-9) / step_p);
                 double milestone = t_start + steps * step_p;
-                double lock_pips = fmax(1.0, milestone - p->trail_dist_pips);
+                double lock_pips = fmax(min_trail_lock, milestone - p->trail_dist_pips);
                 double cand_sl = slot->entry_price - lock_pips * pip;
                 if (cand_sl < slot->sl_price - 1e-9) {
                     slot->sl_price = cand_sl;
@@ -692,8 +716,11 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
     const double slip = p->slippage_pips * pip;
     const double tp_dist = p->tp_pips * pip;
     const double sl_dist = p->sl_pips * pip;
+    const double comm_pips = (p->commission_per_lot > 0.0 && p->pip_value_per_lot > 0.0)
+        ? (p->commission_per_lot / p->pip_value_per_lot) : 0.0;
     const double be_trig = p->be_trigger_pips * pip;
-    const double be_lock = p->be_lock_pips * pip;
+    const double be_lock = ((p->comm_aware_be && comm_pips > 0.0) ? (p->be_lock_pips + comm_pips) : p->be_lock_pips) * pip;
+    out_m->comm_pips_per_trade = comm_pips;
 
     double balance = p->initial_balance;
     double peak_bal = balance;
@@ -701,6 +728,7 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
     double cum_pips = 0.0;
     double peak_pips = 0.0;
     double max_dd_pips = 0.0;
+    double total_comm_usd = 0.0;
 
     double year_bal[NUM_YEARS];
     double year_peak[NUM_YEARS];
@@ -730,7 +758,11 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
     double sum_hold_bars = 0.0;
 
     double daily_ret_sum = 0.0, daily_ret_sq = 0.0;
+    double worst_day_pct = 0.0;
     int32_t daily_count = 0;
+    int32_t active_days = 0;
+    int32_t green_days = 0;
+    int32_t day_had_trade = 0;
     int32_t prev_day_for_sharpe = -1;
     double prev_day_bal = balance;
 
@@ -743,15 +775,22 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
         if (day != cur_day) {
             if (prev_day_for_sharpe != -1 && prev_day_bal > 0.0) {
                 double r = (balance - prev_day_bal) / prev_day_bal;
+                double r_pct = r * 100.0;
                 daily_ret_sum += r;
                 daily_ret_sq += r * r;
                 daily_count++;
+                if (day_had_trade) {
+                    active_days++;
+                    if (r_pct > 0.0) green_days++;
+                    if (r_pct < worst_day_pct) worst_day_pct = r_pct;
+                }
             }
             prev_day_for_sharpe = day;
             prev_day_bal = balance;
             cur_day = day;
             day_start_bal = balance;
             day_closed_pnl = 0.0;
+            day_had_trade = 0;
         }
 
         /* Phase A: Manage Open Slots First (strictly pessimistic SL before TP) */
@@ -762,13 +801,20 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
             if (!slots[s].active) continue;
             double exit_price = 0.0;
             int exit_reason = 0;
-            int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock,
+            int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock, comm_pips,
                                        m1->o[i], m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
             if (exited) {
-                double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
-                double pnl = slots[s].risk_dollars * (trade_pips / slots[s].sl_pips);
+                double raw_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
+                double trade_pips = raw_pips - comm_pips;
+                double eff_sl_pips = slots[s].sl_pips + comm_pips;
+                double pnl = slots[s].risk_dollars * (trade_pips / eff_sl_pips);
+                if (comm_pips > 0.0 && eff_sl_pips > 0.0 && p->pip_value_per_lot > 0.0) {
+                    double est_lots = slots[s].risk_dollars / (eff_sl_pips * p->pip_value_per_lot);
+                    total_comm_usd += est_lots * p->commission_per_lot;
+                }
                 balance += pnl;
                 day_closed_pnl += pnl;
+                day_had_trade = 1;
                 if (balance > peak_bal) peak_bal = balance;
                 double dd = peak_bal > 0.0 ? (peak_bal - balance) / peak_bal * 100.0 : 0.0;
                 if (dd > max_dd_pct) max_dd_pct = dd;
@@ -821,13 +867,13 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 open_count++;
                 open_dir = slots[s].dir;
                 int locked_rf = (slots[s].dir == 1)
-                    ? (slots[s].sl_price > slots[s].entry_price + 1e-9)
-                    : (slots[s].sl_price < slots[s].entry_price - 1e-9);
+                    ? (slots[s].sl_price > slots[s].entry_price + comm_pips * pip + 1e-9)
+                    : (slots[s].sl_price < slots[s].entry_price - comm_pips * pip - 1e-9);
                 if (!locked_rf) risk_open_count++;
             }
         }
 
-        /* Phase B: Entry Eligibility Gates (with v10 risk-free free-roll slot & post-profit re-entry window) */
+        /* Phase B: Entry Eligibility Gates (with v10 risk-free free-roll slot, rollover blackout & post-profit re-entry window) */
         int all_open_rf = (open_count > 0 && risk_open_count == 0);
         int eff_max_pos = (p->strategy_type == 0 && p->use_reentry && all_open_rf) ? (base_max_pos + 1) : base_max_pos;
         if (open_count >= eff_max_pos || risk_open_count >= base_max_pos) continue;
@@ -836,6 +882,12 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
         int wd = ds->m1_wday[i];
         if (wd == 6) continue;
         if (wd == 5 && hr >= 21) continue;
+        if (p->strategy_type == 0 && p->avoid_rollover) {
+            int min_of_day = (int)((t % 86400U) / 60U);
+            int r_start = (p->rollover_start_min > 0 || p->rollover_end_min > 0) ? p->rollover_start_min : 1315;
+            int r_end   = (p->rollover_start_min > 0 || p->rollover_end_min > 0) ? p->rollover_end_min   : 1325;
+            if (is_in_rollover_window(min_of_day, r_start, r_end)) continue;
+        }
 
         int re_win = p->reentry_window_bars > 0 ? p->reentry_window_bars : 90;
         int in_reentry_window = (p->strategy_type == 0 && p->use_reentry && reentry_chain < 2) &&
@@ -1172,6 +1224,27 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
 
         for (int s = 0; s < max_slot_cap; s++) {
             if (!slots[s].active) {
+                int snapped_tp = 0;
+                double cand_tp_price;
+                if (p->strategy_type == 0 && p->use_nearest_tp) {
+                    int32_t i3_snap = ds->map3[i];
+                    cand_tp_price = calc_nearest_tp_price(
+                        m3, i3_snap, sig, fill_price, spread, pip, inv_pip,
+                        p->tp_pips, p->sl_pips,
+                        p->nearest_tp_lookback_m3, p->nearest_tp_buffer_pips, p->nearest_tp_min_ratio,
+                        &snapped_tp
+                    );
+                } else {
+                    cand_tp_price = (sig == 1) ? (fill_price + tp_dist) : (fill_price - tp_dist);
+                }
+                double eff_tp_pips = fabs(cand_tp_price - fill_price) * inv_pip;
+                /* $7/lot Rule 3: Cost-to-TP edge guard (block entries where spread + commission consumes too much of TP) */
+                if (p->strategy_type == 0 && p->max_cost_pct_of_tp > 0.0 && eff_tp_pips > 0.0) {
+                    double total_cost_pips = p->spread_pips + comm_pips;
+                    if (total_cost_pips > eff_tp_pips * (p->max_cost_pct_of_tp / 100.0)) {
+                        break;
+                    }
+                }
                 slots[s].active = 1;
                 slots[s].dir = sig;
                 slots[s].setup = setup_kind;
@@ -1181,20 +1254,8 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                 slots[s].entry_t = t;
                 slots[s].entry_price = fill_price;
                 slots[s].sl_price = (sig == 1) ? (fill_price - sl_dist) : (fill_price + sl_dist);
-                int snapped_tp = 0;
-                if (p->strategy_type == 0 && p->use_nearest_tp) {
-                    int32_t i3_snap = ds->map3[i];
-                    slots[s].tp_price = calc_nearest_tp_price(
-                        m3, i3_snap, sig, fill_price, spread, pip, inv_pip,
-                        p->tp_pips, p->sl_pips,
-                        p->nearest_tp_lookback_m3, p->nearest_tp_buffer_pips, p->nearest_tp_min_ratio,
-                        &snapped_tp
-                    );
-                } else {
-                    slots[s].tp_price = (sig == 1) ? (fill_price + tp_dist) : (fill_price - tp_dist);
-                }
+                slots[s].tp_price = cand_tp_price;
                 slots[s].snapped_tp = snapped_tp;
-                double eff_tp_pips = fabs(slots[s].tp_price - fill_price) * inv_pip;
                 slots[s].tp_pips = eff_tp_pips;
                 slots[s].sl_pips = p->sl_pips;
                 double eff_t_start = p->trail_start_pips;
@@ -1210,7 +1271,14 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
                         double eff_reinv = p->reinvest_pct < 0.0 ? 0.0 : p->reinvest_pct;
                         sizing_bal = p->initial_balance + (eff_reinv / 100.0) * (balance - p->initial_balance);
                     }
-                    slots[s].risk_dollars = sizing_bal * (p->risk_pct / 100.0);
+                    double dd_scale = 1.0;
+                    if (p->use_dd_throttle && peak_bal > 0.0) {
+                        double cur_dd = (peak_bal - balance) / peak_bal * 100.0;
+                        if (cur_dd >= 8.0) dd_scale = 0.40;
+                        else if (cur_dd >= 5.0) dd_scale = 0.60;
+                        else if (cur_dd >= 3.0) dd_scale = 0.80;
+                    }
+                    slots[s].risk_dollars = sizing_bal * ((p->risk_pct * dd_scale) / 100.0);
                     if (p->max_risk_dollars > 0.0 && slots[s].risk_dollars > p->max_risk_dollars) {
                         slots[s].risk_dollars = p->max_risk_dollars;
                     }
@@ -1223,14 +1291,21 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
 
                 double exit_price = 0.0;
                 int exit_reason = 0;
-                int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock,
+                int exited = eval_slot_bar(&slots[s], p, pip, inv_pip, spread, be_trig, be_lock, comm_pips,
                                            m1->o[i], m1->h[i], m1->l[i], m1->c[i], &exit_price, &exit_reason);
 
                 if (exited) {
-                    double trade_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
-                    double pnl = slots[s].risk_dollars * (trade_pips / slots[s].sl_pips);
+                    double raw_pips = slots[s].dir * (exit_price - slots[s].entry_price) * inv_pip;
+                    double trade_pips = raw_pips - comm_pips;
+                    double eff_sl_pips = slots[s].sl_pips + comm_pips;
+                    double pnl = slots[s].risk_dollars * (trade_pips / eff_sl_pips);
+                    if (comm_pips > 0.0 && eff_sl_pips > 0.0 && p->pip_value_per_lot > 0.0) {
+                        double est_lots = slots[s].risk_dollars / (eff_sl_pips * p->pip_value_per_lot);
+                        total_comm_usd += est_lots * p->commission_per_lot;
+                    }
                     balance += pnl;
                     day_closed_pnl += pnl;
+                    day_had_trade = 1;
                     if (balance > peak_bal) peak_bal = balance;
                     double dd = peak_bal > 0.0 ? (peak_bal - balance) / peak_bal * 100.0 : 0.0;
                     if (dd > max_dd_pct) max_dd_pct = dd;
@@ -1284,6 +1359,13 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
         }
     }
 
+    if (prev_day_for_sharpe != -1 && prev_day_bal > 0.0 && day_had_trade) {
+        double r_pct = ((balance - prev_day_bal) / prev_day_bal) * 100.0;
+        active_days++;
+        if (r_pct > 0.0) green_days++;
+        if (r_pct < worst_day_pct) worst_day_pct = r_pct;
+    }
+
     int act_hrs = 0;
     for (int h = 0; h < 24; h++) {
         if (hour_counts[h] >= 5) act_hrs++;
@@ -1306,6 +1388,13 @@ int32_t run_backtest(void *ptr, const Params *p, Metrics *out_m, TradeRec *trade
     out_m->trading_days = daily_count;
     out_m->daily_return_on_base_pct = daily_count > 0 ? (out_m->net_return_pct / daily_count) : 0.0;
     out_m->avg_daily_equity_pct = daily_count > 0 ? ((daily_ret_sum / daily_count) * 100.0) : 0.0;
+    out_m->total_commission_usd = total_comm_usd;
+    out_m->geo_daily_pct = (daily_count > 0 && balance > 0.0 && p->initial_balance > 0.0)
+        ? ((pow(balance / p->initial_balance, 1.0 / (double)daily_count) - 1.0) * 100.0) : 0.0;
+    out_m->worst_day_pct = worst_day_pct;
+    out_m->green_days = green_days;
+    out_m->active_days = active_days;
+    out_m->green_days_pct = active_days > 0 ? (100.0 * green_days / active_days) : 0.0;
 
     if (daily_count > 10) {
         double mean = daily_ret_sum / daily_count;

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Apex MTF Scalper v11.1 quantitative trading terminal: 14 distinct per-pair empirical TP/SL + Causal Nearest-TP Snap, v8-Turbo 100% (+3,408%/d, $442M, 72.8% DD) and Optimum 35% Low-DD Vault (+3.18%/d, 19.8% DD), live M1 backtest lab, and 1-click combined .zip MetaTrader version folders (v6.0–v11.1).">
-  <title>Apex MTF Scalper v11.1 — Quantitative Terminal, Live Lab &amp; ZIP Version Hub</title>
+  <meta name="description" content="Apex MTF Scalper v12.0 quantitative trading terminal: True Daily Compounded Gain with Low Drawdown, $7.00/Lot Raw-ECN commission rules, Broker Time/Auto-DST/Rollover sync, Universal Symbol resolution, 57 ready .set files, live M1 backtest lab, and 1-click combined .zip MetaTrader version folders (v6.0–v12.0).">
+  <title>Apex MTF Scalper v12.0 — $7/Lot ECN, True Daily Low-DD, Universal Symbols &amp; ZIP Hub</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -17,13 +17,13 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">M1/3</div>
         <div>
-          <h1>Apex MTF Scalper v11.1</h1>
-          <p class="brand-sub"><strong>14 Distinct Per-Pair TP/SL + Causal Nearest-TP Snap</strong> &bull; <strong>v8-Turbo 100%</strong> (+3,408%/d, $442M, 72.8% DD) &amp; <strong>Optimum 35% Low-DD Vault</strong> (+3.18%/d, 19.8% DD) &bull; <strong>1-Click Combined .zip Version Folders (v6.0–v11.1)</strong></p>
+          <h1>Apex MTF Scalper v12.0</h1>
+          <p class="brand-sub"><strong>True Daily Compounded Gain &bull; Low Drawdown</strong> &bull; <strong>$7.00/Lot Raw-ECN Rules</strong> &bull; <strong>Universal Symbols + Broker Time/Auto-DST Sync</strong> &bull; <strong>57 Ready .set Files &amp; 1-Click Combined .zip Folders (v6.0–v12.0)</strong></p>
         </div>
       </div>
       <div class="top-actions">
-        <span class="pill pill-accent" id="data-coverage-pill">14 Pairs &bull; Through 26 Dec 2026</span>
-        <span class="pill pill-pos" id="headline-badge">14/14 5Y Profitable &bull; v8-Turbo +3,408%/d &amp; Vault +3.18%/d</span>
+        <span class="pill pill-accent" id="data-coverage-pill">14 Pairs &bull; Through 26 Dec 2026 &bull; Net of $7/Lot</span>
+        <span class="pill pill-pos" id="headline-badge">14/14 5Y Profitable &bull; 57 Ready .set Files</span>
         <button type="button" class="btn btn-sm" id="theme-toggle" aria-pressed="false" aria-label="Toggle color theme">Theme: Auto</button>
       </div>
     </header>
@@ -33,19 +33,20 @@
         <button type="button" role="tab" id="tab-overview" aria-selected="true" focusgroupstart>Performance &amp; Walk-Forward</button>
         <button type="button" role="tab" id="tab-lab" aria-selected="false">Live Backtest Lab &amp; Optimizer</button>
         <button type="button" role="tab" id="tab-arch" aria-selected="false">MTF Architecture &amp; Ledger</button>
-        <button type="button" role="tab" id="tab-ea" aria-selected="false">Version Hub &amp; ZIP Bundles (v6–v11.1)</button>
+        <button type="button" role="tab" id="tab-ea" aria-selected="false">Version Hub &amp; 57 .set ZIP Bundles (v6–v12.0)</button>
       </div>
 
       <!-- TAB 1: EXECUTIVE PERFORMANCE & WALK-FORWARD -->
       <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
         <div class="panel-inner">
           <div class="tier-bar" role="group" aria-label="Shared-account risk tier selector">
-            <span class="tier-bar-label">Account Risk Tier (Same Frozen v11 Signals)</span>
+            <span class="tier-bar-label">Account Risk Tier (Same Frozen v12 $7/Lot Signals)</span>
             <div class="tier-chips" id="overview-tier-chips">
-              <button type="button" class="tier-chip" data-tier-key="turboV8" aria-pressed="true">⚡ v8-Turbo 100% (1.85&times; &bull; +3,408%/d)</button>
-              <button type="button" class="tier-chip" data-tier-key="optimum" aria-pressed="false">★ Optimum Vault 35% (1–10%/d &bull; 19.8% DD)</button>
-              <button type="button" class="tier-chip" data-tier-key="vault20" aria-pressed="false">Profit-Vault (20% &bull; 1.5%/d)</button>
-              <button type="button" class="tier-chip" data-tier-key="half50" aria-pressed="false">Half-Kelly (50% &bull; 6.9%/d)</button>
+              <button type="button" class="tier-chip" data-tier-key="optimum" aria-pressed="true">★ True Daily Low-DD Vault (Default)</button>
+              <button type="button" class="tier-chip" data-tier-key="propSafe" aria-pressed="false">🛡 Tier 8 Prop-Safe (&lt;10% DD)</button>
+              <button type="button" class="tier-chip" data-tier-key="turboV8" aria-pressed="false">⚡ Tier 7 v8-Turbo (100% &bull; 1.85&times;)</button>
+              <button type="button" class="tier-chip" data-tier-key="vault20" aria-pressed="false">Profit-Vault (20%)</button>
+              <button type="button" class="tier-chip" data-tier-key="half50" aria-pressed="false">Half-Kelly (50%)</button>
               <button type="button" class="tier-chip" data-tier-key="ecn100Lot" aria-pressed="false">ECN 100-Lot Cap ($20k/tr)</button>
               <button type="button" class="tier-chip" data-tier-key="full100" aria-pressed="false">Full Compound (100%)</button>
               <button type="button" class="tier-chip" data-tier-key="fixed0" aria-pressed="false">Fixed-Base (0%)</button>
@@ -55,69 +56,91 @@
           <div class="profit-bridge-card" id="profit-bridge-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Dual-Engine Profit Bridge — How v11.1 Exceeds v8.0 Daily Profit on the Same v11 Signals</h2>
-                <p class="card-sub">Both engines execute the <strong>exact same frozen v11 14 distinct per-pair TP/SL + Causal Nearest-TP signals</strong> (<code>+22,586.1p</code>, <code>55.88%</code> WR, <code>1.23</code> PF) — choose maximum compounding velocity or &lt;20% drawdown vault protection.</p>
+                <h2 class="card-title">v12.0 True Daily Gain &amp; Low-DD Risk Architecture — Verified Net of $7.00/Lot ECN Commission</h2>
+                <p class="card-sub">Every tier runs the <strong>exact same frozen v12.0 walk-forward signals</strong> (14 distinct per-pair TP/SL + Nearest-TP Snap + Broker Rollover Guard + $7/lot commission-inclusive sizing) — pick Flagship Low-DD True Daily Growth, Prop-Firm &lt;10% DD, or v8-Turbo Max Compounding.</p>
               </div>
-              <span class="pill pill-accent" id="bridge-signal-pill">Same Signals &bull; +22,586.1p &bull; 55.88% WR &bull; PF 1.23</span>
+              <span class="pill pill-accent" id="bridge-signal-pill">Net of $7.00/Lot ECN &bull; Loading…</span>
             </div>
 
-            <div class="mode-dual-grid">
-              <div class="mode-spotlight is-turbo active" id="spotlight-turbo">
-                <div class="card-header" style="margin-block-end:0.55rem;">
+            <div class="mode-triple-grid">
+              <div class="mode-spotlight is-vault active" id="spotlight-vault">
+                <div class="card-header" style="margin-block-end:0.5rem;">
                   <div>
-                    <span class="pill pill-warn">⚡ Tier 7 &bull; High-Velocity Compounding</span>
-                    <h3 class="card-title" style="margin-block-start:0.35rem;">v11.1 v8-Turbo Engine (100% Full Compound &bull; 1.85&times; Risk = ~1.48%/slot &bull; 10 Slots)</h3>
+                    <span class="pill pill-accent">★ Tier 6 &bull; Flagship True Daily Low-DD</span>
+                    <h3 class="card-title" style="margin-block-start:0.35rem;">v12.0 True Daily Low-DD Vault (DD Throttle + Ccy Cap)</h3>
                   </div>
                 </div>
                 <div class="mode-kpi-row">
-                  <div><span>Avg Daily Profit</span><strong class="text-pos" id="bridge-turbo-daily">+3,408.44%/day</strong></div>
-                  <div><span>5Y $10k Equity</span><strong class="text-pos" id="bridge-turbo-eq">$10k &rarr; $442.43M</strong></div>
-                  <div><span>Max Drawdown</span><strong id="bridge-turbo-dd">72.76% (vs 77.76% v8.0)</strong></div>
-                  <div><span>OOS 2026 Return</span><strong class="text-pos" id="bridge-turbo-oos">+43.0% (vs -7.48% v8.0)</strong></div>
+                  <div><span>True Daily (Geo)</span><strong class="text-pos" id="bridge-vault-geod">—</strong></div>
+                  <div><span>5Y $10k Equity</span><strong class="text-pos" id="bridge-vault-eq">—</strong></div>
+                  <div><span>Max Drawdown</span><strong id="bridge-vault-dd">—</strong></div>
+                  <div><span>Green Days / Mo</span><strong class="text-pos" id="bridge-vault-green">—</strong></div>
                 </div>
-                <p class="card-sub" style="margin-block:0.55rem 0.7rem;">Surpasses <code>v8.0</code>&rsquo;s <code>+2,588.72%/d</code> &amp; <code>$336.03M</code> on the cleaner <code>v11</code> Nearest-TP engine with <strong>-5.00% lower MaxDD</strong> and <strong>strictly positive 2025 (+166.5%) &amp; 2026 (+43.0%) unseen OOS</strong>.</p>
+                <p class="card-sub" style="margin-block:0.5rem 0.65rem;">Balances high <strong>true compounded daily growth</strong> with <strong>Currency-Exposure Cap</strong> &amp; <strong>3/5/8% DD-Adaptive Risk Throttle</strong> across Cent (<code>10K–100K</code>) &amp; Standard USD accounts.</p>
                 <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-gold btn-sm" id="btn-activate-turbo" data-activate-tier="turboV8" aria-pressed="true">Activate v8-Turbo View</button>
-                  <a class="btn btn-sm" href="/api/bundle/v11.1" download="ApexMTF_v11.1_Complete_Folder.zip">Download v11.1 v8-Turbo Folder (.zip) &darr;</a>
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-activate-vault" data-activate-tier="optimum" aria-pressed="true">Activate Low-DD Vault</button>
+                  <a class="btn btn-sm" href="/api/bundle/v12.0" download="ApexMTF_v12.0_Complete_Folder.zip">Download v12.0 Folder (.zip) &darr;</a>
                 </div>
               </div>
 
-              <div class="mode-spotlight is-vault" id="spotlight-vault">
-                <div class="card-header" style="margin-block-end:0.55rem;">
+              <div class="mode-spotlight is-prop" id="spotlight-prop">
+                <div class="card-header" style="margin-block-end:0.5rem;">
                   <div>
-                    <span class="pill pill-pos">★ Tier 6 &bull; Capital-Preservation Vault</span>
-                    <h3 class="card-title" style="margin-block-start:0.35rem;">v11.0 Optimum Low-DD Vault (35% Reinvest, 65% Locked &bull; 0.80%/slot &bull; 8 Slots)</h3>
+                    <span class="pill pill-pos">🛡 Tier 8 &bull; Prop-Firm Ultra-Low DD</span>
+                    <h3 class="card-title" style="margin-block-start:0.35rem;">Prop-Safe Ultra-Low DD (&lt;10% MaxDD &bull; 6 Slots &bull; 2/Ccy)</h3>
                   </div>
                 </div>
                 <div class="mode-kpi-row">
-                  <div><span>Avg Daily Profit</span><strong class="text-pos" id="bridge-vault-daily">+3.18%/day</strong></div>
-                  <div><span>5Y $10k Equity</span><strong class="text-pos" id="bridge-vault-eq">$10k &rarr; $422.69K</strong></div>
-                  <div><span>Max Drawdown</span><strong id="bridge-vault-dd">19.77% (&lt;20% Cap)</strong></div>
-                  <div><span>OOS 2025–26</span><strong class="text-pos" id="bridge-vault-oos">+89.1% (+47.7% / +28.1%)</strong></div>
+                  <div><span>True Daily (Geo)</span><strong class="text-pos" id="bridge-prop-geod">—</strong></div>
+                  <div><span>5Y $10k Equity</span><strong class="text-pos" id="bridge-prop-eq">—</strong></div>
+                  <div><span>Max Drawdown</span><strong class="text-pos" id="bridge-prop-dd">—</strong></div>
+                  <div><span>Worst Day / Calmar</span><strong id="bridge-prop-worst">—</strong></div>
                 </div>
-                <p class="card-sub" style="margin-block:0.55rem 0.7rem;">Locks 65% of realized profits out of risk calculation to maintain <code>1%–10%/day</code> target growth with under <code>20%</code> drawdown for <code>10K–50K</code> Cent &amp; Standard accounts.</p>
+                <p class="card-sub" style="margin-block:0.5rem 0.65rem;">Built to pass FTMO / funded-account rules: <code>0.55&times;</code> risk, <code>2/ccy</code> cap, <code>2.5%</code> daily loss breaker, and DD Throttle keeping 5Y MaxDD under <code>10%</code> net of <code>$7/lot</code>.</p>
                 <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-primary btn-sm" id="btn-activate-vault" data-activate-tier="optimum" aria-pressed="false">Activate Low-DD Vault View</button>
-                  <a class="btn btn-sm" href="/api/bundle/accounts" download="ApexMTF_v11_10K_to_50K_Accounts_Pack.zip">Download 10K–50K Accounts Folder (.zip) &darr;</a>
+                  <button type="button" class="btn btn-sm" id="btn-activate-prop" data-activate-tier="propSafe" aria-pressed="false">Activate Prop-Safe View</button>
+                  <a class="btn btn-sm" href="/api/preset/ApexMTF_Tier8_PropSafe_UltraLowDD.set" download="ApexMTF_Tier8_PropSafe_UltraLowDD.set">Get Prop-Safe .set &darr;</a>
+                </div>
+              </div>
+
+              <div class="mode-spotlight is-turbo" id="spotlight-turbo">
+                <div class="card-header" style="margin-block-end:0.5rem;">
+                  <div>
+                    <span class="pill pill-warn">⚡ Tier 7 &bull; High-Velocity Compounding</span>
+                    <h3 class="card-title" style="margin-block-start:0.35rem;">v8-Turbo Max Compound (100% &bull; 1.85&times; Risk &bull; 10 Slots)</h3>
+                  </div>
+                </div>
+                <div class="mode-kpi-row">
+                  <div><span>True Daily (Geo)</span><strong class="text-pos" id="bridge-turbo-daily">—</strong></div>
+                  <div><span>5Y $10k Equity</span><strong class="text-pos" id="bridge-turbo-eq">—</strong></div>
+                  <div><span>Max Drawdown</span><strong id="bridge-turbo-dd">—</strong></div>
+                  <div><span>OOS 2025–26</span><strong class="text-pos" id="bridge-turbo-oos">—</strong></div>
+                </div>
+                <p class="card-sub" style="margin-block:0.5rem 0.65rem;">Full <code>100%</code> geometric compounding at <code>1.85&times;</code> risk &amp; <code>10</code> slots on the frozen v12.0 <code>$7/lot</code> signals for maximum growth potential (high drawdown tolerance).</p>
+                <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-gold btn-sm" id="btn-activate-turbo" data-activate-tier="turboV8" aria-pressed="false">Activate v8-Turbo View</button>
+                  <a class="btn btn-sm" href="/api/preset/ApexMTF_Tier7_v8Turbo_MaxCompound.set" download="ApexMTF_Tier7_v8Turbo_MaxCompound.set">Get v8-Turbo .set &darr;</a>
                 </div>
               </div>
             </div>
 
             <div class="mode-formula" id="profit-bridge-formula">
-              <strong>3 Position-Sizing Dials (Zero Signal Changes):</strong>
-              <code>Reinvest 35% &rarr; 100%</code> &bull;
-              <code>Base Risk 0.80% &rarr; 1.48% [1.85&times;]</code> &bull;
-              <code>Account Slots 8 &rarr; 10</code> (Daily Loss Breaker <code>4.0% &rarr; 5.5%</code>) &mdash;
-              explains why <code>v11.0</code> Vault prints <code>+3.18%/d</code> at <code>19.8%</code> DD while <code>v11.1</code> v8-Turbo unlocks <code>+3,408.44%/d</code> (<code>$442.43M</code>), beating <code>v8.0</code>!
+              Loading v12.0 true daily gain &amp; $7.00/lot commission math…
             </div>
           </div>
 
           <div class="kpi-grid" id="portfolio-kpis" aria-label="Shared-account 14-pair portfolio metrics">
-            <div class="kpi"><div class="kpi-label">Avg Daily Profit (vs Start)</div><div class="kpi-value text-pos" id="pf-daily">—</div><div class="kpi-note" id="pf-daily-note">Shared $10k Account</div></div>
-            <div class="kpi"><div class="kpi-label">5-Year Return</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
+            <div class="kpi"><div class="kpi-label">True Daily Gain (Compounded)</div><div class="kpi-value text-pos" id="pf-geod">—</div><div class="kpi-note" id="pf-geod-note">Mean Active Day &bull; CAGR</div></div>
+            <div class="kpi"><div class="kpi-label">5-Year Return (Net of $7/Lot)</div><div class="kpi-value" id="pf-ret">—</div><div class="kpi-note">Final Equity: <span id="pf-eq">—</span></div></div>
+            <div class="kpi"><div class="kpi-label">Max Drawdown / Worst Day</div><div class="kpi-value" id="pf-dd">—</div><div class="kpi-note" id="pf-worst-calmar">Calmar: —</div></div>
+            <div class="kpi"><div class="kpi-label">Green Days / Green Months</div><div class="kpi-value text-pos" id="pf-green">—</div><div class="kpi-note" id="pf-green-note">Profitable Trading Days &amp; Months</div></div>
             <div class="kpi"><div class="kpi-label">Unseen OOS 2025–26</div><div class="kpi-value" id="pf-oos">—</div><div class="kpi-note" id="pf-oos-note">Strictly Held-Out Out-of-Sample</div></div>
-            <div class="kpi"><div class="kpi-label">Profit Factor</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">WR: <span id="pf-wr">—</span> &bull; <span id="pf-trades">—</span> trades</div></div>
-            <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="pf-dd">—</div><div class="kpi-note" id="pf-pips">Net Pips: —</div></div>
+            <div class="kpi"><div class="kpi-label">Profit Factor &amp; $7/Lot Comm</div><div class="kpi-value" id="pf-pf">—</div><div class="kpi-note">WR: <span id="pf-wr">—</span> &bull; <span id="pf-trades">—</span>t &bull; Comm: <span id="pf-comm">—</span></div></div>
+          </div>
+
+          <div class="callout" id="commission-rules-callout">
+            <strong>$7.00/Lot ECN Commission Rules, Broker Time Sync &amp; Universal Symbols:</strong>
+            <span id="commission-rules-note">Loading v12.0 $7.00/lot commission math, rollover guard, and universal broker auto-adaptation summary…</span>
           </div>
 
           <div class="pair-grid" id="pair-cards" aria-label="Portfolio and instrument walk-forward summary cards"></div>
@@ -125,21 +148,22 @@
           <div class="card" id="starting-accounts-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Ready Starting-Account Benchmarks — 10K / 20K / 35K / 50K Cent &amp; $50K Standard (Optimum Low-DD Vault &amp; v8-Turbo)</h2>
-                <p class="card-sub">Real 5-year M1 walk-forward results (<code>2022-01-01</code> to <code>2026-12-26</code>, zero mock data) with direct <code>.set</code> downloads and 1-click combined MetaTrader folder bundle for Cent (<code>100 USC = $1 USD</code>) and Standard USD accounts</p>
+                <h2 class="card-title">Ready Starting-Account Benchmarks — 10K–100K Cent &amp; $500–$100K Standard USD (Net of $7.00/Lot)</h2>
+                <p class="card-sub">All 14 verified starting-account benchmarks on real 5-year M1 data (<code>2022-01-01</code> to <code>2026-12-26</code>, zero mock data) with True Daily Gain, Max DD, total <code>$7/lot</code> commission paid, and direct <code>.set</code> downloads</p>
               </div>
-              <a class="btn btn-gold btn-sm" href="/api/bundle/accounts" download="ApexMTF_v11_10K_to_50K_Accounts_Pack.zip">Download All 10K–50K Accounts Folder (.zip) &darr;</a>
+              <a class="btn btn-gold btn-sm" href="/api/bundle/accounts" download="ApexMTF_v12_Starting_Accounts_Pack.zip">Download All 18 Account Sets (.zip) &darr;</a>
             </div>
             <div class="table-scroll" role="region" aria-label="Starting account benchmarks and preset downloads" tabindex="0">
-              <table id="starting-accounts-table" style="min-inline-size:760px;">
+              <table id="starting-accounts-table" style="min-inline-size:880px;">
                 <thead>
                   <tr>
                     <th scope="col">Starting Account</th>
                     <th scope="col">Start Capital</th>
                     <th scope="col">Final Balance (5Y)</th>
-                    <th scope="col">USD Equivalent</th>
-                    <th scope="col">Avg Daily Profit</th>
-                    <th scope="col">Max Drawdown</th>
+                    <th scope="col">True Daily / Arith</th>
+                    <th scope="col">Max DD / Worst Day</th>
+                    <th scope="col">Green D / Mo</th>
+                    <th scope="col">$7/Lot Comm</th>
                     <th scope="col">Ready .set File</th>
                   </tr>
                 </thead>
@@ -153,7 +177,7 @@
               <div class="card-header">
                 <div>
                   <h2 class="card-title" id="equity-chart-title">Equity Curve vs Baselines</h2>
-                  <p class="card-sub" id="equity-chart-sub">Strict zero-lookahead 5-year comparison (2022–2024 In-Sample | 2025–2026 Out-of-Sample)</p>
+                  <p class="card-sub" id="equity-chart-sub">Strict zero-lookahead 5-year comparison net of $7.00/lot ECN (2022–2024 In-Sample | 2025–2026 Out-of-Sample)</p>
                 </div>
                 <div class="seg-group" aria-label="Chart metric mode">
                   <button type="button" class="seg-btn" data-chart-mode="pips" aria-pressed="false">Cum. Pips</button>
@@ -186,8 +210,8 @@
           <div class="card" id="exit-anatomy-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Trade Closure &amp; Drawdown Anatomy (Per-Pair TP/SL + Nearest-TP Snap)</h2>
-                <p class="card-sub" id="exit-anatomy-sub">Exact breakdown of closed positions: Nearest-TP / Per-Pair TP wins, step Trailing SL exits, causal Break-Even locked wins, and capped per-pair SL losses</p>
+                <h2 class="card-title">Trade Closure &amp; Drawdown Anatomy (Per-Pair TP/SL + Nearest-TP + Comm-Aware BE/Trail)</h2>
+                <p class="card-sub" id="exit-anatomy-sub">Exact breakdown of closed positions net of $7.00/lot commission: Nearest-TP wins, commission-aware Trailing SL exits, commission-aware Break-Even wins, and capped -1.00R SL losses</p>
               </div>
               <span class="pill pill-accent" id="exit-anatomy-scope">Portfolio</span>
             </div>
@@ -204,12 +228,12 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Version Evolution (v6.0 &rarr; v7.0 &rarr; v8.0 &rarr; v9.0 &rarr; v10.0 &rarr; v10.1 &rarr; v11.0 &rarr; v11.1)</h2>
-                <p class="card-sub">Historical walk-forward results preserved verbatim alongside v11.0 Optimum Low-DD Vault (+3.18%/d, 19.77% DD) and v11.1 v8-Turbo 100% (+3,408.44%/d, $442.43M, 72.76% DD) — all run through 26 Dec 2026</p>
+                <h2 class="card-title">Version Evolution (v6.0 &rarr; v7.0 &rarr; v8.0 &rarr; v9.0 &rarr; v10.0 &rarr; v10.1 &rarr; v11.0 &rarr; v11.1 &rarr; v12.0)</h2>
+                <p class="card-sub">Every walk-forward milestone preserved verbatim through 26 Dec 2026 — culminating in v12.0 ($7.00/lot Raw-ECN commission rules, True Daily Compounded Gain, Currency Cap + DD Throttle, Universal Symbols &amp; Broker Time Sync)</p>
               </div>
             </div>
             <div class="table-scroll" role="region" aria-label="Version history comparison" tabindex="0">
-              <table id="version-table" style="min-inline-size:820px;">
+              <table id="version-table" style="min-inline-size:880px;">
                 <thead>
                   <tr>
                     <th scope="col">Version</th>
@@ -219,7 +243,7 @@
                     <th scope="col">Trades</th>
                     <th scope="col">WR / PF</th>
                     <th scope="col">Net Pips</th>
-                    <th scope="col">Avg Daily (vs $10k)</th>
+                    <th scope="col">True Daily / Arith</th>
                     <th scope="col">Max DD</th>
                     <th scope="col">OOS 2025 / 2026</th>
                     <th scope="col">Key Upgrade</th>
@@ -231,20 +255,20 @@
           </div>
 
           <div class="callout" id="compounding-callout">
-            <strong>7 Shared-Signal Risk Tiers (v8-Turbo 100% [1.85&times;] vs 35% Optimum Low-DD Vault vs 20% Vault vs 50% Half-Kelly vs ECN 100-Lot Cap vs 100% Full vs 0% Fixed):</strong>
-            <span id="compounding-note">Loading v11.1 7-tier risk breakdown…</span>
+            <strong>8 Shared-Signal Risk Tiers Net of $7.00/Lot ECN (Optimum True Daily Low-DD vs Prop-Safe &lt;10% DD vs v8-Turbo vs Profit-Vault 20% vs Half-Kelly 50% vs ECN Cap vs Full 100% vs Fixed 0%):</strong>
+            <span id="compounding-note">Loading v12.0 8-tier risk breakdown…</span>
           </div>
 
           <div class="callout" id="gold-pip-callout">
-            <strong>Gold (XAUUSD) Pip Scale Empirical Benchmark — $0.10 vs $0.01:</strong>
+            <strong>Gold (XAUUSD) Pip Scale Empirical Benchmark — $0.10 vs $0.01 (Net of $7/Lot):</strong>
             <span id="gold-pip-note">Loading empirical comparison across XAUUSD M1 bars…</span>
           </div>
 
           <div class="card" id="baseline-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Head-to-Head Baseline Comparison (Same 2022–2026 Data &amp; Spread Costs)</h2>
-                <p class="card-sub">Every strategy tested on the exact same real M1 bars, pair-specific TP/SL, Bid/Ask spread + slippage, and SL-first pessimistic fills</p>
+                <h2 class="card-title">Head-to-Head Baseline Comparison (Same 2022–2026 Data, Raw-ECN Spread &amp; $7.00/Lot Commission)</h2>
+                <p class="card-sub">Every strategy tested on the exact same real M1 bars, pair-specific TP/SL, Raw-ECN Bid/Ask spread + slippage + $7.00/lot round-turn commission, and SL-first pessimistic fills</p>
               </div>
             </div>
             <div class="table-scroll" role="region" aria-labelledby="baseline-caption" tabindex="0">
@@ -271,7 +295,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">Monthly Net Pips Matrix (2022–2026)</h2>
-                <p class="card-sub" id="heatmap-sub">Blue/Green indicates net positive months; Red indicates net negative months</p>
+                <p class="card-sub" id="heatmap-sub">Blue/Green indicates net positive months; Red indicates net negative months (all net of $7.00/lot commission)</p>
               </div>
             </div>
             <div class="table-scroll" role="region" aria-labelledby="heatmap-caption" tabindex="0">
@@ -315,8 +339,9 @@
                 <div class="field full">
                   <label for="lab-preset-ver">Preset Baseline Version</label>
                   <select id="lab-preset-ver" name="presetVersion">
-                    <option value="v11_1">v11.1 v8-Turbo (Per-Pair TP/SL + Nearest-TP &bull; 100% / 1.85&times; Risk)</option>
-                    <option value="v11" selected>v11.0 Optimum Vault (Per-Pair TP/SL + Nearest-TP &bull; 35% Low-DD)</option>
+                    <option value="v12" selected>v12.0 True Daily Low-DD ($7/Lot Raw-ECN • Rollover Guard • DD Throttle)</option>
+                    <option value="v11_1">v11.1 Legacy v8-Turbo (100% / 1.85&times; Risk • Pre-$7/Lot)</option>
+                    <option value="v11">v11.0 Legacy Optimum Vault (35% Low-DD • Pre-$7/Lot)</option>
                     <option value="v10_1">v10.1 Legacy (10p Step Trail + 2-Step Runner TP)</option>
                     <option value="v10_0">v10.0 Legacy (Step Trail v10.0)</option>
                     <option value="v9">v9.0 Legacy (IS Shrinkage Risk-Parity)</option>
@@ -341,16 +366,17 @@
               </fieldset>
 
               <fieldset>
-                <legend>Capital, Risk Tier, Per-Pair TP/SL &amp; Nearest-TP</legend>
+                <legend>Capital, $7/Lot ECN Rules, Per-Pair TP/SL &amp; Nearest-TP</legend>
                 <div class="field full">
                   <label for="lab-tier-select">Risk Tier Quick-Select</label>
                   <select id="lab-tier-select" name="tierQuickSelect">
-                    <option value="turboV8">Tier 7 — v8-Turbo Full Compound (100% &bull; 1.85&times; Risk &bull; +3,408%/d)</option>
-                    <option value="optimum" selected>Tier 6 — Optimum Vault (35% Reinvest &bull; 1–10%/d Low-DD)</option>
+                    <option value="optimum" selected>Tier 6 — True Daily Low-DD Vault (DD Throttle ON)</option>
+                    <option value="propSafe">Tier 8 — Prop-Safe Ultra-Low DD (&lt;10% DD • 0.55&times; Risk)</option>
+                    <option value="turboV8">Tier 7 — v8-Turbo Max Compound (100% &bull; 1.85&times; Risk)</option>
                     <option value="vault20">Tier 4 — Profit-Vault (20% Reinvest, 80% Locked)</option>
                     <option value="half50">Tier 3 — Half-Kelly (50% Reinvest)</option>
                     <option value="ecn100Lot">Tier 2 — ECN 100-Lot Cap ($20,000 max risk/slot)</option>
-                    <option value="full100">Tier 1 — Full Compound (100% Reinvest, No Cap)</option>
+                    <option value="full100">Tier 1 — Full Compound (100% Reinvest + DD Throttle)</option>
                     <option value="fixed0">Tier 5 — Fixed-Base (0% Reinvest)</option>
                     <option value="custom">Custom Risk Inputs</option>
                   </select>
@@ -387,27 +413,47 @@
                 </div>
                 <div class="field full">
                   <label for="lab-ntp-ratio">Nearest-TP Min Ratio (0.50–0.98 &times; Base TP)</label>
-                  <input type="number" id="lab-ntp-ratio" name="nearestTpMinRatio" value="0.65" min="0.35" max="0.98" step="0.01">
+                  <input type="number" id="lab-ntp-ratio" name="nearestTpMinRatio" value="0.68" min="0.35" max="0.98" step="0.01">
                 </div>
                 <div class="field">
-                  <label for="lab-spread">Spread (pips)</label>
-                  <input type="number" id="lab-spread" name="spreadPips" value="0.6" min="0" max="50" step="any" required>
+                  <label for="lab-spread">Raw Spread (pips)</label>
+                  <input type="number" id="lab-spread" name="spreadPips" value="0.2" min="0" max="50" step="any" required>
                 </div>
                 <div class="field">
                   <label for="lab-slip">Slippage (pips)</label>
                   <input type="number" id="lab-slip" name="slippagePips" value="0.2" min="0" max="20" step="any" required>
                 </div>
                 <div class="field">
+                  <label for="lab-comm">Commission ($ / Lot)</label>
+                  <input type="number" id="lab-comm" name="commissionPerLot" value="7.0" min="0" max="50" step="any">
+                </div>
+                <div class="field">
+                  <label for="lab-max-cost">Max Cost % of TP (Rule 3)</label>
+                  <input type="number" id="lab-max-cost" name="maxCostPctOfTp" value="22" min="0" max="100" step="any">
+                </div>
+                <div class="check-row">
+                  <input type="checkbox" id="lab-comm-be" name="commAwareBe" checked>
+                  <label for="lab-comm-be">Commission-Aware BE &amp; Trail Floor (Rule 2)</label>
+                </div>
+                <div class="check-row">
+                  <input type="checkbox" id="lab-avoid-roll" name="avoidRollover" checked>
+                  <label for="lab-avoid-roll">Pause Broker Midnight Rollover (21:55–22:05 UTC)</label>
+                </div>
+                <div class="check-row">
+                  <input type="checkbox" id="lab-dd-throttle" name="useDdThrottle" checked>
+                  <label for="lab-dd-throttle">Drawdown-Adaptive Risk Throttle (3/5/8% DD)</label>
+                </div>
+                <div class="field">
                   <label for="lab-risk">Risk / Slot (%)</label>
-                  <input type="number" id="lab-risk" name="riskPct" value="0.73" min="0.1" max="10" step="any" required>
+                  <input type="number" id="lab-risk" name="riskPct" value="0.80" min="0.1" max="10" step="any" required>
                 </div>
                 <div class="field">
                   <label for="lab-reinvest">Profit Reinvest (%)</label>
-                  <input type="number" id="lab-reinvest" name="reinvestPct" value="35" min="0" max="100" step="any">
+                  <input type="number" id="lab-reinvest" name="reinvestPct" value="65" min="0" max="100" step="any">
                 </div>
                 <div class="field">
                   <label for="lab-daily-loss">Daily Loss Cap (%)</label>
-                  <input type="number" id="lab-daily-loss" name="maxDailyLossPct" value="4.0" min="0" max="25" step="any">
+                  <input type="number" id="lab-daily-loss" name="maxDailyLossPct" value="3.0" min="0" max="25" step="any">
                 </div>
                 <div class="field">
                   <label for="lab-daily-target">Daily Profit Lock (%)</label>
@@ -456,7 +502,7 @@
               </fieldset>
 
               <fieldset>
-                <legend>v11.1 24/5 Multi-Slot &amp; Signal Controls</legend>
+                <legend>v12.0 24/5 Multi-Slot &amp; Signal Controls</legend>
                 <div class="field full">
                   <label for="lab-mode">Entry Archetype</label>
                   <select id="lab-mode" name="entryMode">
@@ -725,30 +771,37 @@
               <div class="opt-panel" id="pf-sim-card">
                 <div class="card-header" style="margin-block-end:0.6rem;">
                   <div>
-                    <h2 class="card-title">Live 14-Pair Shared-Account Portfolio Simulator (v8-Turbo &amp; 10K–50K Cent / USD Ready)</h2>
-                    <p class="card-sub">Replays all frozen v11.1 per-pair TP/SL + Nearest-TP trades chronologically in ~15 ms with your starting account, reinvestment %, lot cap, risk multiplier &amp; slot limit</p>
+                    <h2 class="card-title">Live 14-Pair Shared-Account Portfolio Simulator ($7/Lot ECN &bull; Low-DD Throttle &bull; 10K–100K Cent / USD)</h2>
+                    <p class="card-sub">Replays all frozen v12.0 per-pair TP/SL + Nearest-TP trades chronologically in ~15 ms net of <code>$7.00/lot</code> commission with your starting account, currency-exposure cap, DD throttle, reinvestment %, and slot limit</p>
                   </div>
                   <span class="pill pill-accent mono" id="pf-sim-latency">—</span>
                 </div>
                 <div class="tier-chips" id="sim-acct-chips" role="group" aria-label="Quick starting account presets" style="margin-block-end:0.65rem;">
-                  <button type="button" class="tier-chip" data-sim-acct="10000|turbo" aria-pressed="false">⚡ v8-Turbo ($10k &rarr; $442M &bull; +3,408%/d)</button>
-                  <button type="button" class="tier-chip" data-sim-acct="10000|cent" aria-pressed="true">10K Cent ($100 USD)</button>
-                  <button type="button" class="tier-chip" data-sim-acct="20000|cent" aria-pressed="false">20K Cent ($200 USD)</button>
-                  <button type="button" class="tier-chip" data-sim-acct="35000|cent" aria-pressed="false">35K Cent ($350 USD)</button>
-                  <button type="button" class="tier-chip" data-sim-acct="50000|cent" aria-pressed="false">50K Cent ($500 USD)</button>
-                  <button type="button" class="tier-chip" data-sim-acct="50000|usd" aria-pressed="false">50K Standard ($50k USD)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="10000|cent" aria-pressed="true">10K Cent Low-DD ($100)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="10000|prop" aria-pressed="false">🛡 10K Prop-Safe (&lt;10% DD)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="10000|turbo" aria-pressed="false">⚡ 10K v8-Turbo (1.85&times;)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="20000|cent" aria-pressed="false">20K Cent ($200)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="35000|cent" aria-pressed="false">35K Cent ($350)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="50000|cent" aria-pressed="false">50K Cent ($500)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="100000|cent" aria-pressed="false">100K Cent ($1K)</button>
+                  <button type="button" class="tier-chip" data-sim-acct="1000|usd" aria-pressed="false">$1K USD</button>
+                  <button type="button" class="tier-chip" data-sim-acct="10000|usd" aria-pressed="false">$10K USD</button>
+                  <button type="button" class="tier-chip" data-sim-acct="25000|prop" aria-pressed="false">🛡 $25K Prop-Safe</button>
+                  <button type="button" class="tier-chip" data-sim-acct="50000|usd" aria-pressed="false">$50K USD</button>
+                  <button type="button" class="tier-chip" data-sim-acct="100000|prop" aria-pressed="false">🛡 $100K Prop-Safe</button>
                 </div>
                 <div class="sim-controls">
                   <div class="field">
                     <label for="sim-tier">Risk Tier Preset</label>
                     <select id="sim-tier" name="simTier">
-                      <option value="turboV8">Tier 7 — v8-Turbo Full Compound (100% &bull; 1.85&times; Risk &bull; +3,408%/d)</option>
-                      <option value="optimum" selected>Optimum Vault (35% &bull; 1–10%/d)</option>
-                      <option value="vault20">Profit-Vault (20%)</option>
-                      <option value="half50">Half-Kelly (50%)</option>
-                      <option value="ecn100Lot">ECN 100-Lot Cap ($20k)</option>
-                      <option value="full100">Full Compound (100%)</option>
-                      <option value="fixed0">Fixed-Base (0%)</option>
+                      <option value="optimum" selected>Tier 6 — True Daily Low-DD Vault (DD Throttle)</option>
+                      <option value="propSafe">Tier 8 — Prop-Safe Ultra-Low DD (&lt;10% DD • 2/Ccy)</option>
+                      <option value="turboV8">Tier 7 — v8-Turbo Max Compound (100% &bull; 1.85&times; Risk)</option>
+                      <option value="vault20">Tier 4 — Profit-Vault (20%)</option>
+                      <option value="half50">Tier 3 — Half-Kelly (50%)</option>
+                      <option value="ecn100Lot">Tier 2 — ECN 100-Lot Cap ($20k)</option>
+                      <option value="full100">Tier 1 — Full Compound (100%)</option>
+                      <option value="fixed0">Tier 5 — Fixed-Base (0%)</option>
                     </select>
                   </div>
                   <div class="field">
@@ -757,7 +810,7 @@
                   </div>
                   <div class="field">
                     <label for="sim-reinv">Reinvest %</label>
-                    <input type="number" id="sim-reinv" name="simReinvestPct" value="35" min="0" max="100" step="any">
+                    <input type="number" id="sim-reinv" name="simReinvestPct" value="65" min="0" max="100" step="any">
                   </div>
                   <div class="field">
                     <label for="sim-max-risk">Max Risk Cap ($/tr)</label>
@@ -772,16 +825,28 @@
                     <input type="number" id="sim-slots" name="simMaxSlots" value="8" min="1" max="28" step="1">
                   </div>
                   <div class="field">
+                    <label for="sim-ccy">Max Slots / Currency</label>
+                    <input type="number" id="sim-ccy" name="simMaxPerCurrencySlots" value="3" min="0" max="14" step="1">
+                  </div>
+                  <div class="field">
                     <label for="sim-daily-loss">Daily Loss Cap (%)</label>
-                    <input type="number" id="sim-daily-loss" name="simMaxDailyLossPct" value="4.0" min="0" max="30" step="any">
+                    <input type="number" id="sim-daily-loss" name="simMaxDailyLossPct" value="3.0" min="0" max="30" step="any">
+                  </div>
+                  <div class="field">
+                    <label for="sim-comm">Commission ($ / Lot)</label>
+                    <input type="number" id="sim-comm" name="simCommissionPerLot" value="7.0" min="0" max="50" step="any">
+                  </div>
+                  <div class="check-row" style="align-self:end;padding-block:0.45rem;">
+                    <input type="checkbox" id="sim-dd-throttle" name="simUseDdThrottle" checked>
+                    <label for="sim-dd-throttle">DD Throttle (3/5/8%)</label>
                   </div>
                 </div>
                 <div class="kpi-grid" id="pf-sim-kpis" style="margin-block-end:0.75rem;">
-                  <div class="kpi"><div class="kpi-label">Avg Daily Profit</div><div class="kpi-value" id="sim-daily">—</div><div class="kpi-note" id="sim-daily-sub">$/d • Geo %/d</div></div>
+                  <div class="kpi"><div class="kpi-label">True Daily Gain (Geo)</div><div class="kpi-value" id="sim-daily">—</div><div class="kpi-note" id="sim-daily-sub">Mean Active Day &bull; Arith</div></div>
                   <div class="kpi"><div class="kpi-label">Final Equity</div><div class="kpi-value" id="sim-eq">—</div><div class="kpi-note" id="sim-ret">Return: —</div></div>
+                  <div class="kpi"><div class="kpi-label">Max DD / Worst Day</div><div class="kpi-value" id="sim-dd">—</div><div class="kpi-note" id="sim-pips">—</div></div>
+                  <div class="kpi"><div class="kpi-label">Green D/Mo &amp; $7 Comm</div><div class="kpi-value" id="sim-exits" style="font-size:1.05rem;">—</div><div class="kpi-note" id="sim-hold">—</div></div>
                   <div class="kpi"><div class="kpi-label">OOS 2025 / 2026</div><div class="kpi-value" id="sim-oos26" style="font-size:1.1rem;">—</div><div class="kpi-note" id="sim-oos-sub">—</div></div>
-                  <div class="kpi"><div class="kpi-label">Max Drawdown</div><div class="kpi-value" id="sim-dd">—</div><div class="kpi-note" id="sim-pips">—</div></div>
-                  <div class="kpi"><div class="kpi-label">TP / TR / BE / SL</div><div class="kpi-value" id="sim-exits" style="font-size:1.05rem;">—</div><div class="kpi-note" id="sim-hold">—</div></div>
                 </div>
                 <div class="chart-wrap compact">
                   <canvas id="pf-sim-canvas" class="chart-canvas" aria-label="Live 14-pair shared portfolio simulation curve"></canvas>
@@ -796,43 +861,43 @@
       <section role="tabpanel" id="panel-arch" aria-labelledby="tab-arch" hidden="until-found">
         <div class="panel-inner">
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.35rem;">v11.1 Per-Pair Empirical TP/SL &amp; Causal Nearest-TP MTF Pipeline (Zero Lookahead)</h2>
-            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads only closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Assigns 14 distinct In-Sample-calibrated <code>(TP, SL)</code> pairs (<code>17–42p</code> TP / <code>15–27p</code> SL), snaps TP to the nearest closed-M3 structural swing resistance/support ahead of entry, and supports both <strong>Tier 7 v8-Turbo 100% (1.85&times; Risk &bull; +3,408.44%/d)</strong> and <strong>Tier 6 35% Low-DD Optimum Vault (+3.18%/d &bull; 19.77% DD)</strong>.</p>
+            <h2 class="card-title" style="margin-block-end:0.35rem;">v12.0 True Daily Low-DD &amp; $7.00/Lot Raw-ECN MTF Pipeline (Zero Lookahead)</h2>
+            <p class="card-sub" style="margin-block-end:1rem;">Every decision at M1 open time <code>T</code> strictly reads closed candles whose <code>openTime + period &le; T</code> across M30, M15, M3, and M1. Combines 14 distinct IS-calibrated <code>(TP, SL)</code> pairs net of <strong>$7.00/lot ECN commission</strong>, causal closed-M3 <strong>Nearest-TP Snap</strong>, <strong>Commission-Aware BE/Trail</strong>, <strong>22% Cost-to-TP Edge Guard</strong>, <strong>Broker Auto-GMT/DST + Rollover Blackout</strong>, <strong>Universal Multi-Broker Symbol Resolution</strong>, <strong>Currency-Exposure Cap</strong>, and <strong>Drawdown-Adaptive Risk Throttle (3%/5%/8% DD)</strong>.</p>
             <div class="mtf-grid">
               <div class="mtf-step">
-                <span class="pill pill-accent">Layer 1 &bull; M30</span>
-                <h3>Macro Regime Bias</h3>
+                <span class="pill pill-accent">Layer 1 &bull; M30 + Broker Clock</span>
+                <h3>Macro Regime &amp; Broker Time Sync</h3>
                 <ul>
-                  <li>Fast/Slow EMA stack (<code>50/200</code>, <code>24/96</code>, or <code>12/48</code> per pair walk-forward optimum)</li>
-                  <li>Filters counter-trend scalps during persistent directional shifts</li>
-                  <li>Trend-guards quiet-session <code>RangeRevert</code> entries against strong macro trends</li>
+                  <li>Fast/Slow EMA stack (<code>50/200</code>, <code>24/96</code>, or <code>12/48</code>) with zero lookahead</li>
+                  <li><strong>Broker Time Engine</strong>: live Auto-GMT (<code>TimeCurrent()-TimeGMT()</code>), Tester US/EU Auto-DST, MT5 <code>SymbolInfoSessionTrade</code> guard, and <code>23:55–00:05</code> broker rollover blackout</li>
+                  <li>Auto-bypasses weekend rollover guard for 24/7 Crypto symbols (<code>BTCUSD</code>, <code>ETHUSD</code>)</li>
                 </ul>
               </div>
               <div class="mtf-step">
-                <span class="pill pill-accent">Layer 2 &bull; M15</span>
-                <h3>Structure &amp; 8-Mode Router</h3>
+                <span class="pill pill-accent">Layer 2 &bull; M15 + Universal</span>
+                <h3>8-Mode Router &amp; Universal Symbols</h3>
                 <ul>
-                  <li>EMA(<code>20/80</code>, <code>12/48</code>, or <code>8/32</code>) structural alignment with ATR(14) tolerance</li>
-                  <li>Kaufman Efficiency Ratio ER(10) routes between <code>CalmSnap</code>, <code>WickSnap</code>, <code>RangeRevert</code>, and <code>TrendPulse</code></li>
-                  <li>Normalized volatility anchor for band stretch &amp; 3.2&times; ATR waterfall crash cap</li>
+                  <li>EMA(<code>20/80</code>, <code>12/48</code>, or <code>8/32</code>) alignment + Kaufman ER(10) regime routing across 8 entry modes</li>
+                  <li><strong>Universal Symbol Resolver</strong>: auto-strips/matches any broker prefix/suffix (<code>.raw</code>, <code>.pro</code>, <code>c</code>, <code>m</code>, <code>#</code>, <code>GOLD</code>) &amp; custom symbol lists</li>
+                  <li>Auto-calibrates unlisted FX crosses, Metals (<code>XAGUSD</code>), Stock Indices (<code>US30/NAS100</code>), and Crypto</li>
                 </ul>
               </div>
               <div class="mtf-step">
-                <span class="pill pill-accent">Layer 3 &bull; M3</span>
-                <h3>Nearest-TP &amp; Calm ATR</h3>
+                <span class="pill pill-accent">Layer 3 &bull; M3 + $7/Lot Rules</span>
+                <h3>Nearest-TP &amp; 4 Commission Rules</h3>
                 <ul>
-                  <li><strong>14 Distinct Per-Pair TP/SL</strong>: derived from IS MFE/MAE excursion surfaces (<code>EURGBP 17/15p</code> up to <code>GBPJPY 42/27p</code>)</li>
-                  <li><strong>Causal Nearest-TP Snap</strong>: snaps TP inside closed 3-bar M3 swing pivots (bounded by <code>max(6p, TP&times;minRatio, 0.75&times;SL)</code>)</li>
-                  <li>Calm ATR(14) cap + adaptive bps cap (Gold/EURJPY) protect per-pair stops from volatility spikes</li>
+                  <li><strong>Rule 1 (Exact -1.00R Sizing)</strong>: <code>lots = riskMoney / (slLossPerLot + $7/lot)</code> (auto-scales to <code>7.0 USC</code> on Cent accounts)</li>
+                  <li><strong>Rule 2 (Comm-Aware BE/Trail)</strong>: lifts BE &amp; step trailing SL floors by <code>+$7/lot</code> in pips so stops always close net-positive</li>
+                  <li><strong>Rule 3 (22% Edge Guard)</strong>: blocks entries when <code>(spread + comm) &gt; 22% &times; effTP</code>; pairs with Causal Nearest-TP Snap</li>
                 </ul>
               </div>
               <div class="mtf-step">
-                <span class="pill pill-accent">Layer 4 &bull; M1</span>
-                <h3>Dual-Engine Sizing &amp; Step Trail</h3>
+                <span class="pill pill-accent">Layer 4 &bull; M1 + Low-DD Control</span>
+                <h3>Currency Cap &amp; DD Throttle</h3>
                 <ul>
-                  <li>Proportional <strong>Step Trailing SL</strong> + causal BE lock + <strong>Continuation Re-Entry</strong> (+1 risk-free free-roll slot)</li>
-                  <li><strong>v8-Turbo 100% (Tier 7)</strong>: <code>1.85&times;</code> risk (<code>~1.48%/slot</code>, <code>10</code> slots) &rarr; <code>+3,408.44%/d</code> (<code>$442.43M</code>, <code>72.76%</code> DD)</li>
-                  <li><strong>35% Optimum Vault (Tier 6)</strong>: <code>+3.18%/d</code> at <code>19.77%</code> MaxDD &bull; <code>10K–50K Cent</code> &amp; <code>$50K USD</code> sets</li>
+                  <li><strong>Currency-Exposure Cap</strong>: limits max simultaneous slots sharing any base/quote currency (e.g., <code>&le;3</code> Flagship, <code>&le;2</code> Prop-Safe)</li>
+                  <li><strong>Drawdown-Adaptive Throttle</strong>: automatically scales risk to <code>0.80&times;</code> at <code>3%</code> DD, <code>0.60&times;</code> at <code>5%</code> DD, <code>0.40&times;</code> at <code>8%</code> DD</li>
+                  <li>8 Built-In Risk Tiers including <strong>Tier 6 Flagship Low-DD Vault</strong>, <strong>Tier 8 Prop-Safe (&lt;10% DD)</strong> &amp; <strong>Tier 7 v8-Turbo</strong></li>
                 </ul>
               </div>
             </div>
@@ -842,7 +907,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">Hourly UTC Performance Attribution</h2>
-                <p class="card-sub" id="hourly-sub">Net pips and win rate by entry hour (UTC) for selected instrument</p>
+                <p class="card-sub" id="hourly-sub">Net pips and win rate by entry hour (UTC) for selected instrument (net of $7/lot)</p>
               </div>
             </div>
             <div class="chart-wrap compact">
@@ -854,7 +919,7 @@
             <div class="card-header">
               <div>
                 <h2 class="card-title">Recent Trade Execution Ledger</h2>
-                <p class="card-sub" id="ledger-sub">Most recent closed executions with pessimistic intra-bar resolution</p>
+                <p class="card-sub" id="ledger-sub">Most recent closed executions net of Raw-ECN spread + slippage + $7.00/lot commission</p>
               </div>
             </div>
             <div class="table-scroll" role="region" aria-labelledby="ledger-caption" tabindex="0">
@@ -880,39 +945,43 @@
         </div>
       </section>
 
-      <!-- TAB 4: COMPLETE VERSION HUB (v11.1 DOWN TO v6.0) & ONE-CLICK COMBINED .ZIP BUNDLES -->
+      <!-- TAB 4: COMPLETE VERSION HUB (v12.0 DOWN TO v6.0) & ONE-CLICK COMBINED .ZIP BUNDLES -->
       <section role="tabpanel" id="panel-ea" aria-labelledby="tab-ea" hidden="until-found">
         <div class="panel-inner">
           <div class="bundle-hero" id="bundle-hero">
             <div style="display:flex;flex-direction:column;gap:0.85rem;min-inline-size:0;">
               <div class="card-header" style="margin-block-end:0;">
                 <div>
-                  <h2 class="card-title">One-Click Combined MetaTrader Folder Bundles (.zip &mdash; MT5/MT4 EAs + Presets Included)</h2>
-                  <p class="card-sub">No more downloading 27+ preset files one by one. Every <code>.zip</code> archive contains pre-structured <code>MQL5/</code> and <code>MQL4/</code> directories ready to extract directly into MetaTrader (<em>File &rarr; Open Data Folder</em>).</p>
+                  <h2 class="card-title">One-Click Combined MetaTrader Folder Bundles (.zip &mdash; 57 v12.0 Sets + All Historical Versions v6.0–v12.0)</h2>
+                  <p class="card-sub">Every <code>.set</code> file is available both individually below AND pre-packaged inside organized <code>MQL5/</code> and <code>MQL4/</code> ZIP folders ready to extract straight into MetaTrader (<em>File &rarr; Open Data Folder</em>).</p>
                 </div>
-                <span class="pill pill-pos">Zero-Dependency PKZIP &bull; Ready to Extract</span>
+                <span class="pill pill-pos">57 Verified v12.0 .set Files &bull; 9 Version Tabs</span>
               </div>
 
               <div class="bundle-hero-actions">
-                <a class="btn btn-primary" id="dl-bundle-all" href="/api/bundle/all" download="ApexMTF_Complete_AllVersions_Suite.zip">Download Complete All-Versions Master Pack (.zip)</a>
-                <a class="btn btn-gold" id="dl-bundle-accounts" href="/api/bundle/accounts" download="ApexMTF_v11_10K_to_50K_Accounts_Pack.zip">Download 10K–50K Cent &amp; USD Accounts Folder (.zip)</a>
-                <a class="btn" id="dl-bundle-v11-1" href="/api/bundle/v11.1" download="ApexMTF_v11.1_Complete_Folder.zip">Download v11.1 v8-Turbo (+3,408%/d) Folder (.zip)</a>
-                <a class="btn" href="/api/ea/mq5?download=1" download="ApexMTF_Scalper.mq5">Download MT5 (.mq5)</a>
-                <a class="btn" href="/api/ea/mq4?download=1" download="ApexMTF_Scalper.mq4">Download MT4 (.mq4)</a>
+                <a class="btn btn-primary" id="dl-bundle-all" href="/api/bundle/all" download="ApexMTF_Complete_AllVersions_Suite.zip">Download Complete All-Versions Master Suite (.zip)</a>
+                <a class="btn btn-gold" id="dl-bundle-v12" href="/api/bundle/v12.0" download="ApexMTF_v12.0_Complete_Folder.zip">Download v12.0 Complete 57-Set Folder (.zip)</a>
+                <a class="btn" id="dl-bundle-accounts" href="/api/bundle/accounts" download="ApexMTF_v12_Starting_Accounts_Pack.zip">18 Starting Accounts (.zip)</a>
+                <a class="btn" id="dl-bundle-universal" href="/api/bundle/universal" download="ApexMTF_v12_Universal_Symbols_Pack.zip">9 Universal Symbols (.zip)</a>
+                <a class="btn" id="dl-bundle-brokers" href="/api/bundle/brokers" download="ApexMTF_v12_Broker_Profiles_Pack.zip">6 Broker Profiles (.zip)</a>
+                <a class="btn" href="/api/ea/mq5?download=1" download="ApexMTF_Scalper.mq5">MT5 (.mq5)</a>
+                <a class="btn" href="/api/ea/mq4?download=1" download="ApexMTF_Scalper.mq4">MT4 (.mq4)</a>
               </div>
             </div>
 
             <pre class="folder-tree" role="region" aria-label="Ready-to-extract MetaTrader folder structure inside combined ZIP bundles" tabindex="0"><code>MetaTrader_Data_Folder/
 ├── MQL5/
-│   ├── Experts/ApexMTF_Scalper.mq5          (v11.10 • Native M3 + 7 Risk Tiers + Nearest-TP)
+│   ├── Experts/ApexMTF_Scalper.mq5          (v12.00 • $7/Lot ECN + Broker Time/DST + Universal Symbols + 8 Tiers)
 │   └── Presets/
-│       ├── 10K_to_50K_Accounts/             (10K / 20K / 35K / 50K Cent &amp; $50K USD • Low-DD &amp; v8-Turbo)
-│       ├── v11.1_v8Turbo/                   (100% Compound • 1.85× Risk • 10 Slots • +3,408.44%/d)
-│       ├── v11.0_OptimumVault/              (35% Low-DD Vault • 8 Slots • +3.18%/d • 19.77% DD)
-│       ├── v10.1 .. v6.0/                   (Complete historical preset archives: v10.1, v10.0, v9.0, v8.0, v7.0, v6.0)
+│       ├── 01_Starting_Accounts/            (18 Sets: 10K–100K Cent &amp; $500–$100K USD • Low-DD, Prop-Safe, v8-Turbo)
+│       ├── 02_Master_Risk_Tiers/            (9 Sets: Tier 0 Portfolio Master + Tiers 1–8 incl. Tier 8 Prop-Safe)
+│       ├── 03_Universal_Symbols/            (9 Sets: Auto-Detect, Cent 'c', Micro 'm', Raw $7, $0, Metals, Indices, Crypto, MT4)
+│       ├── 04_Broker_Time_Profiles/         (6 Sets: Auto-GMT EET+2/DST, UTC+0, GMT+8 Asia/MY, Direct, London/NY, 1:30 ESMA)
+│       ├── 05_Per_Symbol_v12/               (15 Sets: 13 FX Pairs + XAUUSD $0.10/pip + XAUUSD $0.01/pip)
+│       └── v11.1 .. v6.0/                   (Complete historical preset archives for all 8 previous releases)
 ├── MQL4/
-│   ├── Experts/ApexMTF_Scalper.mq4          (v11.10 • Real-Time Synthetic M3 Aggregator + Nearest-TP)
-│   └── Presets/                             (Matching organized version &amp; 10K–50K account folders)
+│   ├── Experts/ApexMTF_Scalper.mq4          (v12.00 • Synthetic M3 + $7/Lot ECN + Broker Time + Universal Resolver)
+│   └── Presets/                             (Identical 5-category v12.0 + historical folder tree)
 └── README_INSTALL.txt</code></pre>
           </div>
 
@@ -920,39 +989,51 @@
             <div class="bundle-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
                 <h3 class="card-title" style="font-size:0.94rem;">All-Versions Master Suite</h3>
-                <span class="pill pill-accent">v6.0 &rarr; v11.1</span>
+                <span class="pill pill-accent">v6.0 &rarr; v12.0</span>
               </div>
-              <p class="card-sub">Every release folder from <code>v6.0</code> through <code>v11.1</code>, both MT5 &amp; MT4 EAs, plus all <code>10K–50K</code> Cent &amp; Standard account presets in one download.</p>
+              <p class="card-sub">Every release folder from <code>v6.0</code> through <code>v12.0</code>, both MT5 &amp; MT4 EAs, plus all <code>57</code> v12.0 sets in one archive.</p>
               <a class="btn btn-primary btn-sm" href="/api/bundle/all" download="ApexMTF_Complete_AllVersions_Suite.zip">Get Master Suite (.zip) &darr;</a>
             </div>
             <div class="bundle-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-                <h3 class="card-title" style="font-size:0.94rem;">10K–50K Cent &amp; USD Pack</h3>
-                <span class="pill pill-pos">Low-DD &amp; Turbo</span>
+                <h3 class="card-title" style="font-size:0.94rem;">Starting Accounts Pack</h3>
+                <span class="pill pill-pos">18 Ready Sets</span>
               </div>
-              <p class="card-sub">Ready-to-attach <code>10K / 20K / 35K / 50K Cent</code> (<code>$100–$500</code>) and <code>$50K Standard</code> sets pre-wired for single-chart 14-pair portfolio execution.</p>
-              <a class="btn btn-gold btn-sm" href="/api/bundle/accounts" download="ApexMTF_v11_10K_to_50K_Accounts_Pack.zip">Get Accounts Pack (.zip) &darr;</a>
+              <p class="card-sub"><code>10K / 20K / 35K / 50K / 100K Cent</code> &amp; <code>$500 / $1K / $5K / $10K / $25K / $50K / $100K USD</code> in Low-DD, Prop-Safe &amp; Turbo.</p>
+              <a class="btn btn-gold btn-sm" href="/api/bundle/accounts" download="ApexMTF_v12_Starting_Accounts_Pack.zip">Get 18 Account Sets (.zip) &darr;</a>
             </div>
             <div class="bundle-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
-                <h3 class="card-title" style="font-size:0.94rem;">v11.1 v8-Turbo Edition</h3>
-                <span class="pill pill-warn">+3,408%/d</span>
+                <h3 class="card-title" style="font-size:0.94rem;">Universal Symbols Pack</h3>
+                <span class="pill pill-accent">9 Ready Sets</span>
               </div>
-              <p class="card-sub">Full <code>100%</code> compounding at <code>1.85&times;</code> risk (<code>~1.48%/slot</code>, <code>10</code> slots) on the <code>v11</code> 14 distinct TP/SL + Nearest-TP engine (<code>$10k &rarr; $442.43M</code>).</p>
-              <a class="btn btn-sm" href="/api/bundle/v11.1" download="ApexMTF_v11.1_Complete_Folder.zip">Get v11.1 Folder (.zip) &darr;</a>
+              <p class="card-sub">Any broker suffix (<code>.raw/.pro/c/m/#/GOLD</code>), Raw-ECN <code>$7/lot</code>, <code>$0</code> Standard, Metals, Indices (<code>US30/NAS100</code>) &amp; 24/7 Crypto.</p>
+              <a class="btn btn-sm" href="/api/bundle/universal" download="ApexMTF_v12_Universal_Symbols_Pack.zip">Get Universal Pack (.zip) &darr;</a>
+            </div>
+            <div class="bundle-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                <h3 class="card-title" style="font-size:0.94rem;">Broker Time &amp; Profiles</h3>
+                <span class="pill pill-warn">6 Ready Sets</span>
+              </div>
+              <p class="card-sub">EET <code>GMT+2/+3 Auto-DST</code>, <code>UTC+0</code> (Exness/OANDA), <code>GMT+8 Asia/Malaysia</code>, Server Direct, London/NY Prime, &amp; <code>1:30 ESMA</code>.</p>
+              <a class="btn btn-sm" href="/api/bundle/brokers" download="ApexMTF_v12_Broker_Profiles_Pack.zip">Get Broker Pack (.zip) &darr;</a>
             </div>
           </div>
 
           <div class="version-tabs-shell" id="version-tabs-shell">
             <div class="card-header" style="margin-block-end:0.65rem;">
               <div>
-                <h2 class="card-title">Dedicated Per-Version Archive Hub (v11.1 Down to v6.0)</h2>
-                <p class="card-sub">Switch across all 8 walk-forward releases with mouse or Left/Right arrow keys to compare out-of-sample metrics, download any complete version folder (<code>.zip</code>), load parameters straight into the Live Lab, or inspect individual <code>.set</code> files.</p>
+                <h2 class="card-title">Dedicated Per-Version Archive Hub (v12.0 Down to v6.0 — All 9 Releases &amp; Every .set Available)</h2>
+                <p class="card-sub">Switch across all 9 walk-forward releases with mouse or Left/Right arrow keys to compare out-of-sample metrics, download any complete version folder (<code>.zip</code>), load parameters straight into the Live Lab, or download any individual <code>.set</code> file.</p>
               </div>
             </div>
 
-            <div class="version-tablist" id="version-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Apex MTF Scalper version folders (v11.1 to v6.0)">
-              <button type="button" role="tab" class="version-tab" id="vtab-v11-1" data-ver-id="v11.1" aria-selected="true" focusgroupstart>
+            <div class="version-tablist" id="version-tablist" role="tablist" focusgroup="tablist nomemory" aria-label="Apex MTF Scalper version folders (v12.0 to v6.0)">
+              <button type="button" role="tab" class="version-tab" id="vtab-v12-0" data-ver-id="v12.0" aria-selected="true" focusgroupstart>
+                <span class="version-tab-ver">v12.0</span>
+                <span class="version-tab-stat">$7/Lot Low-DD</span>
+              </button>
+              <button type="button" role="tab" class="version-tab" id="vtab-v11-1" data-ver-id="v11.1" aria-selected="false" tabindex="-1">
                 <span class="version-tab-ver">v11.1</span>
                 <span class="version-tab-stat">+3,408%/d</span>
               </button>
@@ -986,7 +1067,7 @@
               </button>
             </div>
 
-            <div class="version-panel-card" id="version-hub-panel" role="tabpanel" aria-labelledby="vtab-v11-1" tabindex="0">
+            <div class="version-panel-card" id="version-hub-panel" role="tabpanel" aria-labelledby="vtab-v12-0" tabindex="0">
               <p class="card-sub">Loading version archive details…</p>
             </div>
           </div>
@@ -994,8 +1075,8 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">Source Code Inspector (v11.10)</h2>
-                <p class="card-sub">Inspect the full execution-hardened MT5 (native M3 + Cent-aware 14-pair resolver + Nearest-TP + Tier 7 v8-Turbo) or MT4 (real-time Synthetic M3 aggregator + Nearest-TP) source</p>
+                <h2 class="card-title">Source Code Inspector (v12.00 — 87 Matched Inputs • SYMBOL_TRADE_EXEMODE Verified)</h2>
+                <p class="card-sub">Inspect the full MT5 (native M3 + Universal Symbol Resolver + $7/lot ECN engine + Broker Time/Auto-DST/Rollover + 8 Risk Tiers) or MT4 (real-time Synthetic M3 + identical 87 inputs) source</p>
               </div>
               <div class="seg-group" aria-label="Expert Advisor source language">
                 <button type="button" class="seg-btn" data-code-tab="mq5" aria-pressed="true">ApexMTF_Scalper.mq5</button>
@@ -1006,13 +1087,13 @@
           </div>
 
           <div class="card">
-            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation &amp; 1-Click ZIP Extraction Guide (MT5 &amp; MT4 v11.10)</h2>
+            <h2 class="card-title" style="margin-block-end:0.5rem;">Installation &amp; 1-Click ZIP Extraction Guide (MT5 &amp; MT4 v12.00)</h2>
             <ol style="margin:0;padding-inline-start:1.25rem;font-size:0.86rem;line-height:1.7;">
-              <li><strong>Extract 1-Click Folder Bundle:</strong> Download any combined <code>.zip</code> pack above, open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>, extract the archive so <code>MQL5/</code> and <code>MQL4/</code> merge directly into your Data Folder, and press Compile (<code>F7</code>) in MetaEditor.</li>
-              <li><strong>Select v8-Turbo or Low-DD Vault Preset:</strong> In EA Inputs &rarr; <em>Load</em>, open <code>MQL5/Presets/v11.1_v8Turbo/</code> for high-velocity <code>100%</code> compounding (<code>1.85&times;</code> risk, <code>+3,408%/d</code>) or <code>10K_to_50K_Accounts/</code> / <code>v11.0_OptimumVault/</code> for <code>35%</code> Low-DD Vault growth (<code>+3.18%/d</code>, <code>19.77%</code> DD).</li>
-              <li><strong>Cent symbol note:</strong> On Cent accounts (<code>USC</code> / <code>1,000</code>-unit micro-cent contracts), attach the EA to your broker&rsquo;s Cent symbol (e.g. <code>EURUSDc</code>, <code>EURUSDm</code>, or <code>XAUUSDc</code>) on <strong><code>PERIOD_M1</code></strong>. In MT5 single-chart mode, the Cent-aware resolver automatically maps all 14 pairs to matching Cent symbols and activates a Min-Lot Risk Overshoot Guard if ever attached to a 100k-unit standard symbol.</li>
-              <li><strong>Strategy Tester settings (MT5):</strong> Set Period to <strong><code>M1</code></strong>, Modeling to <em>Every tick</em> (or <em>1 minute OHLC</em>), Deposit to match your <code>.set</code> (e.g. <code>10000</code>, <code>20000</code>, <code>35000</code>, or <code>50000</code>), and Spread to <strong><code>6–15</code> points</strong>.</li>
-              <li><strong>Gold pip scale note:</strong> Always use <code>GOLD_PIP_010</code> (<code>1 pip = $0.10</code>, so <code>XAUUSD</code> base <code>37p TP / 23p SL = $3.70 TP / $2.30 SL</code>).</li>
+              <li><strong>Extract 1-Click Folder Bundle:</strong> Download the <code>v12.0</code> or <code>All-Versions</code> combined <code>.zip</code> pack above, open MetaTrader &rarr; <em>File &rarr; Open Data Folder</em>, extract so <code>MQL5/</code> and <code>MQL4/</code> merge directly, and press Compile (<code>F7</code>) in MetaEditor (0 errors, 0 warnings).</li>
+              <li><strong>Choose Your Starting Account, Universal, or Broker .set:</strong> Open <code>01_Starting_Accounts/</code> (10K–100K Cent or $500–$100K USD), <code>02_Master_Risk_Tiers/</code> (Tier 6 True Daily Low-DD, Tier 8 Prop-Safe &lt;10% DD, Tier 7 v8-Turbo), <code>03_Universal_Symbols/</code> (any broker suffix, Metals, Indices, Crypto), or <code>04_Broker_Time_Profiles/</code> (EET+2/DST, UTC+0, GMT+8 Asia/Malaysia, 1:30 ESMA).</li>
+              <li><strong>$7.00/Lot Raw-ECN Commission Engine:</strong> Enabled by default (<code>InpCommissionPerLot = 7.0</code>). Risk sizing deducts <code>$7/lot</code> so SL losses equal exactly <code>-1.00R</code>, Break-Even/Trailing SL automatically clear commission, and entries where <code>spread + commission &gt; 22% &times; TP</code> are skipped. Cent accounts auto-scale to <code>7.0 USC/Cent lot</code>.</li>
+              <li><strong>Broker Time &amp; Universal Symbols:</strong> <code>InpTimeMode = TIME_AUTO_BROKER_GMT</code> auto-detects live broker GMT offset from <code>TimeCurrent() - TimeGMT()</code> (and uses <code>InpBrokerGMTOffsetHours</code> + US Auto-DST in Strategy Tester), checks MT5 <code>SymbolInfoSessionTrade</code>, pauses during broker midnight rollover (<code>23:55–00:05</code>), and resolves any broker symbol suffix automatically.</li>
+              <li><strong>Strategy Tester settings (MT5):</strong> Attach to <strong><code>PERIOD_M1</code></strong>, Modeling <em>Every tick</em> (or <em>1 minute OHLC</em>), Deposit matching your <code>.set</code> (e.g. <code>10000</code>, <code>20000</code>, <code>35000</code>, <code>50000</code>, <code>100000</code>), and Raw-ECN Spread <strong><code>2–10</code> points</strong>. Always run Gold on <code>GOLD_PIP_010</code> (<code>$0.10/pip</code>).</li>
             </ol>
           </div>
         </div>
@@ -1020,7 +1101,7 @@
     </main>
 
     <footer class="footer-note">
-      <strong>Risk Disclaimer:</strong> Historical walk-forward backtests (2022–2026 through 26 Dec 2026) are provided solely for quantitative research and do not guarantee future performance. Always validate execution, spreads, slippage, broker stop levels, and MetaEditor compilation on a demo account before committing live capital.
+      <strong>Risk Disclaimer:</strong> Historical walk-forward backtests (2022–2026 through 26 Dec 2026, net of Raw-ECN spread + slippage + $7.00/lot commission) are provided solely for quantitative research and do not guarantee future performance. Always validate execution, broker server time, spreads, commission schedule, and MetaEditor compilation on a demo account before committing live capital.
     </footer>
   </div>
 

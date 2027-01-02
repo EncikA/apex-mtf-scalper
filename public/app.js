@@ -1,26 +1,51 @@
 'use strict';
 
 const TIER_META = {
+  optimum: {
+    id: 6,
+    label: 'True Daily Low-DD Vault ($7/lot • DD Throttle)',
+    fileTag: 'OptLowDDVault',
+    reinvestPct: 65.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.0,
+    maxAccountSlots: 8,
+    maxPerCurrencySlots: 3,
+    maxDailyLossPct: 3.0,
+    useDdThrottle: true,
+  },
+  propSafe: {
+    id: 8,
+    label: 'Prop-Safe Ultra-Low DD (<10% DD • 2/Ccy • $7/lot)',
+    fileTag: 'PropSafeLowDD',
+    reinvestPct: 50.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 0.55,
+    maxAccountSlots: 6,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 2.5,
+    useDdThrottle: true,
+  },
   turboV8: {
     id: 7,
-    label: 'v8-Turbo Compound (100% • 1.85x Risk • +3,408%/d)',
+    label: 'v8-Turbo Max Compound (100% • 1.85x Risk • 10 Slots)',
     fileTag: 'v8Turbo100',
     reinvestPct: 100.0,
     maxRiskDollars: 0.0,
     riskMultiplier: 1.85,
     maxAccountSlots: 10,
+    maxPerCurrencySlots: 4,
     maxDailyLossPct: 5.5,
+    useDdThrottle: false,
   },
-  optimum: { id: 6, label: 'Optimum Vault (35% • 1–10%/d Low-DD)', fileTag: 'OptVault35', reinvestPct: 35.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  full100: { id: 1, label: 'Full Compound (100%)', fileTag: 'Full100', reinvestPct: 100.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  ecn100Lot: { id: 2, label: 'ECN 100-Lot Cap ($20k/tr)', fileTag: 'ECN100Lot', reinvestPct: 100.0, maxRiskDollars: 20000.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  half50: { id: 3, label: 'Half-Kelly (50%)', fileTag: 'Half50', reinvestPct: 50.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  vault20: { id: 4, label: 'Profit-Vault (20%)', fileTag: 'Vault20', reinvestPct: 20.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  fixed0: { id: 5, label: 'Fixed-Base (0%)', fileTag: 'Fixed0', reinvestPct: 0.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
+  full100: { id: 1, label: 'Full Compound (100% • DD Throttle)', fileTag: 'Full100', reinvestPct: 100.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxPerCurrencySlots: 3, maxDailyLossPct: 3.0, useDdThrottle: true },
+  ecn100Lot: { id: 2, label: 'ECN 100-Lot Cap ($20k/tr)', fileTag: 'ECN100Lot', reinvestPct: 100.0, maxRiskDollars: 20000.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxPerCurrencySlots: 3, maxDailyLossPct: 3.0, useDdThrottle: true },
+  half50: { id: 3, label: 'Half-Kelly (50%)', fileTag: 'Half50', reinvestPct: 50.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxPerCurrencySlots: 3, maxDailyLossPct: 3.0, useDdThrottle: true },
+  vault20: { id: 4, label: 'Profit-Vault (20%)', fileTag: 'Vault20', reinvestPct: 20.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxPerCurrencySlots: 3, maxDailyLossPct: 3.0, useDdThrottle: true },
+  fixed0: { id: 5, label: 'Fixed-Base (0%)', fileTag: 'Fixed0', reinvestPct: 0.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxPerCurrencySlots: 3, maxDailyLossPct: 3.0, useDdThrottle: true },
 };
 
-const VERSION_ORDER = ['v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0', 'v7.0', 'v6.0'];
-const TIER_SELECT_ORDER = ['turboV8', 'optimum', 'vault20', 'half50', 'ecn100Lot', 'full100', 'fixed0'];
+const VERSION_ORDER = ['v12.0', 'v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0', 'v7.0', 'v6.0'];
+const TIER_SELECT_ORDER = ['optimum', 'propSafe', 'turboV8', 'vault20', 'half50', 'ecn100Lot', 'full100', 'fixed0'];
 
 const MODE_NAMES = [
   'CalmSnap',
@@ -37,11 +62,11 @@ const state = {
   report: null,
   manifest: null,
   versionsData: null,
-  selectedVersionId: 'v11.1',
-  versionFilesOpen: false,
+  selectedVersionId: 'v12.0',
+  versionFilesOpen: true,
   selectedSym: '__PORTFOLIO__',
-  selectedTier: 'turboV8',
-  dlTier: 'turboV8',
+  selectedTier: 'optimum',
+  dlTier: 'optimum',
   simUnit: 'USC',
   chartMode: 'eq',
   labChartMode: 'eq',
@@ -50,7 +75,7 @@ const state = {
   lastLabResult: null,
   lastOptResult: null,
   lastSimResult: null,
-  presetsCache: { accountPresets: [], masterTiers: [], symbolPresets: [] },
+  presetsCache: { accountPresets: [], masterTiers: [], universalPresets: [], brokerPresets: [], symbolPresets: [] },
   labRunning: false,
   labPending: false,
   labTimer: null,
@@ -452,15 +477,35 @@ function setSelectedOverviewTier(tierKey) {
   renderOverview();
 }
 
+function syncTierMetaFromReport() {
+  const pf = state.report?.portfolio;
+  if (!pf) return;
+  const defReinv = Number(pf.reinvestPct ?? 65);
+  const defSlots = Number(pf.maxAccountSlots ?? 8);
+  const defCcy = Number(pf.maxPerCurrencySlots ?? 3);
+  const defDl = Number(pf.maxDailyLossPct ?? 3.0);
+  TIER_META.optimum.reinvestPct = defReinv;
+  TIER_META.optimum.maxAccountSlots = defSlots;
+  TIER_META.optimum.maxPerCurrencySlots = defCcy;
+  TIER_META.optimum.maxDailyLossPct = defDl;
+  for (const k of ['full100', 'ecn100Lot', 'half50', 'vault20', 'fixed0']) {
+    TIER_META[k].maxAccountSlots = defSlots;
+    TIER_META[k].maxPerCurrencySlots = defCcy;
+    TIER_META[k].maxDailyLossPct = defDl;
+  }
+}
+
 function renderOverview() {
   const rep = state.report;
   if (!rep) return;
 
   const pf = rep.portfolio;
   const tier = getActivePortfolioTier() || pf;
-  const tierMeta = TIER_META[state.selectedTier] || TIER_META.turboV8;
-  const tierLabel = tier.label || tierMeta.label || 'v8-Turbo Compound (100% • 1.85x Risk • +3,408%/d)';
+  const tierMeta = TIER_META[state.selectedTier] || TIER_META.optimum;
+  const tierLabel = tier.label || tierMeta.label || 'True Daily Low-DD Vault';
   const effSlots = tier.maxAccountSlots ?? tierMeta.maxAccountSlots ?? pf.maxAccountSlots ?? 8;
+  const effCcy = tier.maxPerCurrencySlots ?? tierMeta.maxPerCurrencySlots ?? pf.maxPerCurrencySlots ?? 3;
+  const commUsd = Number(tier.commissionPerLotUsd ?? pf.commissionPerLotUsd ?? 7.0);
 
   for (const b of $$('[data-tier-key]')) {
     b.setAttribute('aria-pressed', String(b.dataset.tierKey === state.selectedTier));
@@ -468,103 +513,160 @@ function renderOverview() {
   for (const b of $$('[data-activate-tier]')) {
     b.setAttribute('aria-pressed', String(b.dataset.activateTier === state.selectedTier));
   }
-  const spTurbo = $('#spotlight-turbo');
-  if (spTurbo) spTurbo.classList.toggle('active', state.selectedTier === 'turboV8');
   const spVault = $('#spotlight-vault');
   if (spVault) spVault.classList.toggle('active', state.selectedTier === 'optimum');
+  const spProp = $('#spotlight-prop');
+  if (spProp) spProp.classList.toggle('active', state.selectedTier === 'propSafe');
+  const spTurbo = $('#spotlight-turbo');
+  if (spTurbo) spTurbo.classList.toggle('active', state.selectedTier === 'turboV8');
 
-  // Hydrate Dual-Engine Profit Bridge card from live report tiers
+  // Hydrate 3-Engine True Daily Low-DD / Prop-Safe / v8-Turbo Spotlight Bridge
   const sigPill = $('#bridge-signal-pill');
   if (sigPill) {
-    sigPill.textContent = `Same Signals • ${fmtSigned(pf.netPips ?? 22586.1, 'p', 1)} • ${Number(pf.winRate ?? 55.88).toFixed(2)}% WR • PF ${Number(pf.profitFactor ?? 1.23).toFixed(2)}`;
+    sigPill.textContent = `Net of $${commUsd.toFixed(2)}/Lot • ${fmtSigned(pf.netPips ?? 0, 'p', 1)} • ${Number(pf.winRate ?? 0).toFixed(2)}% WR • PF ${Number(pf.profitFactor ?? 0).toFixed(2)}`;
+  }
+  const tVault = (pf.tiers && pf.tiers.optimum) || pf;
+  if (tVault) {
+    const elVd = $('#bridge-vault-geod');
+    if (elVd) elVd.textContent = `${fmtSigned(tVault.geoDailyReturnPct ?? 0, '%/d', 3)} (Arith ${fmtPctLarge(tVault.avgDailyProfitPct ?? 0, 2)}/d)`;
+    const elVeq = $('#bridge-vault-eq');
+    if (elVeq) elVeq.textContent = `$10k → ${fmtCompactMoney(tVault.finalBalance)}`;
+    const elVdd = $('#bridge-vault-dd');
+    if (elVdd) elVdd.textContent = `${Number(tVault.maxDdPct).toFixed(2)}% (Calmar ${Number(tVault.calmarRatio ?? 0).toFixed(2)})`;
+    const elVgr = $('#bridge-vault-green');
+    if (elVgr) elVgr.textContent = `${Number(tVault.profitableActiveDaysPct ?? 0).toFixed(1)}% D / ${Number(tVault.profitableMonthsPct ?? 0).toFixed(1)}% Mo`;
+  }
+  const tProp = pf.tiers && pf.tiers.propSafe;
+  if (tProp) {
+    const elPd = $('#bridge-prop-geod');
+    if (elPd) elPd.textContent = `${fmtSigned(tProp.geoDailyReturnPct ?? 0, '%/d', 3)} (CAGR ${fmtSigned(tProp.cagrPct ?? 0, '%', 1)})`;
+    const elPeq = $('#bridge-prop-eq');
+    if (elPeq) elPeq.textContent = `$10k → ${fmtCompactMoney(tProp.finalBalance)}`;
+    const elPdd = $('#bridge-prop-dd');
+    if (elPdd) elPdd.textContent = `${Number(tProp.maxDdPct).toFixed(2)}% (<10% Prop)`;
+    const elPw = $('#bridge-prop-worst');
+    if (elPw) elPw.textContent = `${fmtSigned(tProp.worstDayPct ?? 0, '%', 2)} / ${Number(tProp.calmarRatio ?? 0).toFixed(2)}`;
   }
   const tTurbo = pf.tiers && pf.tiers.turboV8;
   if (tTurbo) {
     const elTd = $('#bridge-turbo-daily');
-    if (elTd) elTd.textContent = `${fmtPctLarge(tTurbo.avgDailyProfitPct, 2)}/day`;
+    if (elTd) elTd.textContent = `${fmtSigned(tTurbo.geoDailyReturnPct ?? 0, '%/d', 3)} (Arith ${fmtPctLarge(tTurbo.avgDailyProfitPct ?? 0, 1)}/d)`;
     const elTeq = $('#bridge-turbo-eq');
     if (elTeq) elTeq.textContent = `$10k → ${fmtCompactMoney(tTurbo.finalBalance)}`;
     const elTdd = $('#bridge-turbo-dd');
-    if (elTdd) elTdd.textContent = `${Number(tTurbo.maxDdPct).toFixed(2)}% (vs 77.76% v8.0)`;
+    if (elTdd) elTdd.textContent = `${Number(tTurbo.maxDdPct).toFixed(2)}% (Worst ${fmtSigned(tTurbo.worstDayPct ?? 0, '%', 1)})`;
     const elToos = $('#bridge-turbo-oos');
-    if (elToos && tTurbo.oos2026) {
-      elToos.textContent = `${fmtSigned(tTurbo.oos2026.returnPct, '%', 1)} (vs -7.48% v8.0)`;
+    if (elToos && tTurbo.oos2025 && tTurbo.oos2026) {
+      elToos.textContent = `${fmtPctLarge(tTurbo.oos2025.returnPct, 1)} / ${fmtPctLarge(tTurbo.oos2026.returnPct, 1)}`;
     }
   }
-  const tVault = (pf.tiers && pf.tiers.optimum) || pf;
-  if (tVault) {
-    const elVd = $('#bridge-vault-daily');
-    if (elVd) elVd.textContent = `${fmtPctLarge(tVault.avgDailyProfitPct, 2)}/day`;
-    const elVeq = $('#bridge-vault-eq');
-    if (elVeq) elVeq.textContent = `$10k → ${fmtCompactMoney(tVault.finalBalance)}`;
-    const elVdd = $('#bridge-vault-dd');
-    if (elVdd) elVdd.textContent = `${Number(tVault.maxDdPct).toFixed(2)}% (<20% Cap)`;
-    const elVoos = $('#bridge-vault-oos');
-    if (elVoos && tVault.oos2025 && tVault.oos2026) {
-      elVoos.textContent = `${fmtSigned(tVault.oosReturnPct, '%', 1)} (${fmtSigned(tVault.oos2025.returnPct, '%', 1)} / ${fmtSigned(tVault.oos2026.returnPct, '%', 1)})`;
-    }
+  const formulaEl = $('#profit-bridge-formula');
+  if (formulaEl && tVault && tProp) {
+    formulaEl.innerHTML =
+      `<strong>True Daily Gain vs Arithmetic Avg (Net of $${commUsd.toFixed(2)}/Lot):</strong> ` +
+      `True Daily Compounded Gain = <code>(Final/Start)^(1/${pf.tradingDays || 1298}) - 1</code>. ` +
+      `<strong>Tier 6 Flagship</strong> compounds <code>${fmtSigned(tVault.geoDailyReturnPct ?? 0, '%/d', 4)}</code> (<code>${fmtPctLarge(tVault.cagrPct ?? 0, 1)}</code> CAGR, MaxDD <code>${Number(tVault.maxDdPct).toFixed(2)}%</code>, <code>${Number(tVault.maxPerCurrencySlots ?? 3)}/ccy</code> cap, DD Throttle ON) | ` +
+      `<strong>Tier 8 Prop-Safe</strong> caps MaxDD at <code>${Number(tProp.maxDdPct).toFixed(2)}%</code> &amp; worst day at <code>${fmtSigned(tProp.worstDayPct ?? 0, '%', 2)}</code> | ` +
+      `Total <code>$${commUsd.toFixed(2)}/lot</code> ECN commission already deducted: <code>${fmtCompactMoney(tier.totalCommissionUsd ?? pf.totalCommissionUsd ?? 0)}</code> across <code>${Number(tier.totalLotsTraded ?? pf.totalLotsTraded ?? 0).toLocaleString()}</code> lots.`;
   }
 
-  const pfDailyEl = $('#pf-daily');
-  pfDailyEl.textContent = `${fmtPctLarge(tier.avgDailyProfitPct ?? 0, 2)}/d`;
-  pfDailyEl.className = `kpi-value ${(tier.avgDailyProfitPct ?? 0) >= 0.5 ? 'text-pos' : 'text-neg'}`;
-  $('#pf-daily-note').textContent = `${tierLabel} • ${fmtCompactMoney(tier.avgDailyProfitDollars ?? 0)}/d • Geo ${fmtSigned(tier.geoDailyReturnPct ?? 0, '%', 3)}/d`;
+  // 6 Main Portfolio KPIs
+  const pfGeoEl = $('#pf-geod');
+  if (pfGeoEl) {
+    pfGeoEl.textContent = `${fmtSigned(tier.geoDailyReturnPct ?? 0, '%/d', 4)}`;
+    pfGeoEl.className = `kpi-value ${(tier.geoDailyReturnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  }
+  const pfGeoNote = $('#pf-geod-note');
+  if (pfGeoNote) {
+    pfGeoNote.textContent = `Mean Active ${fmtSigned(tier.meanActiveDayPct ?? 0, '%', 3)} • Arith ${fmtPctLarge(tier.avgDailyProfitPct ?? 0, 2)}/d • CAGR ${fmtSigned(tier.cagrPct ?? 0, '%', 1)}`;
+  }
 
   const pfRetEl = $('#pf-ret');
-  pfRetEl.textContent = fmtPctLarge(tier.netReturnPct ?? tier.returnPct ?? 0, 1);
-  pfRetEl.className = `kpi-value ${(tier.netReturnPct ?? tier.returnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
-  $('#pf-eq').textContent = fmtCompactMoney(tier.finalBalance ?? 0);
+  if (pfRetEl) {
+    pfRetEl.textContent = fmtPctLarge(tier.netReturnPct ?? tier.returnPct ?? 0, 1);
+    pfRetEl.className = `kpi-value ${(tier.netReturnPct ?? tier.returnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  }
+  if ($('#pf-eq')) $('#pf-eq').textContent = fmtCompactMoney(tier.finalBalance ?? 0);
+
+  if ($('#pf-dd')) {
+    $('#pf-dd').textContent = `${Number(tier.maxDdPct ?? 0).toFixed(2)}%`;
+    $('#pf-dd').className = `kpi-value ${Number(tier.maxDdPct ?? 0) <= 15 ? 'text-pos' : ''}`;
+  }
+  if ($('#pf-worst-calmar')) {
+    $('#pf-worst-calmar').textContent = `Worst Day ${fmtSigned(tier.worstDayPct ?? 0, '%', 2)} • Calmar ${Number(tier.calmarRatio ?? 0).toFixed(2)} • ${effSlots} slots / ${effCcy} ccy`;
+  }
+
+  if ($('#pf-green')) {
+    $('#pf-green').textContent = `${Number(tier.profitableActiveDaysPct ?? 0).toFixed(1)}% / ${Number(tier.profitableMonthsPct ?? 0).toFixed(1)}%`;
+  }
+  if ($('#pf-green-note')) {
+    $('#pf-green-note').textContent = `${tier.profitableMonths ?? '—'}/${tier.totalMonths ?? 60} Green Months • Net ${fmtSigned(tier.netPips ?? pf.netPips, 'p', 0)}`;
+  }
 
   const pfOosEl = $('#pf-oos');
-  pfOosEl.textContent = fmtPctLarge(tier.oosReturnPct ?? 0, 1);
-  pfOosEl.className = `kpi-value ${(tier.oosReturnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  if (pfOosEl) {
+    pfOosEl.textContent = fmtPctLarge(tier.oosReturnPct ?? 0, 1);
+    pfOosEl.className = `kpi-value ${(tier.oosReturnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  }
   const o25 = tier.oos2025 ? `25:${fmtPctLarge(tier.oos2025.returnPct, 1)}` : '';
   const o26 = tier.oos2026 ? `26:${fmtPctLarge(tier.oos2026.returnPct, 1)}` : '';
-  $('#pf-oos-note').textContent = `${fmtSigned(tier.oosNetPips ?? ((tier.oos2025?.netPips || 0) + (tier.oos2026?.netPips || 0)), 'p', 0)} / ${(tier.oosTrades ?? ((tier.oos2025?.trades || 0) + (tier.oos2026?.trades || 0))).toLocaleString()}t (${o25}, ${o26})`;
+  if ($('#pf-oos-note')) {
+    $('#pf-oos-note').textContent = `${fmtSigned(tier.oosNetPips ?? ((tier.oos2025?.netPips || 0) + (tier.oos2026?.netPips || 0)), 'p', 0)} / ${(tier.oosTrades ?? ((tier.oos2025?.trades || 0) + (tier.oos2026?.trades || 0))).toLocaleString()}t (${o25}, ${o26})`;
+  }
 
-  $('#pf-pf').textContent = Number(tier.profitFactor ?? pf.profitFactor).toFixed(2);
-  $('#pf-wr').textContent = `${Number(tier.winRate ?? pf.winRate).toFixed(1)}%`;
-  $('#pf-trades').textContent = `${Number(tier.trades ?? pf.trades).toLocaleString()} (${Number(tier.tradesPerDay ?? pf.tradesPerDay ?? 0).toFixed(2)}/d)`;
-  $('#pf-dd').textContent = `${Number(tier.maxDdPct ?? 0).toFixed(2)}%`;
-  const pfPipsEl = $('#pf-pips');
-  pfPipsEl.textContent = `Net: ${fmtSigned(tier.netPips ?? pf.netPips, 'p', 0)} • ${effSlots} acct slots`;
-  pfPipsEl.className = `kpi-note ${(tier.netPips ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  if ($('#pf-pf')) $('#pf-pf').textContent = Number(tier.profitFactor ?? pf.profitFactor).toFixed(2);
+  if ($('#pf-wr')) $('#pf-wr').textContent = `${Number(tier.winRate ?? pf.winRate).toFixed(1)}%`;
+  if ($('#pf-trades')) $('#pf-trades').textContent = `${Number(tier.trades ?? pf.trades).toLocaleString()} (${Number(tier.tradesPerDay ?? pf.tradesPerDay ?? 0).toFixed(1)}/d)`;
+  if ($('#pf-comm')) $('#pf-comm').textContent = fmtCompactMoney(tier.totalCommissionUsd ?? pf.totalCommissionUsd ?? 0);
+
+  // $7/Lot Commission Rules + Broker Time + Universal Symbols Callout
+  const commNote = $('#commission-rules-note');
+  if (commNote) {
+    const cm = rep.commissionModel || {};
+    const rc = rep.riskCalibration || {};
+    commNote.textContent =
+      ` Rule 1 (Exact -1.00R Sizing): lots = riskMoney / (slLossPerLot + $${Number(cm.commissionPerLotUsd ?? 7).toFixed(2)}) — auto-scales to 7.0 USC/Cent lot on Cent accounts. ` +
+      `Rule 2 (Comm-Aware BE/Trail): Break-Even & Trailing SL floors automatically add $7/lot commission pips (0.55p–1.01p) so locked exits always close net-positive. ` +
+      `Rule 3 (22% Edge Guard): skips any entry where (rawSpread + commission) > ${cm.maxCostPctOfTp ?? 22}% of effective TP. ` +
+      `Rule 4 (Broker Time & Universal): Auto-GMT live + Tester US Auto-DST + MT5 SymbolInfoSessionTrade + ${cm.rolloverBlackoutUtc || '21:55-22:05 UTC (23:55-00:05 GMT+2)'} rollover pause + Currency Cap (${rc.maxPerCurrencySlots ?? 3}/ccy) + DD Throttle (3%/5%/8% DD) + Universal auto-symbol resolution across all 57 .set files.`;
+  }
 
   // Headline badge & dynamic page title
   const syms = Object.keys(rep.symbols || {});
   const fullPos = syms.filter((s) => rep.symbols[s].full.netPips > 0).length;
   const oosPos = syms.filter((s) => rep.symbols[s].outOfSample.netPips > 0).length;
-  const verLabel = rep.version || '11.1';
+  const verLabel = rep.version || '12.0';
   const hb = $('#headline-badge');
   if (hb) {
-    hb.textContent = `${fullPos}/${syms.length} 5Y Profitable (${oosPos}/${syms.length} OOS) • 14 Distinct TP/SL + Nearest-TP • ${fmtPctLarge(tier.avgDailyProfitPct ?? pf.avgDailyProfitPct ?? 0, 2)}/d (${Number(tier.maxDdPct ?? pf.maxDdPct ?? 0).toFixed(2)}% DD)`;
+    hb.textContent = `${fullPos}/${syms.length} 5Y Profitable (${oosPos}/${syms.length} OOS) • Net of $${commUsd.toFixed(0)}/Lot • True Daily ${fmtSigned(tier.geoDailyReturnPct ?? 0, '%/d', 3)} (${Number(tier.maxDdPct ?? 0).toFixed(2)}% DD)`;
   }
-  document.title = `Apex MTF Scalper v${verLabel} — ${fullPos}/${syms.length} 5Y Profitable Quantitative Terminal & ZIP Version Hub`;
+  document.title = `Apex MTF Scalper v${verLabel} — ${fullPos}/${syms.length} 5Y Profitable • $7/Lot ECN • True Daily Low-DD & 57 .set Hub`;
 
-  // 7 Shared-Signal Risk Tiers Callout
+  // 8 Shared-Signal Risk Tiers Callout
   const compNote = $('#compounding-note');
   if (compNote && pf.tiers) {
-    const tTurbo7 = pf.tiers.turboV8;
     const tOpt = pf.tiers.optimum || pf;
+    const tPr = pf.tiers.propSafe;
+    const tTurbo7 = pf.tiers.turboV8;
     const t1 = pf.tiers.full100 || pf;
     const t2 = pf.tiers.ecn100Lot;
     const t3 = pf.tiers.half50;
     const t4 = pf.tiers.vault20;
     const t5 = pf.tiers.fixed0;
-    const turboLead = tTurbo7
-      ? ` Tier 7 v8-Turbo (100% Compound, 1.85× Risk = ~1.48%/slot, 10 slots) grows $10,000 → ${fmtCompactMoney(tTurbo7.finalBalance)} (${fmtPctLarge(tTurbo7.avgDailyProfitPct, 2)}/day, ${tTurbo7.maxDdPct.toFixed(2)}% MaxDD, OOS 2026 ${fmtSigned(tTurbo7.oos2026?.returnPct ?? 43.0, '%', 1)} — surpassing v8.0's +2,588.72%/d with lower DD).`
-      : '';
-    compNote.textContent =
-      `${turboLead} Tier 6 Optimum Vault (35% Reinvest, 65% Locked, 0.80%/slot, 8 slots) grows $10,000 → ${fmtCompactMoney(tOpt.finalBalance)} (${fmtPctLarge(tOpt.avgDailyProfitPct, 2)}/day, ${tOpt.maxDdPct.toFixed(2)}% MaxDD, +${tOpt.oosReturnPct.toFixed(1)}% OOS 2025–26). ` +
-      `Companion tiers on the same ${pf.tradingDays || 1298} weekdays: ` +
-      `Profit-Vault 20% → ${fmtCompactMoney(t4.finalBalance)} (${fmtPctLarge(t4.avgDailyProfitPct, 2)}/d, DD ${t4.maxDdPct.toFixed(2)}%) | ` +
-      `Half-Kelly 50% → ${fmtCompactMoney(t3.finalBalance)} (${fmtPctLarge(t3.avgDailyProfitPct, 2)}/d, DD ${t3.maxDdPct.toFixed(2)}%) | ` +
-      `ECN 100-Lot Cap ($20k/tr) → ${fmtCompactMoney(t2.finalBalance)} (${fmtPctLarge(t2.avgDailyProfitPct, 2)}/d, DD ${t2.maxDdPct.toFixed(2)}%) | ` +
-      `Full Compound 100% (1.0×) → ${fmtCompactMoney(t1.finalBalance)} (${fmtPctLarge(t1.avgDailyProfitPct, 2)}/d, DD ${t1.maxDdPct.toFixed(2)}%) | ` +
-      `Fixed-Base 0% → ${fmtCompactMoney(t5.finalBalance)} (${fmtPctLarge(t5.avgDailyProfitPct, 2)}/d, DD ${t5.maxDdPct.toFixed(2)}%).`;
+    const parts = [
+      ` Tier 6 Flagship Low-DD Vault (${Number(tOpt.reinvestPct ?? 65).toFixed(0)}% Reinvest, ${tOpt.maxPerCurrencySlots ?? 3}/ccy, DD Throttle) → ${fmtCompactMoney(tOpt.finalBalance)} (Geo ${fmtSigned(tOpt.geoDailyReturnPct ?? 0, '%/d', 3)}, MaxDD ${tOpt.maxDdPct.toFixed(2)}%, Calmar ${Number(tOpt.calmarRatio ?? 0).toFixed(2)}).`,
+    ];
+    if (tPr) parts.push(`Tier 8 Prop-Safe (0.55×, 6 slots, 2/ccy) → ${fmtCompactMoney(tPr.finalBalance)} (Geo ${fmtSigned(tPr.geoDailyReturnPct ?? 0, '%/d', 3)}, MaxDD ${tPr.maxDdPct.toFixed(2)}%, WorstDay ${fmtSigned(tPr.worstDayPct ?? 0, '%', 2)}).`);
+    if (tTurbo7) parts.push(`Tier 7 v8-Turbo (100%, 1.85×, 10 slots) → ${fmtCompactMoney(tTurbo7.finalBalance)} (Geo ${fmtSigned(tTurbo7.geoDailyReturnPct ?? 0, '%/d', 3)}, Arith ${fmtPctLarge(tTurbo7.avgDailyProfitPct, 1)}/d, MaxDD ${tTurbo7.maxDdPct.toFixed(2)}%).`);
+    if (t4) parts.push(`Profit-Vault 20% → ${fmtCompactMoney(t4.finalBalance)} (DD ${t4.maxDdPct.toFixed(2)}%).`);
+    if (t3) parts.push(`Half-Kelly 50% → ${fmtCompactMoney(t3.finalBalance)} (DD ${t3.maxDdPct.toFixed(2)}%).`);
+    if (t2) parts.push(`ECN 100-Lot Cap → ${fmtCompactMoney(t2.finalBalance)} (DD ${t2.maxDdPct.toFixed(2)}%).`);
+    if (t1) parts.push(`Full 100% → ${fmtCompactMoney(t1.finalBalance)} (DD ${t1.maxDdPct.toFixed(2)}%).`);
+    if (t5) parts.push(`Fixed-Base 0% → ${fmtCompactMoney(t5.finalBalance)} (DD ${t5.maxDdPct.toFixed(2)}%).`);
+    compNote.textContent = parts.join(' ');
   }
 
-  // Cards: Portfolio card first, then all 14 symbols with distinct per-pair TP/SL
+  // Cards: Portfolio card first, then all 14 symbols with distinct per-pair TP/SL & $7/lot comm pips
   const cardsWrap = $('#pair-cards');
   cardsWrap.innerHTML = '';
 
@@ -578,12 +680,12 @@ function renderOverview() {
       <span class="pill pill-pos">PF ${Number(tier.profitFactor ?? pf.profitFactor).toFixed(2)}</span>
     </div>
     <div class="pair-metrics">
-      <div><span>Net Pips</span><strong class="text-pos">${fmtSigned(tier.netPips ?? pf.netPips, 'p', 0)}</strong></div>
+      <div><span>True Daily</span><strong class="${(tier.geoDailyReturnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(tier.geoDailyReturnPct ?? 0, '%', 3)}</strong></div>
       <div><span>Final ($)</span><strong>${fmtCompactMoney(tier.finalBalance)}</strong></div>
       <div><span>Max DD</span><strong>${Number(tier.maxDdPct).toFixed(1)}%</strong></div>
     </div>
     <div class="pair-split">
-      <span class="${tier.oos2025.returnPct >= 0 ? 'text-pos' : 'text-neg'}">2025: ${fmtPctLarge(tier.oos2025.returnPct, 0)}</span>
+      <span class="${tier.oos2025.returnPct >= 0 ? 'text-pos' : 'text-neg'}">2025: ${fmtPctLarge(tier.oos2025.returnPct, 1)}</span>
       <span class="${tier.oos2026.returnPct >= 0 ? 'text-pos' : 'text-neg'}">2026: ${fmtPctLarge(tier.oos2026.returnPct, 1)}</span>
     </div>
   `;
@@ -599,19 +701,20 @@ function renderOverview() {
     const f = info.full;
     const is = info.inSample;
     const oos = info.outOfSample;
+    const commP = info.commissionPipsAt7Usd !== undefined ? ` • $7=${Number(info.commissionPipsAt7Usd).toFixed(2)}p` : '';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `pair-card${state.selectedSym === sym ? ' active' : ''}`;
     btn.setAttribute('aria-pressed', String(state.selectedSym === sym));
     btn.innerHTML = `
       <div class="pair-top">
-        <span class="pair-sym">${sym} <small class="mono" style="font-weight:500;opacity:0.84;font-size:0.72rem;">${info.preset.tpPips}/${info.preset.slPips}p</small></span>
+        <span class="pair-sym">${sym} <small class="mono" style="font-weight:500;opacity:0.84;font-size:0.70rem;">${info.preset.tpPips}/${info.preset.slPips}p${commP}</small></span>
         <span class="pill ${f.netPips >= 0 ? 'pill-pos' : 'pill-neg'}">${f.netPips >= 0 ? '▲' : '▼'} PF ${f.profitFactor.toFixed(2)}</span>
       </div>
       <div class="pair-metrics">
         <div><span>Net Pips</span><strong class="${f.netPips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(f.netPips, 'p', 0)}</strong></div>
         <div><span>Trades</span><strong>${f.trades.toLocaleString()} (${(f.tradesPerDay ?? 0).toFixed(2)}/d)</strong></div>
-        <div><span>Risk</span><strong>${Number(info.preset.riskPct).toFixed(2)}%</strong></div>
+        <div><span>Max DD</span><strong>${Number(f.maxDdPct ?? 0).toFixed(1)}%</strong></div>
       </div>
       <div class="pair-split">
         <span class="${is.netPips >= 0 ? 'text-pos' : 'text-neg'}">IS: ${fmtSigned(is.netPips, 'p', 0)}</span>
@@ -635,8 +738,8 @@ function renderOverview() {
     const xTp001 = (Number(xau.preset.tpPips) * 0.01).toFixed(2);
     const xSl001 = (Number(xau.preset.slPips) * 0.01).toFixed(2);
     $('#gold-pip-note').textContent =
-      ` On $0.10/pip (IS-optimal ${xau.preset.tpPips}p TP = $${xTpUsd} / ${xau.preset.slPips}p SL = $${xSlUsd} + Nearest-TP ${xau.full.nearestTpSnaps || 0} snaps, adaptive ${xau.preset.maxAtrM3Bps || 0} bps ATR gate), XAUUSD achieved ${xau.full.trades} trades (${(xau.full.tradesPerDay ?? 0).toFixed(2)}/d, ${xau.full.activeHours ?? 0}/24h UTC, OOS 2025–26: ${xau.outOfSample.trades}t / ${fmtSigned(xau.outOfSample.netPips, 'p', 0)}), WR ${xau.full.winRate}%, PF ${xau.full.profitFactor}, Net ${fmtSigned(xau.full.netPips, 'p', 0)}. ` +
-      `On $0.01/pip (TP $${xTp001} / SL $${xSl001}), realistic ECN spread+slip ($${a.roundTripCostDollars.toFixed(2)}) consumes ${a.costToTpPct}% of TP, yielding ${a.metrics.trades} trades (${fmtSigned(a.metrics.netPips, 'p', 0)}). Always run Gold with GOLD_PIP_010.`;
+      ` On $0.10/pip net of $7/lot (${xau.preset.tpPips}p TP = $${xTpUsd} / ${xau.preset.slPips}p SL = $${xSlUsd} + Nearest-TP ${xau.full.nearestTpSnaps || 0} snaps, adaptive ${xau.preset.maxAtrM3Bps || 0} bps ATR gate), XAUUSD achieved ${xau.full.trades} trades (${(xau.full.tradesPerDay ?? 0).toFixed(2)}/d, ${xau.full.activeHours ?? 0}/24h UTC, OOS 2025–26: ${xau.outOfSample.trades}t / ${fmtSigned(xau.outOfSample.netPips, 'p', 0)}), WR ${xau.full.winRate}%, PF ${xau.full.profitFactor}, Net ${fmtSigned(xau.full.netPips, 'p', 0)}. ` +
+      `On $0.01/pip (TP $${xTp001} / SL $${xSl001}), Raw spread + slip + $7/lot ($${a.roundTripCostDollars.toFixed(2)}) consumes ${a.costToTpPct}% of TP (which v12 Rule 3's 22% Cost-to-TP Guard blocks automatically!), yielding ${a.metrics.trades} trades (${fmtSigned(a.metrics.netPips, 'p', 0)}) when unguarded. Always run Gold with GOLD_PIP_010.`;
   }
 
   renderStartingAccounts();
@@ -649,9 +752,12 @@ function renderStartingAccounts() {
   const tb = $('#starting-accounts-tbody');
   const accts = state.report?.portfolio?.startingAccounts;
   if (!tb || !accts) return;
-  const baseOrder = ['10k_cent', '20k_cent', '35k_cent', '50k_cent', '50k_std'];
-  const extraKeys = Object.keys(accts).filter((k) => !baseOrder.includes(k));
-  const order = [...baseOrder, ...extraKeys];
+  const preferredOrder = [
+    '10k_cent', '10k_cent_prop', '10k_cent_turbo', '20k_cent', '35k_cent', '50k_cent', '100k_cent',
+    '500_std', '1k_std', '5k_std', '10k_std', '25k_std_prop', '50k_std', '100k_std_prop',
+  ];
+  const extraKeys = Object.keys(accts).filter((k) => !preferredOrder.includes(k));
+  const order = [...preferredOrder, ...extraKeys];
   tb.innerHTML = order.map((k) => {
     const a = accts[k];
     if (!a) return '';
@@ -660,20 +766,28 @@ function renderStartingAccounts() {
       ? `${Number(a.initialUnits).toLocaleString('en-US')} USC ($${Number(a.initialUsd).toLocaleString('en-US')})`
       : `$${Number(a.initialUsd).toLocaleString('en-US')} USD`;
     const finalTxt = isCent
-      ? `${Math.round(a.finalUnits).toLocaleString('en-US')} USC`
-      : fmtCompactMoney(a.finalUsd);
-    const usdEqTxt = `${a.finalUsd >= 1e6 ? fmtCompactMoney(a.finalUsd) : `$${Number(a.finalUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} (${fmtPctLarge(a.netReturnPct, 1)})`;
-    const dailyUsdTxt = a.avgDailyProfitUsd >= 1e4 ? fmtCompactMoney(a.avgDailyProfitUsd) : `+$${Number(a.avgDailyProfitUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    const dailyTxt = `${fmtPctLarge(a.avgDailyProfitPct, 2)}/d (${dailyUsdTxt}/d)`;
+      ? `${Math.round(a.finalUnits).toLocaleString('en-US')} USC (${fmtCompactMoney(a.finalUsd)})`
+      : `${fmtCompactMoney(a.finalUsd)} (${fmtPctLarge(a.netReturnPct, 1)})`;
+    const geoTxt = a.geoDailyReturnPct !== undefined
+      ? `<strong>${fmtSigned(a.geoDailyReturnPct, '%/d', 3)}</strong> <small style="opacity:0.78;">(${fmtPctLarge(a.avgDailyProfitPct, 2)}/d)</small>`
+      : `${fmtPctLarge(a.avgDailyProfitPct, 2)}/d`;
+    const ddTxt = `<strong>${Number(a.maxDdPct).toFixed(2)}%</strong>` +
+      (a.worstDayPct !== undefined ? ` <small style="opacity:0.78;">(${fmtSigned(a.worstDayPct, '%', 1)})</small>` : '');
+    const greenTxt = a.profitableActiveDaysPct !== undefined
+      ? `${Number(a.profitableActiveDaysPct).toFixed(1)}% / ${Number(a.profitableMonthsPct ?? 0).toFixed(0)}%`
+      : '—';
+    const commTxt = a.totalCommissionUsd !== undefined ? fmtCompactMoney(a.totalCommissionUsd) : '—';
     const href = `/api/preset/${encodeURIComponent(a.presetFile)}`;
+    const btnCls = a.tierMode === 'propSafe' ? 'btn btn-sm' : a.tierMode === 'turboV8' ? 'btn btn-sm btn-gold' : 'btn btn-sm btn-primary';
     return `<tr>
       <td><strong>${escapeHtml(a.label)}</strong></td>
       <td class="mono">${startTxt}</td>
       <td class="mono text-pos"><strong>${finalTxt}</strong></td>
-      <td class="mono text-pos">${usdEqTxt}</td>
-      <td class="mono text-pos">${dailyTxt}</td>
-      <td class="mono">${Number(a.maxDdPct).toFixed(2)}%</td>
-      <td><a class="btn btn-sm btn-primary" href="${href}" download="${escapeHtml(a.presetFile)}"><span class="mono">${escapeHtml(a.presetFile)}</span> &darr;</a></td>
+      <td class="mono text-pos">${geoTxt}</td>
+      <td class="mono ${Number(a.maxDdPct) <= 10.0 ? 'text-pos' : ''}">${ddTxt}</td>
+      <td class="mono">${greenTxt}</td>
+      <td class="mono">${commTxt}</td>
+      <td><a class="${btnCls}" href="${href}" download="${escapeHtml(a.presetFile)}"><span class="mono">${escapeHtml(a.presetFile)}</span> &darr;</a></td>
     </tr>`;
   }).join('');
 }
@@ -682,9 +796,12 @@ function renderVersionHistory() {
   const tb = $('#version-history-tbody');
   if (!tb || !state.report) return;
   const rows = state.report.versionHistory || [];
-  const activeVer = `v${state.report.version || '11.1'}`;
+  const activeVer = `v${state.report.version || '12.0'}`;
   tb.innerHTML = rows.map((r) => {
     const isCur = r.version === activeVer;
+    const dailyCell = r.geoDailyReturnPct !== undefined
+      ? `<strong>${fmtSigned(r.geoDailyReturnPct, '%/d', 3)}</strong> <small style="opacity:0.78;">(${fmtPctLarge(r.avgDailyProfitPct, 2)}/d)</small>`
+      : `${fmtPctLarge(r.avgDailyProfitPct, 2)}/d`;
     return `<tr style="${isCur ? 'background:var(--accent-soft);font-weight:600;' : ''}">
       <td class="mono"><strong>${escapeHtml(r.version)}</strong></td>
       <td>${escapeHtml(r.sizing)}</td>
@@ -693,7 +810,7 @@ function renderVersionHistory() {
       <td class="mono">${Number(r.trades).toLocaleString()}</td>
       <td class="mono">${Number(r.winRate).toFixed(2)}% / ${Number(r.profitFactor).toFixed(2)}</td>
       <td class="mono text-pos">${fmtSigned(r.netPips, 'p', 1)}</td>
-      <td class="mono text-pos">${fmtPctLarge(r.avgDailyProfitPct, 2)}/d</td>
+      <td class="mono text-pos">${dailyCell}</td>
       <td class="mono">${Number(r.maxDdPct).toFixed(2)}%</td>
       <td class="mono"><span class="${r.oos2025ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(r.oos2025ReturnPct, 1)}</span> / <span class="${r.oos2026ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(r.oos2026ReturnPct, 1)}</span></td>
       <td style="white-space:normal;min-inline-size:210px;">${escapeHtml(r.keyUpgrade)}</td>
@@ -709,8 +826,8 @@ function renderExitAnatomy(scopeLabel, tp, trail, be, sl, total, avgHoldMins, ma
   const slPct = (100 * sl) / tot;
   const winProfPct = tpPct + trPct + bePct;
   const symPreset = !isPortfolio ? state.report?.symbols?.[state.selectedSym]?.preset : null;
-  const slCapLabel = isPortfolio ? 'Capped 15–27p SL' : `Capped -${symPreset?.slPips ?? 20}p SL`;
-  const pfLossCap = TIER_META[state.selectedTier]?.maxDailyLossPct ?? state.report?.portfolio?.maxDailyLossPct ?? 4.0;
+  const slCapLabel = isPortfolio ? 'Capped -1.00R SL' : `Capped -${symPreset?.slPips ?? 20}p SL`;
+  const pfLossCap = TIER_META[state.selectedTier]?.maxDailyLossPct ?? state.report?.portfolio?.maxDailyLossPct ?? 3.0;
   $('#exit-anatomy-scope').textContent = scopeLabel;
   $('#exit-seg-tp').style.inlineSize = `${tpPct.toFixed(1)}%`;
   const trSeg = $('#exit-seg-trail');
@@ -719,18 +836,18 @@ function renderExitAnatomy(scopeLabel, tp, trail, be, sl, total, avgHoldMins, ma
   $('#exit-seg-sl').style.inlineSize = `${slPct.toFixed(1)}%`;
   $('#exit-stats').innerHTML = `
     <div class="exit-stat"><span>TP / Near-TP Wins</span><strong class="text-pos">${tp.toLocaleString()} (${tpPct.toFixed(1)}%)${nearestSnaps > 0 ? ` · ${nearestSnaps.toLocaleString()} snaps` : ''}</strong></div>
-    <div class="exit-stat"><span>Step Trail Wins</span><strong class="text-accent">${trail.toLocaleString()} (${trPct.toFixed(1)}%)</strong></div>
-    <div class="exit-stat"><span>Break-Even Locked</span><strong style="color:var(--warn);">${be.toLocaleString()} (${bePct.toFixed(1)}%)</strong></div>
+    <div class="exit-stat"><span>Comm-Aware Trail Wins</span><strong class="text-accent">${trail.toLocaleString()} (${trPct.toFixed(1)}%)</strong></div>
+    <div class="exit-stat"><span>Comm-Aware BE Locked</span><strong style="color:var(--warn);">${be.toLocaleString()} (${bePct.toFixed(1)}%)</strong></div>
     <div class="exit-stat"><span>${slCapLabel}</span><strong class="text-neg">${sl.toLocaleString()} (${slPct.toFixed(1)}%)</strong></div>
     <div class="exit-stat"><span>Avg Hold / ReEntry</span><strong>${Number(avgHoldMins || 0).toFixed(1)}m${reEntries > 0 ? ` · ${reEntries.toLocaleString()} re` : ''}</strong></div>
     <div class="exit-stat"><span>Max Consec. Losses</span><strong>${maxConsec ?? '—'} trades</strong></div>
   `;
   const tpSlIntro = isPortfolio
-    ? `Every pair trades its own IS-calibrated empirical TP/SL (14 distinct pairs from EURGBP 17/15p up to GBPJPY 42/27p) with Causal Nearest-TP snap inside closed 3-bar M3 structural swings, zero martingale, zero averaging down, and a ${Number(pfLossCap).toFixed(1)}% daily loss circuit breaker.`
-    : `${state.selectedSym} uses an IS-calibrated +${symPreset?.tpPips ?? 30}p base TP and -${symPreset?.slPips ?? 20}p hard SL, snapping TP inside closed M3 swing pivots (${nearestSnaps.toLocaleString()} Nearest-TP snaps, L=${symPreset?.nearestTpLookbackM3 ?? 20}, minRatio=${symPreset?.nearestTpMinRatio ?? 0.65}) with a ${symPreset?.maxDailyLossPct ?? 4.0}% daily loss circuit breaker.`;
+    ? `Every pair trades its own IS-calibrated empirical TP/SL net of $7.00/lot ECN commission with Causal Nearest-TP snap, commission-aware BE/Trail floors, Currency-Exposure Cap, DD-Adaptive Risk Throttle, zero martingale, and a ${Number(pfLossCap).toFixed(1)}% daily loss circuit breaker.`
+    : `${state.selectedSym} uses an IS-calibrated +${symPreset?.tpPips ?? 30}p base TP and -${symPreset?.slPips ?? 20}p hard SL net of $7.00/lot commission, snapping TP inside closed M3 swing pivots (${nearestSnaps.toLocaleString()} Nearest-TP snaps, L=${symPreset?.nearestTpLookbackM3 ?? 20}, minRatio=${symPreset?.nearestTpMinRatio ?? 0.68}) with a ${symPreset?.maxDailyLossPct ?? 3.0}% daily loss circuit breaker.`;
   $('#exit-anatomy-note').textContent =
     `Does equity drop continuously while trading? No. ${tpSlIntro} ` +
-    `On ${scopeLabel}, ${winProfPct.toFixed(1)}% of all ${total.toLocaleString()} closed trades finished in profit (${tp.toLocaleString()} TP/Nearest-TP + ${trail.toLocaleString()} proportional step Trailing SL + ${be.toLocaleString()} causal Break-Even locks) while ${slPct.toFixed(1)}% closed at the capped per-pair stop.`;
+    `On ${scopeLabel}, ${winProfPct.toFixed(1)}% of all ${total.toLocaleString()} closed trades finished in profit after $7/lot commission (${tp.toLocaleString()} TP/Nearest-TP + ${trail.toLocaleString()} Comm-Aware Trailing SL + ${be.toLocaleString()} Comm-Aware Break-Even) while ${slPct.toFixed(1)}% closed at the exact -1.00R stop.`;
 }
 
 function renderSelectedDetails() {
@@ -739,15 +856,16 @@ function renderSelectedDetails() {
 
   if (state.selectedSym === '__PORTFOLIO__') {
     const tier = getActivePortfolioTier() || rep.portfolio;
-    const tierMeta = TIER_META[state.selectedTier] || TIER_META.turboV8;
+    const tierMeta = TIER_META[state.selectedTier] || TIER_META.optimum;
     const rc = rep.riskCalibration || {};
     const effSlots = tier.maxAccountSlots ?? tierMeta.maxAccountSlots ?? rep.portfolio.maxAccountSlots ?? 8;
+    const effCcy = tier.maxPerCurrencySlots ?? tierMeta.maxPerCurrencySlots ?? rep.portfolio.maxPerCurrencySlots ?? 3;
     const effMult = tier.riskMultiplier ?? tierMeta.riskMultiplier ?? 1.0;
-    const effBaseRisk = Number(rc.baseRiskPct || 0.80) * effMult;
+    const effBaseRisk = Number(rc.baseRiskPct || 0.85) * effMult;
     $('#selected-pair-subtitle').textContent =
-      `14-Pair Shared Account • ${tier.label || tierMeta.label} • 14 Distinct TP/SL (${rep.tpPipsRange || '17–42p'}) • ${effSlots} max slots`;
+      `14-Pair Shared Account • ${tier.label || tierMeta.label} • ${effSlots} max slots • ${effCcy}/ccy cap • DD Throttle ${tier.useDdThrottle === false ? 'OFF' : 'ON'}`;
     const oosBadge = $('#oos-badge');
-    const o26Ok = tier.oos2026 && tier.oos2026.returnPct > 0;
+    const o26Ok = tier.oos2026 && tier.oos2026.returnPct >= 0;
     const oosRet = tier.oosReturnPct ?? 0;
     oosBadge.textContent = `OOS 2025–26: ${oosRet >= 0 && o26Ok ? 'PASS' : 'MIXED'} (${fmtPctLarge(oosRet, 1)})`;
     oosBadge.className = `pill ${oosRet >= 0 && o26Ok ? 'pill-pos' : 'pill-warn'}`;
@@ -764,17 +882,17 @@ function renderSelectedDetails() {
         </table>
       </div>
     `;
-    $('#mc-heading').textContent = 'Shared-Account Risk Calibration & Stats';
+    $('#mc-heading').textContent = 'True Daily Gain, Low-DD & $7/Lot Commission Audit';
     $('#mc-summary-grid').innerHTML = `
-      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Base Risk / Slot</div><div class="kpi-value" style="font-size:1.1rem;">${effBaseRisk.toFixed(2)}%${effMult !== 1 ? ` (${effMult}×)` : ''}</div></div>
-      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Geo Daily Return</div><div class="kpi-value text-pos" style="font-size:1.1rem;">${fmtSigned(tier.geoDailyReturnPct ?? 0, '%', 3)}</div></div>
-      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Profitable Active Days</div><div class="kpi-value text-pos" style="font-size:1.1rem;">${Number(tier.profitableActiveDaysPct ?? rep.portfolio.profitableActiveDaysPct ?? 0).toFixed(1)}%</div></div>
-      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Max DD (Pips / %)</div><div class="kpi-value" style="font-size:1.1rem;">${Number(tier.maxDdPips ?? rep.portfolio.maxDdPips ?? 0).toFixed(0)}p / ${Number(tier.maxDdPct).toFixed(1)}%</div></div>
+      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Base Risk / Slot</div><div class="kpi-value" style="font-size:1.05rem;">${effBaseRisk.toFixed(2)}%${effMult !== 1 ? ` (${effMult}×)` : ''}</div></div>
+      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">True Daily / Calmar</div><div class="kpi-value text-pos" style="font-size:1.05rem;">${fmtSigned(tier.geoDailyReturnPct ?? 0, '%', 3)} / ${Number(tier.calmarRatio ?? 0).toFixed(2)}</div></div>
+      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Green Days / Months</div><div class="kpi-value text-pos" style="font-size:1.05rem;">${Number(tier.profitableActiveDaysPct ?? 0).toFixed(1)}% / ${Number(tier.profitableMonthsPct ?? 0).toFixed(1)}%</div></div>
+      <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">$7/Lot Comm Paid</div><div class="kpi-value" style="font-size:1.05rem;">${fmtCompactMoney(tier.totalCommissionUsd ?? 0)}</div></div>
     `;
     const totReEntries = Object.values(rep.symbols || {}).reduce((acc, s) => acc + Number(s.full?.reEntryTrades || 0), 0);
     const totSnaps = Object.values(rep.symbols || {}).reduce((acc, s) => acc + Number(s.full?.nearestTpSnaps || 0), 0);
     renderExitAnatomy(
-      `Portfolio (${tier.label || tierMeta.label || 'v11.1'})`,
+      `Portfolio (${tier.label || tierMeta.label || 'v12.0'})`,
       tier.tpTrades ?? rep.portfolio.tpTrades ?? 0,
       tier.trailTrades ?? rep.portfolio.trailTrades ?? 0,
       tier.beTrades ?? rep.portfolio.beTrades ?? 0,
@@ -795,13 +913,15 @@ function renderSelectedDetails() {
   if (!info) return;
   const p = info.preset;
   const mLabel = MODE_NAMES[p.entryMode] || 'MTF';
-  const ntpTag = Number(p.useNearestTp) ? ` • NearTP(L=${p.nearestTpLookbackM3}, ≥${Math.round((p.nearestTpMinRatio || 0.65) * 100)}%, ${info.full.nearestTpSnaps || 0} snaps)` : '';
+  const ntpTag = Number(p.useNearestTp) ? ` • NearTP(L=${p.nearestTpLookbackM3}, ≥${Math.round((p.nearestTpMinRatio || 0.68) * 100)}%, ${info.full.nearestTpSnaps || 0} snaps)` : '';
   const bpsTag = Number(p.maxAtrM3Bps) > 0 ? ` • Adaptive ${p.maxAtrM3Bps}bps` : '';
-  const beTag = Number(p.useBreakEven) ? ` • BE ${p.beTriggerPips}/${p.beLockPips}p` : ' • BE Off';
+  const beTag = Number(p.useBreakEven) ? ` • BE ${p.beTriggerPips}/${p.beLockPips}p (+comm)` : ' • BE Off';
   const trTag = Number(p.useTrailing) ? ` • Trail ${p.trailStartPips}/${p.trailDistPips}/${p.trailStepPips}p` : '';
   const reTag = Number(p.useReEntry) ? ` • ReEntry ${info.full.reEntryTrades || 0}t` : '';
+  const rawSp = info.rawSpreadPips ?? info.defaultSpreadPips;
+  const commP = info.commissionPipsAt7Usd !== undefined ? ` + $7/lot (${Number(info.commissionPipsAt7Usd).toFixed(2)}p)` : '';
   $('#selected-pair-subtitle').textContent =
-    `${info.label} • TP ${p.tpPips}p / SL ${p.slPips}p${ntpTag} • ${p.maxPositions || 2} slots @ ${p.riskPct}% • Spread ${info.defaultSpreadPips}p + Slip ${info.slippagePips}p • ${mLabel}${bpsTag}${beTag}${trTag}${reTag} • ${info.full.activeHours ?? 0}/24h UTC`;
+    `${info.label} • TP ${p.tpPips}p / SL ${p.slPips}p${ntpTag} • ${p.maxPositions || 2} slots @ ${p.riskPct}% • Raw ${rawSp}p + Slip ${info.slippagePips}p${commP} • ${mLabel}${bpsTag}${beTag}${trTag}${reTag} • ${info.full.activeHours ?? 0}/24h UTC`;
   const oosBadge = $('#oos-badge');
   oosBadge.textContent = `OOS 2025–26: ${info.outOfSample.netPips >= 0 ? 'PASS' : 'CAUTION'} (${fmtSigned(info.outOfSample.netPips, 'p', 0)})`;
   oosBadge.className = `pill ${info.outOfSample.netPips >= 0 ? 'pill-pos' : 'pill-warn'}`;
@@ -826,12 +946,12 @@ function renderSelectedDetails() {
     </div>
   `;
   const mc = info.analytics.monteCarlo;
-  $('#mc-heading').textContent = '1,000-Trial Monte Carlo Drawdown Reshuffle';
+  $('#mc-heading').textContent = '1,000-Trial Monte Carlo Drawdown & $7/Lot Audit';
   $('#mc-summary-grid').innerHTML = `
-    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Median DD (p50)</div><div class="kpi-value" style="font-size:1.1rem;">${mc.ddP50}%</div></div>
-    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">95% Tail DD</div><div class="kpi-value" style="font-size:1.1rem;">${mc.ddP95}%</div></div>
-    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">99% Tail DD</div><div class="kpi-value" style="font-size:1.1rem;">${mc.ddP99}%</div></div>
-    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Prob. Profitable</div><div class="kpi-value text-pos" style="font-size:1.1rem;">${mc.probProfitable}%</div></div>
+    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Median DD (p50)</div><div class="kpi-value" style="font-size:1.05rem;">${mc.ddP50}%</div></div>
+    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">95% / 99% Tail DD</div><div class="kpi-value" style="font-size:1.05rem;">${mc.ddP95}% / ${mc.ddP99}%</div></div>
+    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Green Days / Comm</div><div class="kpi-value text-pos" style="font-size:1.05rem;">${Number(info.full.greenDaysPct ?? 0).toFixed(1)}% • ${fmtCompactMoney(info.full.totalCommissionUsd ?? 0)}</div></div>
+    <div class="kpi" style="padding:0.6rem 0.75rem;"><div class="kpi-label">Prob. Profitable</div><div class="kpi-value text-pos" style="font-size:1.05rem;">${mc.probProfitable}%</div></div>
   `;
 
   const f = info.full;
@@ -852,10 +972,10 @@ function renderSelectedDetails() {
 }
 
 function populateBaselineAndHeatmap(sym, info) {
-  const verLabel = state.report?.version || '11.1';
+  const verLabel = state.report?.version || '12.0';
   const bBody = $('#baseline-tbody');
   const rows = [
-    { name: `★ Apex MTF Scalper v${verLabel} (${sym} • ${info.preset.tpPips}/${info.preset.slPips}p + NearTP)`, m: info.full, isApex: true },
+    { name: `★ Apex MTF Scalper v${verLabel} (${sym} • ${info.preset.tpPips}/${info.preset.slPips}p + NearTP • $7/lot)`, m: info.full, isApex: true },
     { name: info.baselines.ema_m1.name, m: info.baselines.ema_m1, isApex: false },
     { name: info.baselines.rsi_m1.name, m: info.baselines.rsi_m1, isApex: false },
     { name: info.baselines.m1_m15.name, m: info.baselines.m1_m15, isApex: false },
@@ -873,7 +993,7 @@ function populateBaselineAndHeatmap(sym, info) {
     </tr>
   `).join('');
 
-  $('#heatmap-sub').textContent = `${info.label} calendar month net pips (2022–2026 through 26 Dec) — Blue/Green positive, Red negative`;
+  $('#heatmap-sub').textContent = `${info.label} calendar month net pips (2022–2026 through 26 Dec, net of $7.00/lot) — Blue/Green positive, Red negative`;
   const yrList = ['2022', '2023', '2024', '2025', '2026'];
   $('#heatmap-tbody').innerHTML = yrList.map((yr) => {
     const arr = info.analytics.monthlyPips[yr] || new Array(12).fill(0);
@@ -890,7 +1010,7 @@ function renderMainChart() {
   const rep = state.report;
   const canvas = $('#main-equity-canvas');
   if (!rep || !canvas) return;
-  const verLabel = rep.version || '11.1';
+  const verLabel = rep.version || '12.0';
   const dark = getEffectiveDark();
   const mode = state.chartMode;
   const apexColor = dark ? '#58a6ff' : '#0f52ba';
@@ -904,19 +1024,19 @@ function renderMainChart() {
 
   if (state.selectedSym === '__PORTFOLIO__') {
     const tier = getActivePortfolioTier() || rep.portfolio;
-    const tLabel = tier.label || TIER_META[state.selectedTier]?.label || 'v8-Turbo';
+    const tLabel = tier.label || TIER_META[state.selectedTier]?.label || 'True Daily Low-DD Vault';
     $('#equity-chart-title').textContent =
-      mode === 'pips' ? `14-Pair Shared Portfolio — Cumulative Pips (${tLabel})`
-        : mode === 'eq' ? `14-Pair Shared Portfolio — Equity Curve (${tLabel})`
+      mode === 'pips' ? `14-Pair Shared Portfolio — Cumulative Pips Net of $7/Lot (${tLabel})`
+        : mode === 'eq' ? `14-Pair Shared Portfolio — Equity Curve Net of $7/Lot (${tLabel})`
           : `14-Pair Shared Portfolio — Drawdown % (${tLabel})`;
 
     if (mode === 'dd') {
       series = [{ name: `${tLabel} DD%`, color: b1Color, width: 2.2, points: (tier.equityCurve || []).map((pt) => ({ t: pt.t, y: -pt.dd })) }];
     } else if (mode === 'eq') {
       series = [{ name: `${tLabel}`, color: apexColor, width: 2.6, points: (tier.equityCurve || []).map((pt) => ({ t: pt.t, y: pt.eq })) }];
-      const base = rep.portfolio.tiers && rep.portfolio.tiers.fixed0;
-      if (base && state.selectedTier !== 'fixed0' && (tier.finalBalance || 0) < 5000000) {
-        series.push({ name: 'Fixed-Base (0%)', color: refColor, width: 1.5, dash: [4, 4], points: base.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) });
+      const prop = rep.portfolio.tiers && rep.portfolio.tiers.propSafe;
+      if (prop && state.selectedTier !== 'propSafe' && (tier.finalBalance || 0) < 500000) {
+        series.push({ name: 'Tier 8 Prop-Safe (<10% DD)', color: refColor, width: 1.6, dash: [4, 4], points: prop.equityCurve.map((pt) => ({ t: pt.t, y: pt.eq })) });
       }
     } else {
       series = [{ name: `${tLabel} Cum. Pips`, color: apexColor, width: 2.6, points: (tier.equityCurve || []).map((pt) => ({ t: pt.t, y: pt.pips })) }];
@@ -925,8 +1045,8 @@ function renderMainChart() {
     const info = rep.symbols[state.selectedSym];
     if (!info) return;
     $('#equity-chart-title').textContent =
-      mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v${verLabel} (${info.preset.tpPips}/${info.preset.slPips}p) vs Baselines`
-        : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.tpPips}/${info.preset.slPips}p, ${info.preset.riskPct}%/Slot)`
+      mode === 'pips' ? `${state.selectedSym} Cumulative Pips — Apex v${verLabel} (${info.preset.tpPips}/${info.preset.slPips}p • $7/lot) vs Baselines`
+        : mode === 'eq' ? `${state.selectedSym} Equity Curve ($10,000 Start, ${info.preset.tpPips}/${info.preset.slPips}p, ${info.preset.riskPct}%/Slot • $7/lot)`
           : `${state.selectedSym} Historical Drawdown (%)`;
 
     if (mode === 'dd') {
@@ -961,8 +1081,8 @@ function renderArchAndLedger() {
   const info = rep.symbols[sym];
   if (!info) return;
 
-  $('#hourly-sub').textContent = `Net pips by UTC entry hour — ${info.label} (2022–2026)`;
-  $('#ledger-sub').textContent = `Last ${info.analytics.recentTrades.length} closed executions for ${info.label}`;
+  $('#hourly-sub').textContent = `Net pips by UTC entry hour — ${info.label} (2022–2026, net of $7.00/lot)`;
+  $('#ledger-sub').textContent = `Last ${info.analytics.recentTrades.length} closed executions for ${info.label} (net of $7.00/lot)`;
   drawHourlyBarChart($('#hourly-canvas'), info.analytics.hourly);
 
   $('#ledger-tbody').innerHTML = info.analytics.recentTrades.map((tr) => `
@@ -981,7 +1101,7 @@ function renderArchAndLedger() {
 }
 
 // ---------- Backtest Lab ----------
-function applyPresetToLabForm(sym, p, metaInfo) {
+function applyPresetToLabForm(sym, p, metaInfo, isLegacy = false) {
   $('#lab-symbol').value = sym;
   $('#lab-gold-wrap').hidden = sym !== 'XAUUSD';
   $('#lab-gold-pip').value = '0.10';
@@ -991,16 +1111,21 @@ function applyPresetToLabForm(sym, p, metaInfo) {
   }
   $('#lab-init-bal').value = p.initialBalance ?? 10000;
   $('#lab-max-risk-usd').value = p.maxRiskDollars ?? 0;
-  $('#lab-spread').value = metaInfo.defaultSpreadPips;
+  $('#lab-spread').value = isLegacy ? metaInfo.defaultSpreadPips : (metaInfo.rawSpreadPips ?? metaInfo.defaultSpreadPips);
   $('#lab-slip').value = metaInfo.slippagePips;
+  if ($('#lab-comm')) $('#lab-comm').value = isLegacy ? 0 : (p.commissionPerLot ?? 7.0);
+  if ($('#lab-max-cost')) $('#lab-max-cost').value = isLegacy ? 0 : (p.maxCostPctOfTp ?? 22.0);
+  if ($('#lab-comm-be')) $('#lab-comm-be').checked = isLegacy ? false : Boolean(p.commAwareBe ?? 1);
+  if ($('#lab-avoid-roll')) $('#lab-avoid-roll').checked = isLegacy ? false : Boolean(p.avoidRollover ?? 1);
+  if ($('#lab-dd-throttle')) $('#lab-dd-throttle').checked = isLegacy ? false : Boolean(p.useDdThrottle ?? 1);
   $('#lab-tp').value = p.tpPips;
   $('#lab-sl').value = p.slPips;
   if ($('#lab-nearest-tp')) $('#lab-nearest-tp').checked = Boolean(p.useNearestTp ?? 0);
   if ($('#lab-ntp-lookback')) $('#lab-ntp-lookback').value = p.nearestTpLookbackM3 ?? 20;
   if ($('#lab-ntp-buf')) $('#lab-ntp-buf').value = p.nearestTpBufferPips ?? 1.0;
-  if ($('#lab-ntp-ratio')) $('#lab-ntp-ratio').value = p.nearestTpMinRatio ?? 0.65;
+  if ($('#lab-ntp-ratio')) $('#lab-ntp-ratio').value = p.nearestTpMinRatio ?? 0.68;
   $('#lab-risk').value = p.riskPct;
-  $('#lab-reinvest').value = p.reinvestPct ?? 35;
+  $('#lab-reinvest').value = p.reinvestPct ?? TIER_META.optimum.reinvestPct;
   $('#lab-daily-loss').value = p.maxDailyLossPct;
   $('#lab-daily-target').value = p.dailyProfitTargetPct ?? 0;
   $('#lab-be').checked = Boolean(p.useBreakEven);
@@ -1064,22 +1189,37 @@ function populateLabFromOptimal(sym) {
   const rep = state.report;
   if (!rep || !rep.symbols[sym]) return;
   const info = rep.symbols[sym];
-  const ver = $('#lab-preset-ver')?.value || 'v11';
+  const ver = $('#lab-preset-ver')?.value || 'v12';
   const legacy = rep.legacyPresets || {};
   let p = info.preset;
+  let isLegacy = false;
   if (ver === 'v11_1') {
+    isLegacy = true;
+    const base11 = (legacy.v11 && legacy.v11[sym]) || info.preset;
     p = {
-      ...info.preset,
+      ...base11,
       reinvestPct: 100,
       maxRiskDollars: 0,
-      riskPct: Number((Number(info.preset.riskPct || 0.80) * 1.85).toFixed(2)),
+      riskPct: Number((Number(base11.riskPct || 0.80) * 1.85).toFixed(2)),
       maxDailyLossPct: 5.5,
     };
-  } else if (ver === 'v8' && legacy.v8 && legacy.v8[sym]) p = legacy.v8[sym];
-  else if (ver === 'v9' && legacy.v9 && legacy.v9[sym]) p = legacy.v9[sym];
-  else if (ver === 'v10_0' && legacy.v10_0 && legacy.v10_0[sym]) p = legacy.v10_0[sym];
-  else if (ver === 'v10_1' && legacy.v10_1 && legacy.v10_1[sym]) p = legacy.v10_1[sym];
-  applyPresetToLabForm(sym, p, info);
+  } else if (ver === 'v11' && legacy.v11 && legacy.v11[sym]) {
+    isLegacy = true;
+    p = legacy.v11[sym];
+  } else if (ver === 'v8' && legacy.v8 && legacy.v8[sym]) {
+    isLegacy = true;
+    p = legacy.v8[sym];
+  } else if (ver === 'v9' && legacy.v9 && legacy.v9[sym]) {
+    isLegacy = true;
+    p = legacy.v9[sym];
+  } else if (ver === 'v10_0' && legacy.v10_0 && legacy.v10_0[sym]) {
+    isLegacy = true;
+    p = legacy.v10_0[sym];
+  } else if (ver === 'v10_1' && legacy.v10_1 && legacy.v10_1[sym]) {
+    isLegacy = true;
+    p = legacy.v10_1[sym];
+  }
+  applyPresetToLabForm(sym, p, info, isLegacy);
 }
 
 function syncTierDropdownFromInputs() {
@@ -1089,10 +1229,13 @@ function syncTierDropdownFromInputs() {
   const sym = $('#lab-symbol')?.value || 'EURUSD';
   const baseRisk = Number(state.report?.symbols?.[sym]?.preset?.riskPct ?? 0.80);
   const turboRisk = Number((baseRisk * 1.85).toFixed(2));
+  const propRisk = Number((baseRisk * 0.55).toFixed(2));
+  const optReinv = TIER_META.optimum.reinvestPct;
   const sel = $('#lab-tier-select');
   if (!sel) return;
   if (Math.abs(reinv - 100) < 0.01 && cap === 0 && Math.abs(risk - turboRisk) < 0.03) sel.value = 'turboV8';
-  else if (Math.abs(reinv - 35) < 0.01 && cap === 0) sel.value = 'optimum';
+  else if (Math.abs(reinv - 50) < 0.01 && cap === 0 && Math.abs(risk - propRisk) < 0.03) sel.value = 'propSafe';
+  else if (Math.abs(reinv - optReinv) < 0.01 && cap === 0) sel.value = 'optimum';
   else if (Math.abs(reinv - 100) < 0.01 && cap === 0) sel.value = 'full100';
   else if (Math.abs(reinv - 100) < 0.01 && Math.abs(cap - 20000) < 1) sel.value = 'ecn100Lot';
   else if (Math.abs(reinv - 50) < 0.01 && cap === 0) sel.value = 'half50';
@@ -1114,9 +1257,14 @@ function readLabPayload() {
     useNearestTp: $('#lab-nearest-tp')?.checked ? 1 : 0,
     nearestTpLookbackM3: Number($('#lab-ntp-lookback')?.value ?? 20),
     nearestTpBufferPips: Number($('#lab-ntp-buf')?.value ?? 1.0),
-    nearestTpMinRatio: Number($('#lab-ntp-ratio')?.value ?? 0.65),
+    nearestTpMinRatio: Number($('#lab-ntp-ratio')?.value ?? 0.68),
     spreadPips: Number($('#lab-spread').value),
     slippagePips: Number($('#lab-slip').value),
+    commissionPerLot: Number($('#lab-comm')?.value ?? 7.0),
+    maxCostPctOfTp: Number($('#lab-max-cost')?.value ?? 22.0),
+    commAwareBe: $('#lab-comm-be')?.checked ? 1 : 0,
+    avoidRollover: $('#lab-avoid-roll')?.checked ? 1 : 0,
+    useDdThrottle: $('#lab-dd-throttle')?.checked ? 1 : 0,
     riskPct: Number($('#lab-risk').value),
     reinvestPct: Number($('#lab-reinvest').value),
     maxDailyLossPct: Number($('#lab-daily-loss').value),
@@ -1206,14 +1354,15 @@ function renderLabResult(res) {
   const m = res.metrics;
   const mc = res.analytics.monteCarlo;
   const pCfg = res.params || {};
+  const commTag = Number(pCfg.commissionPerLot ?? 0) > 0 ? ` • $${Number(pCfg.commissionPerLot).toFixed(0)}/lot (${fmtCompactMoney(m.totalCommissionUsd ?? 0)} comm)` : '';
   $('#lab-latency').textContent = `${res.latencyMs} ms`;
   $('#lab-status').firstElementChild.textContent =
-    `Live: ${res.barsEvaluated.toLocaleString()} M1 bars on ${res.symbol} (TP ${pCfg.tpPips ?? '—'}p / SL ${pCfg.slPips ?? '—'}p${pCfg.useNearestTp ? ' + NearTP' : ''}) • ${m.activeHours ?? 0}/24h UTC • ${m.tradesPerDay}/d`;
+    `Live: ${res.barsEvaluated.toLocaleString()} M1 bars on ${res.symbol} (TP ${pCfg.tpPips ?? '—'}p / SL ${pCfg.slPips ?? '—'}p${pCfg.useNearestTp ? ' + NearTP' : ''}${commTag}) • ${m.activeHours ?? 0}/24h UTC • ${m.tradesPerDay}/d`;
 
   const dEl = $('#lk-daily');
-  dEl.textContent = `${fmtPctLarge(m.dailyReturnOnBasePct ?? 0, 3)}/d`;
-  dEl.className = `kpi-value ${(m.dailyReturnOnBasePct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
-  $('#lk-daily-sub').textContent = `${fmtCompactMoney(m.avgDailyProfitDollars ?? 0)}/d • Geo ${fmtSigned(m.geoDailyReturnPct ?? 0, '%', 4)}/d`;
+  dEl.textContent = `${fmtSigned(m.geoDailyReturnPct ?? 0, '%/d', 4)}`;
+  dEl.className = `kpi-value ${(m.geoDailyReturnPct ?? 0) >= 0 ? 'text-pos' : 'text-neg'}`;
+  $('#lk-daily-sub').textContent = `Arith ${fmtPctLarge(m.dailyReturnOnBasePct ?? 0, 3)}/d • ${fmtCompactMoney(m.avgDailyProfitDollars ?? 0)}/d • GreenD ${Number(m.greenDaysPct ?? 0).toFixed(1)}%`;
 
   const pEl = $('#lk-pips');
   pEl.textContent = fmtSigned(m.netPips, 'p', 1);
@@ -1222,10 +1371,10 @@ function renderLabResult(res) {
   $('#lk-eq').textContent = fmtCompactMoney(m.finalBalance);
 
   $('#lk-trades').textContent = m.trades.toLocaleString();
-  $('#lk-ls').textContent = `TP ${m.tpTrades ?? 0} (Snap ${m.nearestTpSnaps ?? 0}) · TR ${m.trailTrades ?? 0} · BE ${m.beTrades ?? 0} · SL ${m.slTrades ?? m.losses} · Re ${m.reEntryTrades ?? 0}`;
+  $('#lk-ls').textContent = `TP ${m.tpTrades ?? 0} (Snap ${m.nearestTpSnaps ?? 0}) · TR ${m.trailTrades ?? 0} · BE ${m.beTrades ?? 0} · SL ${m.slTrades ?? m.losses}`;
   $('#lk-pf').textContent = m.profitFactor.toFixed(2);
   $('#lk-wr').textContent = `${m.winRate.toFixed(1)}%`;
-  $('#lk-exp').textContent = fmtSigned(m.expectancyPips, 'p', 2);
+  $('#lk-exp').textContent = `${fmtSigned(m.expectancyPips, 'p', 2)} • Comm ${fmtCompactMoney(m.totalCommissionUsd ?? 0)}`;
   $('#lk-dd').textContent = `${m.maxDdPct.toFixed(2)}%`;
   $('#lk-mc95').textContent = `${mc.ddP95}%`;
   $('#lk-hold').textContent = `${m.avgHoldMins}m`;
@@ -1361,7 +1510,10 @@ async function triggerPortfolioSim() {
     maxRiskDollars: Number($('#sim-max-risk').value) || 0,
     riskMultiplier: Number($('#sim-risk-mult').value) || 1.0,
     maxAccountSlots: Number($('#sim-slots').value) || 8,
+    maxPerCurrencySlots: Number($('#sim-ccy')?.value ?? 2),
     maxDailyLossPct: Number($('#sim-daily-loss').value),
+    commissionPerLot: Number($('#sim-comm')?.value ?? 7.0),
+    useDdThrottle: $('#sim-dd-throttle') ? $('#sim-dd-throttle').checked : true,
   };
   try {
     const resp = await fetch('/api/portfolio-sim', {
@@ -1374,25 +1526,37 @@ async function triggerPortfolioSim() {
     state.lastSimResult = d;
     $('#pf-sim-latency').textContent = `${d.latencyMs} ms`;
     const sd = $('#sim-daily');
-    sd.textContent = `${fmtPctLarge(d.avgDailyProfitPct, 2)}/d`;
-    sd.className = `kpi-value ${d.avgDailyProfitPct >= 0 ? 'text-pos' : 'text-neg'}`;
+    const geoD = Number(d.geoDailyReturnPct ?? 0);
+    const meanAct = Number(d.meanActiveDayPct ?? d.avgDailyEquityPct ?? 0);
+    sd.textContent = `${fmtSigned(geoD, '%/d', 3)}`;
+    sd.className = `kpi-value ${geoD >= 0 ? 'text-pos' : 'text-neg'}`;
     if (state.simUnit === 'USC') {
-      $('#sim-daily-sub').textContent = `+${d.avgDailyProfitDollars.toFixed(1)} USC/d (+$${(d.avgDailyProfitDollars / 100).toFixed(2)} USD/d) • Geo ${fmtSigned(d.geoDailyReturnPct, '%', 4)}/d`;
+      $('#sim-daily-sub').textContent = `Mean Act ${fmtSigned(meanAct, '%/d', 3)} • +${d.avgDailyProfitDollars.toFixed(1)} USC/d (+$${(d.avgDailyProfitDollars / 100).toFixed(2)}/d) • Arith ${fmtPctLarge(d.avgDailyProfitPct, 2)}/d`;
       $('#sim-eq').textContent = `${Math.round(d.finalBalance).toLocaleString('en-US')} USC`;
-      $('#sim-ret').textContent = `USD Eq: ${fmtMoney(d.finalBalance / 100)} (${fmtPctLarge(d.returnPct, 1)})`;
+      $('#sim-ret').textContent = `USD Eq: ${fmtMoney(d.finalBalance / 100)} (${fmtPctLarge(d.returnPct, 1)} • CAGR ${fmtSigned(d.cagrPct ?? 0, '%', 1)})`;
     } else {
-      $('#sim-daily-sub').textContent = `${fmtCompactMoney(d.avgDailyProfitDollars)}/d • Geo ${fmtSigned(d.geoDailyReturnPct, '%', 4)}/d`;
+      $('#sim-daily-sub').textContent = `Mean Act ${fmtSigned(meanAct, '%/d', 3)} • ${fmtCompactMoney(d.avgDailyProfitDollars)}/d • Arith ${fmtPctLarge(d.avgDailyProfitPct, 2)}/d`;
       $('#sim-eq').textContent = fmtCompactMoney(d.finalBalance);
-      $('#sim-ret').textContent = `Return: ${fmtPctLarge(d.returnPct, 1)}`;
+      $('#sim-ret').textContent = `Return: ${fmtPctLarge(d.returnPct, 1)} • CAGR ${fmtSigned(d.cagrPct ?? 0, '%', 1)}`;
     }
+    const worstD = Number(d.worstDayPct ?? 0);
+    const calmar = Number(d.calmarRatio ?? 0);
+    $('#sim-dd').textContent = `${d.maxDdPct.toFixed(2)}% / ${worstD.toFixed(2)}%`;
+    $('#sim-pips').textContent = `Calmar ${calmar.toFixed(2)} • ${fmtSigned(d.netPips, 'p', 0)} • ${d.trades.toLocaleString()}t (${d.tradesPerDay}/d)`;
+
+    const greenD = Number(d.profitableActiveDaysPct ?? 0);
+    const greenM = Number(d.profitableMonthsPct ?? 0);
+    const commPaid = Number(d.totalCommissionUsd ?? 0);
+    const commTxt = state.simUnit === 'USC'
+      ? `${Math.round(commPaid).toLocaleString('en-US')} USC`
+      : fmtCompactMoney(commPaid);
+    $('#sim-exits').textContent = `${greenD.toFixed(1)}% D / ${greenM.toFixed(1)}% Mo`;
+    $('#sim-hold').textContent = `$${(d.commissionPerLotUsd ?? 7).toFixed(0)}/lot Comm: ${commTxt} • TP/TR/BE/SL ${d.tpTrades}/${d.trailTrades ?? 0}/${d.beTrades}/${d.slTrades}`;
+
     const o26 = $('#sim-oos26');
-    o26.textContent = `${fmtPctLarge(d.oos2025.returnPct, 0)} / ${fmtPctLarge(d.oos2026.returnPct, 1)}`;
+    o26.textContent = `${fmtPctLarge(d.oos2025.returnPct, 1)} / ${fmtPctLarge(d.oos2026.returnPct, 1)}`;
     o26.className = `kpi-value ${d.oos2026.returnPct >= 0 ? 'text-pos' : 'text-neg'}`;
     $('#sim-oos-sub').textContent = `25: ${fmtSigned(d.oos2025.netPips, 'p', 0)} • 26: ${fmtSigned(d.oos2026.netPips, 'p', 0)}`;
-    $('#sim-dd').textContent = `${d.maxDdPct.toFixed(2)}%`;
-    $('#sim-pips').textContent = `${fmtSigned(d.netPips, 'p', 0)} • ${d.trades.toLocaleString()}t (${d.tradesPerDay}/d)`;
-    $('#sim-exits').textContent = `${d.tpTrades}/${d.trailTrades ?? 0}/${d.beTrades}/${d.slTrades}`;
-    $('#sim-hold').textContent = `Avg ${d.avgHoldMins}m • MaxCL ${d.maxConsecLosses}`;
     drawPortfolioSimChart();
   } catch (err) {
     $('#pf-sim-latency').textContent = 'ERR';
@@ -1416,20 +1580,36 @@ function drawPortfolioSimChart() {
 function applySimTierPreset(tierKey) {
   const t = TIER_META[tierKey];
   if (!t) return;
+  const pf = state.report?.portfolio || {};
   $('#sim-tier').value = tierKey;
-  if (tierKey === 'turboV8') {
+  if (tierKey === 'propSafe') {
+    $('#sim-reinv').value = 50;
+    $('#sim-max-risk').value = 0;
+    $('#sim-risk-mult').value = 0.55;
+    $('#sim-slots').value = 6;
+    if ($('#sim-ccy')) $('#sim-ccy').value = 2;
+    $('#sim-daily-loss').value = 2.5;
+    if ($('#sim-comm')) $('#sim-comm').value = 7.0;
+    if ($('#sim-dd-throttle')) $('#sim-dd-throttle').checked = true;
+  } else if (tierKey === 'turboV8') {
     $('#sim-reinv').value = 100;
     $('#sim-max-risk').value = 0;
     $('#sim-risk-mult').value = 1.85;
     $('#sim-slots').value = 10;
+    if ($('#sim-ccy')) $('#sim-ccy').value = 4;
     $('#sim-daily-loss').value = 5.5;
+    if ($('#sim-comm')) $('#sim-comm').value = 7.0;
+    if ($('#sim-dd-throttle')) $('#sim-dd-throttle').checked = false;
     state.simUnit = 'USD';
   } else {
     $('#sim-reinv').value = t.reinvestPct;
     $('#sim-max-risk').value = t.maxRiskDollars;
     $('#sim-risk-mult').value = 1.0;
-    $('#sim-slots').value = state.report?.portfolio?.maxAccountSlots || 8;
-    $('#sim-daily-loss').value = state.report?.portfolio?.maxDailyLossPct || 4.0;
+    $('#sim-slots').value = pf.maxAccountSlots || 8;
+    if ($('#sim-ccy')) $('#sim-ccy').value = pf.maxPerCurrencySlots ?? 2;
+    $('#sim-daily-loss').value = pf.maxDailyLossPct || 3.5;
+    if ($('#sim-comm')) $('#sim-comm').value = pf.commissionPerLotUsd ?? 7.0;
+    if ($('#sim-dd-throttle')) $('#sim-dd-throttle').checked = pf.useDdThrottle !== false;
     if (tierKey === 'ecn100Lot' || tierKey === 'full100') state.simUnit = 'USD';
   }
 }
@@ -1445,15 +1625,16 @@ function initLab() {
   });
   $('#lab-gold-pip').addEventListener('change', (e) => {
     const xauPreset = state.report?.symbols?.XAUUSD?.preset;
+    const xauMeta = state.manifest?.symbols?.XAUUSD;
     if (e.target.value === '0.01') {
-      $('#lab-spread').value = 14.0;
-      $('#lab-slip').value = 4.0;
+      $('#lab-spread').value = xauMeta?.altRawSpreadPips ?? 10.0;
+      $('#lab-slip').value = xauMeta?.altSlippagePips ?? 4.0;
       $('#lab-max-atr').value = 85.0;
       $('#lab-min-atr').value = 10.0;
       $('#lab-m1-range').value = 160.0;
     } else {
-      $('#lab-spread').value = 1.4;
-      $('#lab-slip').value = 0.4;
+      $('#lab-spread').value = xauMeta?.rawSpreadPips ?? 1.0;
+      $('#lab-slip').value = xauMeta?.slippagePips ?? 0.4;
       $('#lab-max-atr').value = xauPreset?.maxAtrM3Pips ?? 8.2;
       $('#lab-min-atr').value = xauPreset?.minAtrM3Pips ?? 1.0;
       $('#lab-m1-range').value = xauPreset?.maxM1RangePips ?? 18.0;
@@ -1466,15 +1647,21 @@ function initLab() {
     if (t) {
       const sym = $('#lab-symbol').value;
       const basePreset = state.report?.symbols?.[sym]?.preset;
-      const baseRisk = Number(basePreset?.riskPct ?? 0.80);
+      const baseRisk = Number(basePreset?.riskPct ?? 0.60);
       $('#lab-reinvest').value = t.reinvestPct;
       $('#lab-max-risk-usd').value = t.maxRiskDollars;
-      if (val === 'turboV8') {
+      if (val === 'propSafe') {
+        $('#lab-risk').value = Number((baseRisk * 0.55).toFixed(2));
+        $('#lab-daily-loss').value = 2.5;
+        if ($('#lab-dd-throttle')) $('#lab-dd-throttle').checked = true;
+      } else if (val === 'turboV8') {
         $('#lab-risk').value = Number((baseRisk * 1.85).toFixed(2));
         $('#lab-daily-loss').value = 5.5;
-      } else if (basePreset && ($('#lab-preset-ver').value === 'v11' || $('#lab-preset-ver').value === 'v11_1')) {
+        if ($('#lab-dd-throttle')) $('#lab-dd-throttle').checked = false;
+      } else if (basePreset && ['v12', 'v11', 'v11_1'].includes($('#lab-preset-ver').value)) {
         $('#lab-risk').value = baseRisk;
-        $('#lab-daily-loss').value = basePreset.maxDailyLossPct ?? 4.0;
+        $('#lab-daily-loss').value = basePreset.maxDailyLossPct ?? 3.5;
+        if ($('#lab-dd-throttle')) $('#lab-dd-throttle').checked = true;
       }
       scheduleLiveLabRun();
     }
@@ -1546,21 +1733,24 @@ function initLab() {
     });
   }
 
-  // Starting-Account & v8-Turbo Quick-Select Chips
+  // Starting-Account (10K–100K Cent & $1K–$100K USD), Prop-Safe & v8-Turbo Quick-Select Chips
   for (const btn of $$('[data-sim-acct]')) {
     btn.addEventListener('click', () => {
       const [balStr, kind] = (btn.dataset.simAcct || '10000|cent').split('|');
-      $('#sim-init-bal').value = Number(balStr) || 10000;
+      const balVal = Number(balStr) || 10000;
+      const isUsdProp = kind === 'prop' && (btn.textContent || '').includes('$');
+      $('#sim-init-bal').value = balVal;
       if (kind === 'turbo') {
         applySimTierPreset('turboV8');
+        state.simUnit = (btn.textContent || '').includes('$') ? 'USD' : 'USC';
+      } else if (kind === 'prop') {
+        applySimTierPreset('propSafe');
+        state.simUnit = isUsdProp ? 'USD' : 'USC';
+        $('#sim-max-risk').value = isUsdProp && balVal >= 25000 ? 20000 : 0;
       } else {
+        applySimTierPreset('optimum');
         state.simUnit = kind === 'cent' ? 'USC' : 'USD';
-        $('#sim-tier').value = 'optimum';
-        $('#sim-reinv').value = 35;
-        $('#sim-max-risk').value = kind === 'usd' ? 20000 : 0;
-        $('#sim-risk-mult').value = 1.0;
-        $('#sim-slots').value = state.report?.portfolio?.maxAccountSlots || 8;
-        $('#sim-daily-loss').value = state.report?.portfolio?.maxDailyLossPct || 4.0;
+        $('#sim-max-risk').value = kind === 'usd' && balVal >= 50000 ? 20000 : 0;
       }
       for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', String(b === btn));
       triggerPortfolioSim();
@@ -1573,11 +1763,12 @@ function initLab() {
     applySimTierPreset(val);
     for (const b of $$('[data-sim-acct]')) {
       const matchTurbo = val === 'turboV8' && b.dataset.simAcct === '10000|turbo' && Number($('#sim-init-bal').value) === 10000;
-      b.setAttribute('aria-pressed', String(matchTurbo));
+      const matchProp = val === 'propSafe' && b.dataset.simAcct === '10000|prop' && Number($('#sim-init-bal').value) === 10000;
+      b.setAttribute('aria-pressed', String(matchTurbo || matchProp));
     }
     triggerPortfolioSim();
   });
-  for (const id of ['sim-init-bal', 'sim-reinv', 'sim-max-risk', 'sim-risk-mult', 'sim-slots', 'sim-daily-loss']) {
+  for (const id of ['sim-init-bal', 'sim-reinv', 'sim-max-risk', 'sim-risk-mult', 'sim-slots', 'sim-ccy', 'sim-daily-loss', 'sim-comm']) {
     const el = document.getElementById(id);
     if (el) el.addEventListener('input', () => {
       for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', 'false');
@@ -1585,9 +1776,16 @@ function initLab() {
       state.simTimer = setTimeout(triggerPortfolioSim, 180);
     });
   }
+  const simThr = $('#sim-dd-throttle');
+  if (simThr) {
+    simThr.addEventListener('change', () => {
+      for (const b of $$('[data-sim-acct]')) b.setAttribute('aria-pressed', 'false');
+      triggerPortfolioSim();
+    });
+  }
 }
 
-// ---------- Tab 4: Complete Version Hub (v11.1 down to v6.0) & ZIP Bundles ----------
+// ---------- Tab 4: Complete Version Hub (v12.0 down to v6.0) & ZIP Bundles ----------
 async function loadEaCode(kind) {
   state.codeTab = kind;
   const viewer = $('#code-viewer');
@@ -1610,28 +1808,48 @@ function buildFallbackVersionsData() {
   for (const row of (rep?.versionHistory || [])) {
     histMap.set(row.version, row);
   }
-  const tTurbo = rep?.portfolio?.tiers?.turboV8;
+  const pf = rep?.portfolio || {};
+  const tOpt = pf?.tiers?.optimum || pf;
+  const tTurbo = pf?.tiers?.turboV8;
   const defaults = {
+    'v12.0': {
+      title: 'Apex MTF Scalper v12.0 — $7/Lot Raw-ECN True Daily Low-DD & Universal Broker Suite',
+      badge: `Flagship Low-DD • $7/Lot • ${Number(tOpt?.maxDdPct ?? 13.61).toFixed(2)}% DD`,
+      sizing: `${Math.round(tOpt?.reinvestPct ?? 100)}% Low-DD Vault ($7/lot • 8 Tiers)`,
+      slotsCap: tOpt?.maxAccountSlots ?? 8,
+      pairs5yIsOos: `${pf.profitablePairsFull ?? 14}/14 · ${pf.profitablePairsIS ?? 14}/14 · ${pf.profitablePairsOOS ?? 6}/14`,
+      trades: tOpt?.trades ?? 5995,
+      winRate: tOpt?.winRate ?? 57.11,
+      profitFactor: tOpt?.profitFactor ?? 1.19,
+      netPips: tOpt?.netPips ?? 11009.5,
+      finalBalance: tOpt?.finalBalance ?? 75653.25,
+      avgDailyProfitPct: tOpt?.avgDailyProfitPct ?? 0.506,
+      geoDailyReturnPct: tOpt?.geoDailyReturnPct ?? 0.156,
+      maxDdPct: tOpt?.maxDdPct ?? 13.61,
+      oos2025ReturnPct: tOpt?.oos2025?.returnPct ?? 18.1,
+      oos2026ReturnPct: tOpt?.oos2026?.returnPct ?? 9.85,
+      keyUpgrade: '$7.00/lot ECN commission Rules 1–4 + True Daily Gain & Low-DD (Currency Cap + 3/5/8% DD Throttle + 10-min Rollover Blackout) + Broker Auto-GMT/DST + Universal Symbols + 57 ready .set files',
+    },
     'v11.1': {
       title: 'Apex MTF Scalper v11.1 — v8-Turbo & 7-Tier Dual-Engine Release',
-      badge: 'Flagship High-Velocity • +3,408%/d',
+      badge: 'Historical High-Velocity • +3,408%/d',
       sizing: '100% v8-Turbo (1.85x • 7 Tiers)',
       slotsCap: 10,
       pairs5yIsOos: '14/14 · 14/14 · 9/14',
-      trades: tTurbo?.trades ?? 9804,
-      winRate: tTurbo?.winRate ?? 55.88,
-      profitFactor: tTurbo?.profitFactor ?? 1.23,
-      netPips: tTurbo?.netPips ?? 22586.1,
-      finalBalance: tTurbo?.finalBalance ?? 442430000,
-      avgDailyProfitPct: tTurbo?.avgDailyProfitPct ?? 3408.44,
-      maxDdPct: tTurbo?.maxDdPct ?? 72.76,
-      oos2025ReturnPct: tTurbo?.oos2025?.returnPct ?? 166.5,
-      oos2026ReturnPct: tTurbo?.oos2026?.returnPct ?? 43.0,
+      trades: 9804,
+      winRate: 55.88,
+      profitFactor: 1.23,
+      netPips: 22586.1,
+      finalBalance: 442430000,
+      avgDailyProfitPct: 3408.44,
+      maxDdPct: 72.76,
+      oos2025ReturnPct: 166.5,
+      oos2026ReturnPct: 43.0,
       keyUpgrade: 'Tier 7 v8-Turbo (100% compound, 1.85× risk = ~1.48%/slot, 10 slots) + zero-dependency PKZIP version folders (v6.0–v11.1)',
     },
     'v11.0': {
       title: 'Apex MTF Scalper v11.0 — Per-Pair Empirical TP/SL & Low-DD Vault',
-      badge: 'Capital-Preservation Vault • 19.77% DD',
+      badge: 'Historical Vault • 19.77% DD',
       sizing: '35% Optimum Vault (1-10%/d)',
       slotsCap: 8,
       pairs5yIsOos: '14/14 · 14/14 · 9/14',
@@ -1712,7 +1930,7 @@ function buildFallbackVersionsData() {
       maxDdPct: 77.76,
       oos2025ReturnPct: 3865.84,
       oos2026ReturnPct: -7.48,
-      keyUpgrade: 'Per-symbol causal BE locking (OOS 2026 variance drag later resolved by v11.1)',
+      keyUpgrade: 'Per-symbol causal BE locking (OOS 2026 variance drag later resolved by v11.1 & v12.0)',
     },
     'v7.0': {
       title: 'Apex MTF Scalper v7.0 — High-Frequency 8-Mode Router',
@@ -1752,20 +1970,26 @@ function buildFallbackVersionsData() {
 
   const syms = Object.keys(rep?.symbols || {
     EURUSD: 1, GBPUSD: 1, USDJPY: 1, USDCHF: 1, AUDUSD: 1, USDCAD: 1, NZDUSD: 1,
-    EURJPY: 1, GBPJPY: 1, EURGBP: 1, AUDJPY: 1, EURAUD: 1, EURCHF: 1, XAUUSD: 1,
+    EURJPY: 1, GBPJPY: 1, EURGBP: 1, AUDJPY: 1, CADJPY: 1, EURCHF: 1, XAUUSD: 1,
   });
 
   const versions = VERSION_ORDER.map((id) => {
     const h = histMap.get(id) || {};
     const d = defaults[id];
-    const isV11 = id === 'v11.1' || id === 'v11.0';
+    const isModern = id === 'v12.0' || id === 'v11.1' || id === 'v11.0';
     const files = [];
-    if (isV11 && (state.presetsCache.accountPresets.length || state.presetsCache.symbolPresets.length)) {
+    if (id === 'v12.0' && (state.presetsCache.accountPresets.length || state.presetsCache.symbolPresets.length)) {
       for (const name of state.presetsCache.accountPresets) {
         files.push({ name, category: 'account', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
       }
       for (const name of state.presetsCache.masterTiers) {
         files.push({ name, category: 'master', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
+      }
+      for (const name of (state.presetsCache.universalPresets || [])) {
+        files.push({ name, category: 'universal', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
+      }
+      for (const name of (state.presetsCache.brokerPresets || [])) {
+        files.push({ name, category: 'broker', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
       }
       for (const name of state.presetsCache.symbolPresets) {
         files.push({ name, category: 'symbol', label: name, url: `/api/preset-version/${id}/${encodeURIComponent(name)}` });
@@ -1789,20 +2013,23 @@ function buildFallbackVersionsData() {
       netPips: h.netPips ?? d.netPips,
       finalBalance: h.finalBalance ?? d.finalBalance,
       avgDailyProfitPct: h.avgDailyProfitPct ?? d.avgDailyProfitPct,
+      geoDailyReturnPct: h.geoDailyReturnPct ?? d.geoDailyReturnPct ?? null,
       maxDdPct: h.maxDdPct ?? d.maxDdPct,
       oos2025ReturnPct: h.oos2025ReturnPct ?? d.oos2025ReturnPct,
       oos2026ReturnPct: h.oos2026ReturnPct ?? d.oos2026ReturnPct,
       keyUpgrade: h.keyUpgrade || d.keyUpgrade,
       bundleUrl: `/api/bundle/${id}`,
-      supportsTierZip: isV11,
+      supportsTierZip: isModern,
       files,
     };
   });
 
   return {
-    defaultVersion: 'v11.1',
+    defaultVersion: 'v12.0',
     masterBundleUrl: '/api/bundle/all',
     accountsBundleUrl: '/api/bundle/accounts',
+    universalBundleUrl: '/api/bundle/universal',
+    brokersBundleUrl: '/api/bundle/brokers',
     versions,
   };
 }
@@ -1831,9 +2058,12 @@ function renderVersionTabs() {
   tablist.innerHTML = list.map((ver) => {
     const isSel = ver.id === state.selectedVersionId;
     const domId = verIdToDomId(ver.id);
+    const statTxt = ver.id === 'v12.0'
+      ? `$7/Lot • ${Number(ver.maxDdPct ?? 13.61).toFixed(1)}% DD`
+      : fmtVersionTabStat(ver.avgDailyProfitPct);
     return `<button type="button" role="tab" class="version-tab" id="${domId}" data-ver-id="${escapeHtml(ver.id)}" aria-selected="${isSel}"${isSel ? ' focusgroupstart' : ''} tabindex="${isSel ? '0' : '-1'}">` +
       `<span class="version-tab-ver">${escapeHtml(ver.id)}</span>` +
-      `<span class="version-tab-stat">${escapeHtml(fmtVersionTabStat(ver.avgDailyProfitPct))}</span>` +
+      `<span class="version-tab-stat">${escapeHtml(statTxt)}</span>` +
       `</button>`;
   }).join('');
 }
@@ -1843,7 +2073,8 @@ function selectVersionTab(verId, focusTab = false) {
   const ver = list.find((v) => v.id === verId);
   if (!ver) return;
   state.selectedVersionId = ver.id;
-  if (ver.id === 'v11.1') state.dlTier = 'turboV8';
+  if (ver.id === 'v12.0') state.dlTier = 'optimum';
+  else if (ver.id === 'v11.1') state.dlTier = 'turboV8';
   else if (ver.id === 'v11.0' && state.dlTier === 'turboV8') state.dlTier = 'optimum';
 
   const tablist = $('#version-tablist');
@@ -1878,10 +2109,10 @@ function renderVersionPanel() {
   const existingDetails = panel.querySelector('details.collapsible-files');
   if (existingDetails) state.versionFilesOpen = existingDetails.open;
 
-  const badgeCls = ver.id === 'v11.1' ? 'pill-warn' : ver.id === 'v11.0' ? 'pill-pos' : 'pill-accent';
+  const badgeCls = ver.id === 'v12.0' ? 'pill-pos' : ver.id === 'v11.1' ? 'pill-warn' : ver.id === 'v11.0' ? 'pill-pos' : 'pill-accent';
   const bundleHref = ver.bundleUrl || `/api/bundle/${ver.id}`;
-  const canLoadLab = ['v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0'].includes(ver.id);
-  const tierObj = TIER_META[state.dlTier] || TIER_META.turboV8;
+  const canLoadLab = ['v12.0', 'v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0'].includes(ver.id);
+  const tierObj = TIER_META[state.dlTier] || TIER_META.optimum;
 
   const tierControlsHtml = ver.supportsTierZip
     ? `<select data-version-tier-select aria-label="Select Risk Tier for 15-symbol ZIP download">` +
@@ -1890,7 +2121,7 @@ function renderVersionPanel() {
         return `<option value="${k}"${k === state.dlTier ? ' selected' : ''}>Tier ${tm.id} — ${escapeHtml(tm.label)}</option>`;
       }).join('') +
       `</select>` +
-      `<a class="btn" data-version-tier-zip href="/api/bundle/tier-${encodeURIComponent(state.dlTier)}" download="ApexMTF_v11_All15Symbols_${escapeHtml(tierObj.fileTag)}.zip">Download All 15 Symbol Sets for Selected Tier (.zip)</a>`
+      `<a class="btn" data-version-tier-zip href="/api/bundle/tier-${encodeURIComponent(state.dlTier)}" download="ApexMTF_${escapeHtml(ver.id)}_All15Symbols_${escapeHtml(tierObj.fileTag)}.zip">Download All 15 Symbol Sets for Selected Tier (.zip)</a>`
     : '';
 
   const labBtnHtml = canLoadLab
@@ -1899,8 +2130,10 @@ function renderVersionPanel() {
 
   const files = Array.isArray(ver.files) ? ver.files : [];
   const categories = [
-    { key: 'account', title: 'Starting Account Sets' },
-    { key: 'master', title: 'Master Risk-Tier Sets' },
+    { key: 'account', title: 'Starting Account Sets (10K–100K Cent & $500–$100K USD)' },
+    { key: 'master', title: 'Master Risk-Tier Sets (Tier 0–8)' },
+    { key: 'universal', title: 'Universal Multi-Broker & Multi-Asset Sets' },
+    { key: 'broker', title: 'Broker Time, DST & Account Profile Sets' },
     { key: 'symbol', title: 'Per-Symbol Sets' },
   ];
   const groupedHtml = categories.map((cat) => {
@@ -1914,7 +2147,7 @@ function renderVersionPanel() {
         ? `${f.name.slice(0, -4)}_${tierObj.fileTag}.set`
         : f.name;
       const displayLabel = applyTier ? dlName : (f.label || f.name);
-      const btnCls = cat.key === 'account' ? 'btn btn-sm btn-primary' : 'btn btn-sm';
+      const btnCls = cat.key === 'account' ? 'btn btn-sm btn-primary' : (cat.key === 'universal' || cat.key === 'broker') ? 'btn btn-sm' : 'btn btn-sm';
       return `<a class="${btnCls}" href="${escapeHtml(href)}" download="${escapeHtml(dlName)}" style="justify-content:space-between;">` +
         `<span class="mono">${escapeHtml(displayLabel)}</span>` +
         `<span aria-hidden="true">&darr;</span>` +
@@ -1925,6 +2158,11 @@ function renderVersionPanel() {
       `<div class="preset-grid">${linksHtml}</div>` +
       `</div>`;
   }).filter(Boolean).join('');
+
+  const dailyLabel = ver.geoDailyReturnPct != null ? 'True Daily (Geo) / Arith' : 'Avg Daily Profit (vs $10k)';
+  const dailyHtml = ver.geoDailyReturnPct != null
+    ? `${fmtSigned(ver.geoDailyReturnPct, '%/d', 3)} <span style="font-size:0.78em;opacity:0.78;">(${fmtPctLarge(ver.avgDailyProfitPct, 2)}/d)</span>`
+    : `${fmtPctLarge(ver.avgDailyProfitPct, 2)}/d`;
 
   panel.innerHTML = `
     <div class="card-header" style="margin-block-end:0.75rem;">
@@ -1944,14 +2182,14 @@ function renderVersionPanel() {
       <div><span>Trades</span><strong class="mono">${Number(ver.trades).toLocaleString()}</strong></div>
       <div><span>WR / PF</span><strong class="mono">${Number(ver.winRate).toFixed(2)}% / ${Number(ver.profitFactor).toFixed(2)}</strong></div>
       <div><span>Net Pips</span><strong class="mono ${ver.netPips >= 0 ? 'text-pos' : 'text-neg'}">${fmtSigned(ver.netPips, 'p', 1)}</strong></div>
-      <div><span>Avg Daily Profit (vs $10k)</span><strong class="mono ${ver.avgDailyProfitPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(ver.avgDailyProfitPct, 2)}/d</strong></div>
+      <div><span>${dailyLabel}</span><strong class="mono ${ver.avgDailyProfitPct >= 0 ? 'text-pos' : 'text-neg'}">${dailyHtml}</strong></div>
       <div><span>Final Equity</span><strong class="mono text-pos">${fmtCompactMoney(ver.finalBalance)}</strong></div>
       <div><span>Max DD</span><strong class="mono">${Number(ver.maxDdPct).toFixed(2)}%</strong></div>
       <div><span>OOS 2025 / 2026</span><strong class="mono"><span class="${ver.oos2025ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(ver.oos2025ReturnPct, 1)}</span> / <span class="${ver.oos2026ReturnPct >= 0 ? 'text-pos' : 'text-neg'}">${fmtPctLarge(ver.oos2026ReturnPct, 1)}</span></strong></div>
     </div>
 
     <div class="version-actions-bar">
-      <a class="btn ${ver.id === 'v11.1' ? 'btn-gold' : 'btn-primary'}" href="${escapeHtml(bundleHref)}" download="ApexMTF_${escapeHtml(ver.id)}_Complete_Folder.zip">Download Complete ${escapeHtml(ver.id)} Folder (.zip &mdash; EAs + All Presets)</a>
+      <a class="btn ${ver.id === 'v12.0' ? 'btn-primary' : ver.id === 'v11.1' ? 'btn-gold' : 'btn-primary'}" href="${escapeHtml(bundleHref)}" download="ApexMTF_${escapeHtml(ver.id)}_Complete_Folder.zip">Download Complete ${escapeHtml(ver.id)} Folder (.zip &mdash; EAs + All Presets)</a>
       ${tierControlsHtml}
       ${labBtnHtml}
     </div>
@@ -1965,6 +2203,7 @@ function renderVersionPanel() {
 
 function loadVersionInLab(verId) {
   const verMap = {
+    'v12.0': 'v12',
     'v11.1': 'v11_1',
     'v11.0': 'v11',
     'v10.1': 'v10_1',
@@ -1979,7 +2218,15 @@ function loadVersionInLab(verId) {
   const sym = $('#lab-symbol')?.value || 'EURUSD';
   populateLabFromOptimal(sym);
 
-  if (verId === 'v11.1') {
+  if (verId === 'v12.0') {
+    $('#sim-init-bal').value = 10000;
+    state.simUnit = 'USC';
+    applySimTierPreset('optimum');
+    for (const b of $$('[data-sim-acct]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.simAcct === '10000|cent'));
+    }
+    triggerPortfolioSim();
+  } else if (verId === 'v11.1') {
     $('#sim-init-bal').value = 10000;
     applySimTierPreset('turboV8');
     for (const b of $$('[data-sim-acct]')) {
@@ -2007,7 +2254,9 @@ async function loadVersionsArchive() {
       const all = pData.presets || [];
       state.presetsCache.accountPresets = pData.accountPresets || all.filter((f) => f.startsWith('ApexMTF_Account_'));
       state.presetsCache.masterTiers = pData.masterTiers || all.filter((f) => f.startsWith('ApexMTF_Tier'));
-      state.presetsCache.symbolPresets = pData.symbolPresets || all.filter((f) => !f.startsWith('ApexMTF_Tier') && !f.startsWith('ApexMTF_Account_'));
+      state.presetsCache.universalPresets = pData.universalPresets || all.filter((f) => f.startsWith('ApexMTF_Universal_'));
+      state.presetsCache.brokerPresets = pData.brokerPresets || all.filter((f) => f.startsWith('ApexMTF_Broker_'));
+      state.presetsCache.symbolPresets = pData.symbolPresets || all.filter((f) => !f.startsWith('ApexMTF_Tier') && !f.startsWith('ApexMTF_Account_') && !f.startsWith('ApexMTF_Universal_') && !f.startsWith('ApexMTF_Broker_'));
     }
   } catch {
     // Non-fatal
@@ -2028,10 +2277,19 @@ async function loadVersionsArchive() {
   if (state.versionsData.masterBundleUrl && $('#dl-bundle-all')) {
     $('#dl-bundle-all').href = state.versionsData.masterBundleUrl;
   }
+  if ($('#dl-bundle-v12')) {
+    $('#dl-bundle-v12').href = '/api/bundle/v12.0';
+  }
   if (state.versionsData.accountsBundleUrl && $('#dl-bundle-accounts')) {
     $('#dl-bundle-accounts').href = state.versionsData.accountsBundleUrl;
   }
-  state.selectedVersionId = state.versionsData.defaultVersion || 'v11.1';
+  if (state.versionsData.universalBundleUrl && $('#dl-bundle-universal')) {
+    $('#dl-bundle-universal').href = state.versionsData.universalBundleUrl;
+  }
+  if (state.versionsData.brokersBundleUrl && $('#dl-bundle-brokers')) {
+    $('#dl-bundle-brokers').href = state.versionsData.brokersBundleUrl;
+  }
+  state.selectedVersionId = state.versionsData.defaultVersion || 'v12.0';
   renderVersionTabs();
   renderVersionPanel();
 }
@@ -2102,7 +2360,10 @@ async function ensureTurboTierInReport() {
         maxRiskDollars: 0,
         riskMultiplier: 1.85,
         maxAccountSlots: 10,
+        maxPerCurrencySlots: 4,
         maxDailyLossPct: 5.5,
+        commissionPerLot: 7.0,
+        useDdThrottle: false,
       }),
     });
     if (!resp.ok) return;
@@ -2118,6 +2379,7 @@ async function ensureTurboTierInReport() {
       oosTrades: (sim.oos2025?.trades || 0) + (sim.oos2026?.trades || 0),
       oosNetPips: Number(((sim.oos2025?.netPips || 0) + (sim.oos2026?.netPips || 0)).toFixed(1)),
       maxAccountSlots: 10,
+      maxPerCurrencySlots: 4,
       riskMultiplier: 1.85,
     };
   } catch {
@@ -2174,11 +2436,12 @@ async function boot() {
     const [repResp, manResp] = await Promise.all([fetch('/api/report'), fetch('/api/manifest')]);
     state.report = await repResp.json();
     state.manifest = await manResp.json();
+    syncTierMetaFromReport();
     await ensureTurboTierInReport();
 
     const symEntries = Object.entries(state.manifest.symbols || {});
     const totalBars = symEntries.reduce((s, [, x]) => s + x.barCount, 0);
-    $('#data-coverage-pill').textContent = `${(totalBars / 1e6).toFixed(2)}M M1 Bars • ${symEntries.length} Pairs (2022–2026)`;
+    $('#data-coverage-pill').textContent = `${(totalBars / 1e6).toFixed(2)}M M1 Bars • ${symEntries.length} Pairs • $7/Lot ECN (2022–2026)`;
 
     const sel = $('#lab-symbol');
     if (sel && symEntries.length > 0) {
@@ -2196,9 +2459,13 @@ async function boot() {
       labEnd.value = maxEnd >= '2026-12-25' ? '2026-12-26' : maxEnd;
     }
 
-    if (state.report.portfolio && state.report.portfolio.maxAccountSlots) {
-      $('#sim-slots').value = state.report.portfolio.maxAccountSlots;
-    }
+    const pf = state.report.portfolio || {};
+    if ($('#sim-reinv') && pf.reinvestPct != null) $('#sim-reinv').value = pf.reinvestPct;
+    if ($('#sim-slots') && pf.maxAccountSlots != null) $('#sim-slots').value = pf.maxAccountSlots;
+    if ($('#sim-ccy') && pf.maxPerCurrencySlots != null) $('#sim-ccy').value = pf.maxPerCurrencySlots;
+    if ($('#sim-daily-loss') && pf.maxDailyLossPct != null) $('#sim-daily-loss').value = pf.maxDailyLossPct;
+    if ($('#sim-comm') && pf.commissionPerLotUsd != null) $('#sim-comm').value = pf.commissionPerLotUsd;
+    if ($('#sim-dd-throttle')) $('#sim-dd-throttle').checked = pf.useDdThrottle !== false;
 
     renderOverview();
     renderArchAndLedger();

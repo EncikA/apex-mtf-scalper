@@ -45,7 +45,13 @@
         "adjust": -0.000315,
         "seamGapPct": 0.0127,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.2,
+      "pipValuePerLotUsd": 10.0,
+      "baseCcy": "EUR",
+      "quoteCcy": "USD",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.7
     },
     "GBPUSD": {
       "scale": 100000,
@@ -81,7 +87,13 @@
         "adjust": -6.8e-05,
         "seamGapPct": 0.0121,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.4,
+      "pipValuePerLotUsd": 10.0,
+      "baseCcy": "GBP",
+      "quoteCcy": "USD",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.7
     },
     "USDJPY": {
       "scale": 1000,
@@ -117,7 +129,13 @@
         "adjust": 0.001001,
         "seamGapPct": 0.0038,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.3,
+      "pipValuePerLotUsd": 6.9,
+      "baseCcy": "USD",
+      "quoteCcy": "JPY",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 1.0145
     },
     "XAUUSD": {
       "scale": 1000,
@@ -157,7 +175,15 @@
         "adjust": 0.998399,
         "seamGapPct": 0.1234,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 1.0,
+      "pipValuePerLotUsd": 10.0,
+      "altPipValuePerLotUsd": 1.0,
+      "altRawSpreadPips": 10.0,
+      "baseCcy": "XAU",
+      "quoteCcy": "USD",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.7
     },
     "AUDUSD": {
       "scale": 100000,
@@ -193,7 +219,13 @@
         "adjust": -0.00028,
         "seamGapPct": 0.0148,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.3,
+      "pipValuePerLotUsd": 10.0,
+      "baseCcy": "AUD",
+      "quoteCcy": "USD",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.7
     },
     "USDCAD": {
       "scale": 100000,
@@ -229,7 +261,13 @@
         "adjust": 1e-05,
         "seamGapPct": 0.0091,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.4,
+      "pipValuePerLotUsd": 7.35,
+      "baseCcy": "USD",
+      "quoteCcy": "CAD",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.9524
     },
     "USDCHF": {
       "scale": 100000,
@@ -265,7 +303,13 @@
         "adjust": -1e-05,
         "seamGapPct": 0.0286,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.4,
+      "pipValuePerLotUsd": 11.1,
+      "baseCcy": "USD",
+      "quoteCcy": "CHF",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.6306
     },
     "NZDUSD": {
       "scale": 100000,
@@ -301,7 +345,13 @@
         "adjust": -0.000198,
         "seamGapPct": 0.0507,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.5,
+      "pipValuePerLotUsd": 10.0,
+      "baseCcy": "NZD",
+      "quoteCcy": "USD",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.7
     },
     "EURJPY": {
       "scale": 1000,
@@ -337,7 +387,13 @@
         "adjust": 0.003004,
         "seamGapPct": 0.0023,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.5,
+      "pipValuePerLotUsd": 6.9,
+      "baseCcy": "EUR",
+      "quoteCcy": "JPY",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 1.0145
     },
     "GBPJPY": {
       "scale": 1000,
@@ -373,7 +429,13 @@
         "adjust": 0.001993,
         "seamGapPct": 0.0232,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.8,
+      "pipValuePerLotUsd": 6.9,
+      "baseCcy": "GBP",
+      "quoteCcy": "JPY",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 1.0145
     },
     "AUDJPY": {
       "scale": 1000,
@@ -409,7 +471,13 @@
         "adjust": 0.002003,
         "seamGapPct": 0.0314,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.6,
+      "pipValuePerLotUsd": 6.9,
+      "baseCcy": "AUD",
+      "quoteCcy": "JPY",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 1.0145
     },
     "CADJPY": {
       "scale": 1000,
@@ -445,7 +513,13 @@
         "adjust": 0.001999,
         "seamGapPct": 0.017,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.7,
+      "pipValuePerLotUsd": 6.9,
+      "baseCcy": "CAD",
+      "quoteCcy": "JPY",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 1.0145
     },
     "EURGBP": {
       "scale": 100000,
@@ -481,7 +555,13 @@
         "adjust": 0.0,
         "seamGapPct": 0.0108,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.4,
+      "pipValuePerLotUsd": 12.65,
+      "baseCcy": "EUR",
+      "quoteCcy": "GBP",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.5534
     },
     "EURCHF": {
       "scale": 100000,
@@ -517,9 +597,19 @@
         "adjust": 1e-05,
         "seamGapPct": 0.0054,
         "maxHistUtc": "2026-11-13T21:58:00Z"
-      }
+      },
+      "rawSpreadPips": 0.6,
+      "pipValuePerLotUsd": 11.1,
+      "baseCcy": "EUR",
+      "quoteCcy": "CHF",
+      "commissionPerLotUsd": 7.0,
+      "commissionPipsAt7Usd": 0.6306
     }
   },
   "costModel": "Raw-Spread ECN (Spread + Commission + Slippage)",
-  "totalCompressedBytes": 212882162
+  "totalCompressedBytes": 212882162,
+  "commissionModel": {
+    "defaultCommissionPerLotUsd": 7.0,
+    "description": "Raw-Spread ECN ($7.00 round-turn per 1.00 standard lot = $3.50/side; auto-scaled to 7.0 USC per 1.00 Cent lot) + raw ECN spread + slippage"
+  }
 }

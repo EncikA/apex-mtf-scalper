@@ -722,6 +722,13 @@ summary:focus-visible,
   align-items: stretch;
   min-inline-size: 0;
 }
+.mode-triple-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 0.9rem;
+  align-items: stretch;
+  min-inline-size: 0;
+}
 @media (max-width: 920px) {
   .mode-dual-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -758,10 +765,22 @@ summary:focus-visible,
   background: color-mix(in oklab, var(--accent-soft) 36%, var(--surface-alt));
 }
 
+.mode-spotlight.is-prop {
+  border-color: var(--pos-border);
+  border-block-start: 3px solid var(--pos);
+  background: color-mix(in oklab, var(--pos-bg) 42%, var(--surface-alt));
+}
+
 .mode-spotlight.active {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent), var(--shadow-sm);
   background: color-mix(in oklab, var(--accent-soft) 56%, var(--surface));
+}
+
+.mode-spotlight.is-prop.active {
+  border-color: var(--pos);
+  box-shadow: inset 0 0 0 1px var(--pos), var(--shadow-sm);
+  background: color-mix(in oklab, var(--pos-bg) 60%, var(--surface));
 }
 
 .mode-spotlight.is-turbo.active {
@@ -1342,6 +1361,27 @@ details.adv-details[open] summary {
   background: var(--gold-cta);
   color: var(--gold-cta-text);
   border-color: var(--gold-cta);
+}
+
+/* Emerald highlight for Tier 8 Prop-Safe Ultra-Low DD chips */
+.tier-chip[data-tier-key="propSafe"],
+.tier-chip[data-dl-tier="propSafe"],
+.tier-chip[data-sim-acct$="|prop"] {
+  border-color: var(--pos-border);
+  color: var(--pos);
+  background: color-mix(in oklab, var(--pos-bg) 55%, var(--surface-alt));
+}
+.tier-chip[data-tier-key="propSafe"]:hover,
+.tier-chip[data-dl-tier="propSafe"]:hover,
+.tier-chip[data-sim-acct$="|prop"]:hover {
+  border-color: var(--pos);
+}
+.tier-chip[data-tier-key="propSafe"][aria-pressed="true"],
+.tier-chip[data-dl-tier="propSafe"][aria-pressed="true"],
+.tier-chip[data-sim-acct$="|prop"][aria-pressed="true"] {
+  background: var(--pos);
+  color: #ffffff;
+  border-color: var(--pos);
 }
 
 /* ==========================================================================

@@ -176,6 +176,20 @@ function isInSession(hour, startH, endH) {
   return hour >= startH || hour < endH;
 }
 
+function isInRolloverWindow(minOfDay, startMin, endMin) {
+  if (startMin === endMin) return false;
+  if (startMin < endMin) return minOfDay >= startMin && minOfDay < endMin;
+  return minOfDay >= startMin || minOfDay < endMin;
+}
+
+const SYM_CURRENCIES = {
+  EURUSD: ['EUR', 'USD'], GBPUSD: ['GBP', 'USD'], USDJPY: ['USD', 'JPY'],
+  XAUUSD: ['XAU', 'USD'], AUDUSD: ['AUD', 'USD'], USDCAD: ['USD', 'CAD'],
+  USDCHF: ['USD', 'CHF'], NZDUSD: ['NZD', 'USD'], EURJPY: ['EUR', 'JPY'],
+  GBPJPY: ['GBP', 'JPY'], AUDJPY: ['AUD', 'JPY'], CADJPY: ['CAD', 'JPY'],
+  EURGBP: ['EUR', 'GBP'], EURCHF: ['EUR', 'CHF'],
+};
+
 // ---------- LRU Binary Dataset Cache (max 1 symbol to keep RSS slim on Cloud Run) ----------
 const MAX_CACHE = 1;
 const lruCache = new Map();
@@ -347,7 +361,15 @@ function runBacktest(symbol, rawParams = {}) {
   const pipSize = isGold && goldPipMode === '0.01' ? meta.altPipSize : meta.pipSize;
   const invPip = 1.0 / pipSize;
 
-  const defaultSpread = isGold && goldPipMode === '0.01' ? meta.altDefaultSpreadPips : meta.defaultSpreadPips;
+  const defaultPipVal = isGold && goldPipMode === '0.01'
+    ? (meta.altPipValuePerLotUsd ?? 1.0)
+    : (meta.pipValuePerLotUsd ?? 10.0);
+  const defaultCommUsd = rawParams.commissionPerLot !== undefined
+    ? clampNum(rawParams.commissionPerLot, 7.0, 0, 50)
+    : (meta.commissionPerLotUsd ?? 7.0);
+  const defaultSpread = isGold && goldPipMode === '0.01'
+    ? (defaultCommUsd > 0 && meta.altRawSpreadPips !== undefined ? meta.altRawSpreadPips : meta.altDefaultSpreadPips)
+    : (defaultCommUsd > 0 && meta.rawSpreadPips !== undefined ? meta.rawSpreadPips : meta.defaultSpreadPips);
   const defaultSlip = isGold && goldPipMode === '0.01' ? meta.altSlippagePips : meta.slippagePips;
 
   const p = {
@@ -422,6 +444,16 @@ function runBacktest(symbol, rawParams = {}) {
     nearestTpBufferPips: clampNum(rawParams.nearestTpBufferPips, 1.0, 0, 10),
     nearestTpMinRatio: clampNum(rawParams.nearestTpMinRatio, 0.65, 0.25, 0.95),
 
+    // v12.0 $7/Lot ECN Commission Rules, Broker Rollover Blackout & Low-DD Throttle
+    commissionPerLot: defaultCommUsd,
+    pipValuePerLotUsd: clampNum(rawParams.pipValuePerLotUsd, defaultPipVal, 0.1, 1000),
+    commAwareBe: rawParams.commAwareBe === undefined ? 1 : (rawParams.commAwareBe === true || Number(rawParams.commAwareBe) === 1 ? 1 : 0),
+    maxCostPctOfTp: clampNum(rawParams.maxCostPctOfTp, 22.0, 0, 100),
+    avoidRollover: rawParams.avoidRollover === undefined ? 1 : (rawParams.avoidRollover === true || Number(rawParams.avoidRollover) === 1 ? 1 : 0),
+    rolloverStartMin: Math.round(clampNum(rawParams.rolloverStartMin, 1315, 0, 1439)),
+    rolloverEndMin: Math.round(clampNum(rawParams.rolloverEndMin, 1325, 0, 1439)),
+    useDdThrottle: rawParams.useDdThrottle === undefined ? 0 : (rawParams.useDdThrottle === true || Number(rawParams.useDdThrottle) === 1 ? 1 : 0),
+
     strategyType: Math.round(clampNum(rawParams.strategyType, 0, 0, 3)),
 
     startUtc: parseDateToUtcSec(rawParams.startUtc || rawParams.startDate, false),
@@ -438,8 +470,10 @@ function runBacktest(symbol, rawParams = {}) {
   const slip = p.slippagePips * pipSize;
   const tpDist = p.tpPips * pipSize;
   const slDist = p.slPips * pipSize;
+  const commPips = (p.commissionPerLot > 0.0 && p.pipValuePerLotUsd > 0.0)
+    ? (p.commissionPerLot / p.pipValuePerLotUsd) : 0.0;
   const beTrig = p.beTriggerPips * pipSize;
-  const beLock = p.beLockPips * pipSize;
+  const beLock = ((p.commAwareBe && commPips > 0.0) ? (p.beLockPips + commPips) : p.beLockPips) * pipSize;
 
   let balance = p.initialBalance;
   let peakBal = balance;
@@ -447,6 +481,7 @@ function runBacktest(symbol, rawParams = {}) {
   let cumPips = 0.0;
   let peakPips = 0.0;
   let maxDdPips = 0.0;
+  let totalCommUsd = 0.0;
 
   let trades = 0;
   let wins = 0;
@@ -517,7 +552,11 @@ function runBacktest(symbol, rawParams = {}) {
 
   let dailyRetSum = 0;
   let dailyRetSq = 0;
+  let worstDayPct = 0.0;
   let dailyCount = 0;
+  let activeDays = 0;
+  let greenDays = 0;
+  let dayHadTrade = false;
   let prevDayForSharpe = -1;
   let prevDayBal = balance;
 
@@ -597,6 +636,7 @@ function runBacktest(symbol, rawParams = {}) {
   function evalSlotOnBar(slot, o, h, l, c) {
     const tStart = slot.trailStartPips;
     const baseTp = slot.tpPips > 0 ? slot.tpPips : p.tpPips;
+    const minTrailLock = (p.commAwareBe && commPips > 0.0) ? (1.0 + commPips) : 1.0;
     if (slot.dir === 1) {
       if (l <= slot.slPrice) {
         return { exited: true, exitPrice: slot.slPrice, exitReason: slot.trailed ? 3 : (slot.beArmed ? 2 : 0) };
@@ -608,7 +648,7 @@ function runBacktest(symbol, rawParams = {}) {
         if (favPips >= tStart - 1e-9) {
           const steps = Math.floor((favPips - tStart + 1e-9) / stepP);
           const milestone = tStart + steps * stepP;
-          const lockPips = Math.max(1.0, milestone - p.trailDistPips);
+          const lockPips = Math.max(minTrailLock, milestone - p.trailDistPips);
           const candSl = slot.entryPrice + lockPips * pipSize;
           if (candSl > slot.slPrice + 1e-9) {
             slot.slPrice = candSl;
@@ -649,7 +689,7 @@ function runBacktest(symbol, rawParams = {}) {
         if (favPips >= tStart - 1e-9) {
           const steps = Math.floor((favPips - tStart + 1e-9) / stepP);
           const milestone = tStart + steps * stepP;
-          const lockPips = Math.max(1.0, milestone - p.trailDistPips);
+          const lockPips = Math.max(minTrailLock, milestone - p.trailDistPips);
           const candSl = slot.entryPrice - lockPips * pipSize;
           if (candSl < slot.slPrice - 1e-9) {
             slot.slPrice = candSl;
@@ -682,11 +722,18 @@ function runBacktest(symbol, rawParams = {}) {
   }
 
   function recordExit(slot, i, exitPrice, exitReason) {
-    const tradePips = slot.dir * (exitPrice - slot.entryPrice) * invPip;
-    const pnl = slot.riskDollars * (tradePips / slot.slPips);
+    const rawPips = slot.dir * (exitPrice - slot.entryPrice) * invPip;
+    const tradePips = rawPips - commPips;
+    const effSlPips = slot.slPips + commPips;
+    const pnl = slot.riskDollars * (tradePips / effSlPips);
+    if (commPips > 0.0 && effSlPips > 0.0 && p.pipValuePerLotUsd > 0.0) {
+      const estLots = slot.riskDollars / (effSlPips * p.pipValuePerLotUsd);
+      totalCommUsd += estLots * p.commissionPerLot;
+    }
     const prevEq = balance;
     balance += pnl;
     dayClosedPnl += pnl;
+    dayHadTrade = true;
     if (!fastMode && prevEq > 0) pctRets.push((balance - prevEq) / prevEq);
     if (balance > peakBal) peakBal = balance;
     const dd = peakBal > 0 ? ((peakBal - balance) / peakBal) * 100.0 : 0.0;
@@ -789,15 +836,22 @@ function runBacktest(symbol, rawParams = {}) {
     if (day !== curDay) {
       if (prevDayForSharpe !== -1 && prevDayBal > 0) {
         const r = (balance - prevDayBal) / prevDayBal;
+        const rPct = r * 100.0;
         dailyRetSum += r;
         dailyRetSq += r * r;
         dailyCount++;
+        if (dayHadTrade) {
+          activeDays++;
+          if (rPct > 0.0) greenDays++;
+          if (rPct < worstDayPct) worstDayPct = rPct;
+        }
       }
       prevDayForSharpe = day;
       prevDayBal = balance;
       curDay = day;
       dayStartBal = balance;
       dayClosedPnl = 0;
+      dayHadTrade = false;
     }
 
     // Phase A: Manage Open Slots First (strictly pessimistic SL before TP)
@@ -814,13 +868,13 @@ function runBacktest(symbol, rawParams = {}) {
         openCount++;
         openDir = slot.dir;
         const lockedRf = slot.dir === 1
-          ? slot.slPrice > slot.entryPrice + 1e-9
-          : slot.slPrice < slot.entryPrice - 1e-9;
+          ? slot.slPrice > slot.entryPrice + commPips * pipSize + 1e-9
+          : slot.slPrice < slot.entryPrice - commPips * pipSize - 1e-9;
         if (!lockedRf) riskOpenCount++;
       }
     }
 
-    // Phase B: Entry Eligibility Gates (with v10 risk-free free-roll slot & post-profit re-entry window)
+    // Phase B: Entry Eligibility Gates (with v10 risk-free free-roll slot, rollover blackout & post-profit re-entry window)
     const allOpenRf = openCount > 0 && riskOpenCount === 0;
     const effMaxPos = (p.strategyType === 0 && p.useReEntry && allOpenRf) ? (baseMaxPos + 1) : baseMaxPos;
     if (openCount >= effMaxPos || riskOpenCount >= baseMaxPos) continue;
@@ -829,6 +883,12 @@ function runBacktest(symbol, rawParams = {}) {
     const wd = m1Wday[i];
     if (wd === 6) continue;
     if (wd === 5 && hr >= 21) continue;
+    if (p.strategyType === 0 && p.avoidRollover) {
+      const minOfDay = Math.floor((t % 86400) / 60);
+      const rStart = (p.rolloverStartMin > 0 || p.rolloverEndMin > 0) ? p.rolloverStartMin : 1315;
+      const rEnd = (p.rolloverStartMin > 0 || p.rolloverEndMin > 0) ? p.rolloverEndMin : 1325;
+      if (isInRolloverWindow(minOfDay, rStart, rEnd)) continue;
+    }
 
     const reWin = p.reEntryWindowBars > 0 ? p.reEntryWindowBars : 90;
     const inReEntryWindow = (p.strategyType === 0 && p.useReEntry && reEntryChain < 2) &&
@@ -1165,6 +1225,23 @@ function runBacktest(symbol, rawParams = {}) {
     for (let s = 0; s < maxSlotCap; s++) {
       const slot = slots[s];
       if (!slot.active) {
+        let snappedTp = false;
+        let candTpPrice;
+        if (p.strategyType === 0 && p.useNearestTp) {
+          const snapRes = calcNearestTpPrice(map3[i], sig, fillPrice);
+          candTpPrice = snapRes.tpPrice;
+          snappedTp = snapRes.snapped;
+        } else {
+          candTpPrice = sig === 1 ? fillPrice + tpDist : fillPrice - tpDist;
+        }
+        const effTpPips = Math.abs(candTpPrice - fillPrice) * invPip;
+        // $7/lot Rule 3: Cost-to-TP edge guard
+        if (p.strategyType === 0 && p.maxCostPctOfTp > 0.0 && effTpPips > 0.0) {
+          const totalCostPips = p.spreadPips + commPips;
+          if (totalCostPips > effTpPips * (p.maxCostPctOfTp / 100.0)) {
+            break;
+          }
+        }
         slot.active = true;
         slot.dir = sig;
         slot.setup = setupKind;
@@ -1174,16 +1251,8 @@ function runBacktest(symbol, rawParams = {}) {
         slot.entryT = t;
         slot.entryPrice = fillPrice;
         slot.slPrice = sig === 1 ? fillPrice - slDist : fillPrice + slDist;
-        let snappedTp = false;
-        if (p.strategyType === 0 && p.useNearestTp) {
-          const snapRes = calcNearestTpPrice(map3[i], sig, fillPrice);
-          slot.tpPrice = snapRes.tpPrice;
-          snappedTp = snapRes.snapped;
-        } else {
-          slot.tpPrice = sig === 1 ? fillPrice + tpDist : fillPrice - tpDist;
-        }
+        slot.tpPrice = candTpPrice;
         slot.snappedTp = snappedTp;
-        const effTpPips = Math.abs(slot.tpPrice - fillPrice) * invPip;
         slot.tpPips = effTpPips;
         slot.slPips = p.slPips;
         let effTStart = p.trailStartPips;
@@ -1199,7 +1268,14 @@ function runBacktest(symbol, rawParams = {}) {
             const effReinv = p.reinvestPct < 0 ? 0 : p.reinvestPct;
             sizingBal = p.initialBalance + (effReinv / 100.0) * (balance - p.initialBalance);
           }
-          slot.riskDollars = sizingBal * (p.riskPct / 100.0);
+          let ddScale = 1.0;
+          if (p.useDdThrottle && peakBal > 0.0) {
+            const curDd = ((peakBal - balance) / peakBal) * 100.0;
+            if (curDd >= 8.0) ddScale = 0.40;
+            else if (curDd >= 5.0) ddScale = 0.60;
+            else if (curDd >= 3.0) ddScale = 0.80;
+          }
+          slot.riskDollars = sizingBal * ((p.riskPct * ddScale) / 100.0);
           if (p.maxRiskDollars > 0 && slot.riskDollars > p.maxRiskDollars) {
             slot.riskDollars = p.maxRiskDollars;
           }
@@ -1215,6 +1291,13 @@ function runBacktest(symbol, rawParams = {}) {
         break;
       }
     }
+  }
+
+  if (prevDayForSharpe !== -1 && prevDayBal > 0.0 && dayHadTrade) {
+    const rPct = ((balance - prevDayBal) / prevDayBal) * 100.0;
+    activeDays++;
+    if (rPct > 0.0) greenDays++;
+    if (rPct < worstDayPct) worstDayPct = rPct;
   }
 
   let sharpe = 0.0;
@@ -1352,6 +1435,12 @@ function runBacktest(symbol, rawParams = {}) {
       avgDailyProfitDollars: dailyCount > 0 ? Number(((balance - p.initialBalance) / dailyCount).toFixed(2)) : 0,
       geoDailyReturnPct: Number(geoDailyReturnPct.toFixed(4)),
       avgDailyEquityPct: dailyCount > 0 ? Number(((dailyRetSum / dailyCount) * 100.0).toFixed(3)) : 0,
+      totalCommissionUsd: Number(totalCommUsd.toFixed(2)),
+      commPipsPerTrade: Number(commPips.toFixed(3)),
+      worstDayPct: Number(worstDayPct.toFixed(2)),
+      greenDays,
+      activeDays,
+      greenDaysPct: activeDays > 0 ? Number(((100.0 * greenDays) / activeDays).toFixed(1)) : 0,
       inSample: {
         trades: isTrades,
         wins: isWins,
@@ -1563,10 +1652,13 @@ function optimizeSymbolIS(symbol, baseParams = {}) {
 
 const PORTFOLIO_TRADES_PATH = path.join(DATA_DIR, 'portfolio_trades.json');
 let portfolioDataCache = null;
+let portfolioDataMtime = 0;
 
 function loadPortfolioTrades() {
-  if (!portfolioDataCache) {
+  const st = fs.statSync(PORTFOLIO_TRADES_PATH);
+  if (!portfolioDataCache || st.mtimeMs !== portfolioDataMtime) {
     portfolioDataCache = JSON.parse(fs.readFileSync(PORTFOLIO_TRADES_PATH, 'utf8'));
+    portfolioDataMtime = st.mtimeMs;
   }
   return portfolioDataCache;
 }
@@ -1578,9 +1670,14 @@ function simulatePortfolioLive(opts = {}) {
     symbols,
     baseRisks,
     baseSlPips,
-    defaultSlots = 10,
+    pipValuesUsd,
+    defaultSlots = 8,
+    defaultMaxPerCurrencySlots = 3,
     defaultReinvestPct = 35.0,
-    defaultMaxDailyLossPct = 3.5,
+    defaultMaxDailyLossPct = 3.0,
+    defaultCommissionPerLot = 7.0,
+    defaultUseDdThrottle = true,
+    pipsAreRawBeforeCommission = false,
     trades,
   } = data;
 
@@ -1589,14 +1686,19 @@ function simulatePortfolioLive(opts = {}) {
   const maxRiskDollars = clampNum(opts.maxRiskDollars, 0.0, 0, 100000000);
   const riskMultiplier = clampNum(opts.riskMultiplier, 1.0, 0.1, 3.0);
   const maxAccountSlots = Math.round(clampNum(opts.maxAccountSlots, defaultSlots, 1, 28));
+  const maxPerCurrencySlots = Math.round(clampNum(opts.maxPerCurrencySlots, defaultMaxPerCurrencySlots, 0, 14));
   const maxDailyLossPct = clampNum(opts.maxDailyLossPct, defaultMaxDailyLossPct, 0, 30);
+  const commissionPerLot = clampNum(opts.commissionPerLot, defaultCommissionPerLot, 0, 50);
+  const useDdThrottle = opts.useDdThrottle === undefined
+    ? Boolean(defaultUseDdThrottle)
+    : (opts.useDdThrottle === true || Number(opts.useDdThrottle) === 1);
   const tradingDays = Math.round(clampNum(opts.tradingDays, data.tradingDays || 1298, 1, 5000));
 
   const TS_2025 = 1735689600;
   const TS_2026 = 1767225600;
 
-  // Match Python chronological concurrency filter & per-symbol slPips risk scaling exactly
-  let activeExits = [];
+  // Match Python chronological concurrency + currency-exposure filter & per-symbol slPips/pipVal scaling exactly
+  let active = []; // [extT, bc, qc]
   const events = [];
   for (let idx = 0; idx < trades.length; idx++) {
     const tr = trades[idx];
@@ -1604,15 +1706,30 @@ function simulatePortfolioLive(opts = {}) {
     const extT = tr[1];
     const symIdx = tr[2];
     const dir = tr[3];
-    const pips = tr[4];
+    const rawPips = tr[4];
     const reason = tr[5]; // 0=SL, 1=TP, 2=BE, 3=TRAIL, 4=EOD
     const holdBars = tr[6] || 0;
     const slPips = tr[7] || (baseSlPips && baseSlPips[symIdx]) || 20.0;
-    activeExits = activeExits.filter((et) => et > entT);
-    if (activeExits.length >= maxAccountSlots) continue;
-    activeExits.push(extT);
+    const pipVal = (pipValuesUsd && pipValuesUsd[symIdx]) || 10.0;
+
+    active = active.filter((a) => a[0] > entT);
+    if (active.length >= maxAccountSlots) continue;
+    const symName = symbols[symIdx] || '';
+    const ccys = SYM_CURRENCIES[symName] || [symName.slice(0, 3), symName.slice(3, 6)];
+    const bc = ccys[0];
+    const qc = ccys[1];
+    if (maxPerCurrencySlots > 0) {
+      let cntB = 0;
+      let cntQ = 0;
+      for (let a = 0; a < active.length; a++) {
+        if (active[a][1] === bc || active[a][2] === bc) cntB++;
+        if (active[a][1] === qc || active[a][2] === qc) cntQ++;
+      }
+      if (cntB >= maxPerCurrencySlots || cntQ >= maxPerCurrencySlots) continue;
+    }
+    active.push([extT, bc, qc]);
     const riskPct = (baseRisks[symIdx] || 1.0) * riskMultiplier;
-    events.push([entT, extT, symIdx, dir, pips, riskPct, reason, holdBars, slPips]);
+    events.push([entT, extT, symIdx, dir, rawPips, riskPct, reason, holdBars, slPips, pipVal]);
   }
 
   const evq = new Array(events.length * 2);
@@ -1639,6 +1756,8 @@ function simulatePortfolioLive(opts = {}) {
   let sumHoldMins = 0;
   let consecLosses = 0;
   let maxConsecLosses = 0;
+  let totalCommPaid = 0.0;
+  let totalLots = 0.0;
 
   let oosTrades = 0;
   let oosPips = 0.0;
@@ -1653,6 +1772,7 @@ function simulatePortfolioLive(opts = {}) {
   let dayStartBal = bal;
   let dayPnl = 0.0;
   const dayEndBal = new Map();
+  const monthEndBal = new Map();
   const riskDollarsArr = new Float64Array(events.length);
   const curveRaw = [];
 
@@ -1678,33 +1798,48 @@ function simulatePortfolioLive(opts = {}) {
       if (reinvestPct < 99.999 && bal > initialBalance) {
         sizingEq = initialBalance + (Math.max(0.0, reinvestPct) / 100.0) * (bal - initialBalance);
       }
-      let rd = sizingEq * (events[i][5] / 100.0);
+      let ddScale = 1.0;
+      if (useDdThrottle && pk > 0.0) {
+        const curDd = ((pk - bal) / pk) * 100.0;
+        if (curDd >= 8.0) ddScale = 0.40;
+        else if (curDd >= 5.0) ddScale = 0.60;
+        else if (curDd >= 3.0) ddScale = 0.80;
+      }
+      let rd = sizingEq * ((events[i][5] * ddScale) / 100.0);
       if (maxRiskDollars > 0 && rd > maxRiskDollars) rd = maxRiskDollars;
       riskDollarsArr[i] = rd;
     } else {
       const rd = riskDollarsArr[i];
       if (rd <= 0.0) continue;
       const ev = events[i];
-      const pips = ev[4];
+      const rawPips = ev[4];
       const reason = ev[6];
       const slPips = ev[8] > 0 ? ev[8] : 20.0;
-      const pnl = rd * (pips / slPips);
+      const pipVal = ev[9] > 0 ? ev[9] : 10.0;
+      const commPips = pipsAreRawBeforeCommission && commissionPerLot > 0.0 ? (commissionPerLot / pipVal) : 0.0;
+      const netPips = rawPips - commPips;
+      const effSl = slPips + commPips;
+      const pnl = rd * (netPips / effSl);
+      const lotsEst = rd / (effSl * pipVal);
+      totalLots += lotsEst;
+      if (pipsAreRawBeforeCommission) totalCommPaid += lotsEst * commissionPerLot;
+
       bal += pnl;
       dayPnl += pnl;
       accepted++;
       sumHoldMins += ev[7];
-      cumPips += pips;
+      cumPips += netPips;
       if (reason === 1) tpTrades++;
       else if (reason === 3) trailTrades++;
       else if (reason === 2) beTrades++;
       else if (reason === 0) slTrades++;
 
-      if (pips > 0) {
-        gp += pips;
+      if (netPips > 0) {
+        gp += netPips;
         wins++;
         consecLosses = 0;
       } else {
-        gl -= pips;
+        gl -= netPips;
         consecLosses++;
         if (consecLosses > maxConsecLosses) maxConsecLosses = consecLosses;
       }
@@ -1712,13 +1847,13 @@ function simulatePortfolioLive(opts = {}) {
       const entTs = ev[0];
       if (entTs >= TS_2025) {
         oosTrades++;
-        oosPips += pips;
+        oosPips += netPips;
         if (entTs < TS_2026) {
           oos25Trades++;
-          oos25Pips += pips;
+          oos25Pips += netPips;
         } else {
           oos26Trades++;
-          oos26Pips += pips;
+          oos26Pips += netPips;
         }
       }
       if (bal > pk) pk = bal;
@@ -1728,28 +1863,54 @@ function simulatePortfolioLive(opts = {}) {
       const ddp = pkPips - cumPips;
       if (ddp > mddPips) mddPips = ddp;
       dayEndBal.set(dk, bal);
+      const mInfo = epochToYearMonthHourWday(ts);
+      monthEndBal.set(mInfo.year * 100 + mInfo.month, bal);
       curveRaw.push([ts, bal, cumPips, dd]);
     }
   }
 
   let prevB = initialBalance;
   const sortedDays = Array.from(dayEndBal.keys()).sort((a, b) => a - b);
+  const dailyEqRets = [];
   let profDays = 0;
   let dailySum = 0.0;
+  let worstDay = 0.0;
+  let bestDay = 0.0;
   for (let d = 0; d < sortedDays.length; d++) {
     const b = dayEndBal.get(sortedDays[d]);
     const r = prevB > 0 ? ((b - prevB) / prevB) * 100.0 : 0.0;
+    dailyEqRets.push(r);
     dailySum += r;
     if (r > 0) profDays++;
+    if (r < worstDay) worstDay = r;
+    if (r > bestDay) bestDay = r;
     prevB = b;
   }
+
+  let prevM = initialBalance;
+  const sortedMonths = Array.from(monthEndBal.keys()).sort((a, b) => a - b);
+  let profMonths = 0;
+  for (let m = 0; m < sortedMonths.length; m++) {
+    const mb = monthEndBal.get(sortedMonths[m]);
+    if (mb > prevM) profMonths++;
+    prevM = mb;
+  }
+
+  const sortedDr = dailyEqRets.slice().sort((a, b) => a - b);
+  const medianActiveDayPct = sortedDr.length > 0 ? sortedDr[Math.floor(sortedDr.length / 2)] : 0.0;
 
   const netRetPct = ((bal - initialBalance) / initialBalance) * 100.0;
   const avgDailyPct = netRetPct / Math.max(1, tradingDays);
   const avgDailyDollars = (bal - initialBalance) / Math.max(1, tradingDays);
   const geoDailyPct = bal > 0 && initialBalance > 0
     ? (Math.pow(bal / initialBalance, 1.0 / Math.max(1, tradingDays)) - 1.0) * 100.0
-    : 0.0;
+    : -100.0;
+  const yearsSpan = tradingDays / 259.6;
+  const cagrPct = bal > 0 && initialBalance > 0
+    ? (Math.pow(bal / initialBalance, 1.0 / Math.max(0.5, yearsSpan)) - 1.0) * 100.0
+    : -100.0;
+  const calmarRatio = mdd > 0.01 ? (cagrPct / mdd) : 0.0;
+
   const oos25Ret = oosStartBal && oos26StartBal ? ((oos26StartBal - oosStartBal) / oosStartBal) * 100.0 : 0.0;
   const oos26Ret = oos26StartBal ? ((bal - oos26StartBal) / oos26StartBal) * 100.0 : 0.0;
   const oosRet = oosStartBal ? ((bal - oosStartBal) / oosStartBal) * 100.0 : 0.0;
@@ -1768,9 +1929,22 @@ function simulatePortfolioLive(opts = {}) {
     }
   }
 
+  const profDayPct = sortedDays.length > 0 ? Number(((100.0 * profDays) / sortedDays.length).toFixed(1)) : 0;
+  const profMonthPct = sortedMonths.length > 0 ? Number(((100.0 * profMonths) / sortedMonths.length).toFixed(1)) : 0;
   const elapsedMs = Number(process.hrtime.bigint() - t0) / 1e6;
   return {
-    params: { initialBalance, reinvestPct, maxRiskDollars, riskMultiplier, maxAccountSlots, maxDailyLossPct, tradingDays },
+    params: {
+      initialBalance,
+      reinvestPct,
+      maxRiskDollars,
+      riskMultiplier,
+      maxAccountSlots,
+      maxPerCurrencySlots,
+      maxDailyLossPct,
+      commissionPerLot,
+      useDdThrottle,
+      tradingDays,
+    },
     latencyMs: Number(elapsedMs.toFixed(1)),
     symbolsCount: symbols.length,
     trades: accepted,
@@ -1791,9 +1965,24 @@ function simulatePortfolioLive(opts = {}) {
     avgDailyProfitDollars: Number(avgDailyDollars.toFixed(2)),
     geoDailyReturnPct: Number(geoDailyPct.toFixed(4)),
     meanActiveDayPct: sortedDays.length > 0 ? Number((dailySum / sortedDays.length).toFixed(3)) : 0,
+    medianActiveDayPct: Number(medianActiveDayPct.toFixed(3)),
+    cagrPct: Number(cagrPct.toFixed(2)),
+    calmarRatio: Number(calmarRatio.toFixed(2)),
+    worstDayPct: Number(worstDay.toFixed(2)),
+    bestDayPct: Number(bestDay.toFixed(2)),
     profitableDays: profDays,
     activeTradingDays: sortedDays.length,
-    profitableDayPct: sortedDays.length > 0 ? Number(((100.0 * profDays) / sortedDays.length).toFixed(1)) : 0,
+    profitableDayPct: profDayPct,
+    profitableActiveDaysPct: profDayPct,
+    profitableMonths: profMonths,
+    totalMonths: sortedMonths.length,
+    profitableMonthsPct: profMonthPct,
+    commissionPerLotUsd: commissionPerLot,
+    totalCommissionUsd: Number(totalCommPaid.toFixed(2)),
+    totalLotsTraded: Number(totalLots.toFixed(2)),
+    maxAccountSlots,
+    maxPerCurrencySlots,
+    useDdThrottle,
     maxDdPct: Number(mdd.toFixed(2)),
     maxDdPips: Number(mddPips.toFixed(1)),
     outOfSample: { trades: oosTrades, netPips: Number(oosPips.toFixed(1)), returnPct: Number(oosRet.toFixed(2)) },

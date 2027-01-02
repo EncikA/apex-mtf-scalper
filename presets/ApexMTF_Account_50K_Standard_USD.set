@@ -1,7 +1,5 @@
-; Apex MTF Scalper v11.10 — 50K Standard Account ($50,000 USD Start • ECN $20k/Slot Cap)
-; 5Y Walk-Forward (2022-2026): 50,000 -> 2,113,473.02 USD ($50,000 -> $2,113,473.02 USD | +4126.95%)
-; Avg Daily Profit: +3.179%/day (+$1,589.73 USD/day) | MaxDD: 19.77% | 14 Distinct Per-Pair TP/SL + Nearest-TP
-; Attach to ANY M1 Standard/ECN chart (e.g. EURUSD) in MT5 for single-chart 14-pair mode, or to each M1 chart in MT4.
+; Apex MTF Scalper v12.00 — $50,000 Standard USD Account (True Daily Low-DD Vault • $20k ECN Cap • $7/lot)
+; 5Y Net of $7/lot: MaxDD 13.61% | GeoDaily +0.1560%/d | Currency Cap 2 + DD Throttle ON
 InpAutoSymbolPreset=true
 InpUsePresetTpSl=true
 InpUsePresetRisk=true
@@ -12,12 +10,12 @@ InpStopLossPips=21.0
 InpUseNearestTP=true
 InpNearestTPLookbackM3=20
 InpNearestTPBufferPips=1.0
-InpNearestTPMinRatio=0.65
-InpRiskPercent=0.73
+InpNearestTPMinRatio=0.68
+InpRiskPercent=0.50
 InpRiskMultiplier=1.00
 InpFixedLots=0.00
 InpBaseCapital=50000.0
-InpProfitReinvestPct=35.0
+InpProfitReinvestPct=100.0
 InpMaxRiskDollars=20000.0
 InpMaxFloatingDdPct=0.0
 InpDailyProfitTargetPct=0.00
@@ -27,7 +25,7 @@ InpMinSlotSpacingBarsM1=5
 InpMinSlotDistancePips=3.5
 InpEvaluateEveryM1Bar=true
 InpMaxSpreadPips=0.0
-InpMaxDailyLossPct=4.0
+InpMaxDailyLossPct=3.5
 InpUseBreakEven=true
 InpBETriggerPips=18.6
 InpBELockPips=2.0
@@ -70,6 +68,22 @@ InpM1_EmaFast=9
 InpM1_MinBodyRatio=0.00
 InpM1_MaxRangePips=14.0
 InpM1_RequireMicroBreak=false
-InpPresetTargetSymbol=
+InpPresetTargetSymbol=UNIVERSAL
 InpPortfolioAll14Pairs=true
 InpBrokerExecutionSelfTest=false
+InpCommissionPerLot=7.00
+InpCommissionAwareBE=true
+InpMaxCostPctOfTP=22.0
+InpUseDdThrottle=true
+InpMaxPerCurrencySlots=2
+InpTimeMode=0
+InpBrokerGMTOffsetHours=2
+InpBrokerAutoDST=true
+InpAvoidRolloverWindow=true
+InpRolloverStartMinute=1435
+InpRolloverEndMinute=5
+InpAutoAdaptBrokerSettings=true
+InpUniversalSymbolMode=true
+InpBrokerSymbolPrefix=
+InpBrokerSymbolSuffix=
+InpCustomSymbolsList=

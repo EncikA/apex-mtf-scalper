@@ -15,13 +15,110 @@ const MQ4_PATH = path.join(ROOT, 'experts', 'MT4', 'ApexMTF_Scalper.mq4');
 const REPORT_PATH = path.join(DATA_DIR, 'benchmark_report.json');
 
 const TIER_CONFIGS = {
-  optimum: { id: 6, key: 'optimum', label: 'Optimum Vault (35% • 1-10%/d Low-DD)', fileTag: 'OptVault35', reinvestPct: 35.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  turboV8: { id: 7, key: 'turboV8', label: 'v8-Turbo Compound (100% • 1.85x Risk • +3,408%/d)', fileTag: 'v8Turbo100', reinvestPct: 100.0, maxRiskDollars: 0.0, riskMultiplier: 1.85, maxAccountSlots: 10, maxDailyLossPct: 5.5 },
-  full100: { id: 1, key: 'full100', label: 'Full Compound (100%)', fileTag: 'Full100', reinvestPct: 100.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  ecn100Lot: { id: 2, key: 'ecn100Lot', label: 'ECN 100-Lot Cap ($20k/tr)', fileTag: 'ECN100Lot', reinvestPct: 100.0, maxRiskDollars: 20000.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  half50: { id: 3, key: 'half50', label: 'Half-Kelly (50%)', fileTag: 'Half50', reinvestPct: 50.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  vault20: { id: 4, key: 'vault20', label: 'Profit-Vault (20%)', fileTag: 'Vault20', reinvestPct: 20.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
-  fixed0: { id: 5, key: 'fixed0', label: 'Fixed-Base (0%)', fileTag: 'Fixed0', reinvestPct: 0.0, maxRiskDollars: 0.0, riskMultiplier: 1.0, maxAccountSlots: 8, maxDailyLossPct: 4.0 },
+  optimum: {
+    id: 6,
+    key: 'optimum',
+    label: 'True Daily Low-DD Vault ($7/lot • DD Throttle)',
+    fileTag: 'TrueDailyLowDD',
+    reinvestPct: 100.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.0,
+    maxAccountSlots: 8,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 3.5,
+    useDdThrottle: true,
+  },
+  propSafe: {
+    id: 8,
+    key: 'propSafe',
+    label: 'Prop-Firm Ultra-Low DD (<10% DD • 2.5% Daily • $7/lot)',
+    fileTag: 'PropSafeLowDD',
+    reinvestPct: 50.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 0.55,
+    maxAccountSlots: 6,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 2.5,
+    useDdThrottle: true,
+  },
+  turboV8: {
+    id: 7,
+    key: 'turboV8',
+    label: 'v8-Turbo Max Compound (100% • 1.85x Risk • $7/lot)',
+    fileTag: 'v8Turbo100',
+    reinvestPct: 100.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.85,
+    maxAccountSlots: 10,
+    maxPerCurrencySlots: 4,
+    maxDailyLossPct: 5.5,
+    useDdThrottle: false,
+  },
+  full100: {
+    id: 1,
+    key: 'full100',
+    label: 'Full Compound (100% • $7/lot • DD Throttle)',
+    fileTag: 'Full100',
+    reinvestPct: 100.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.0,
+    maxAccountSlots: 8,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 3.5,
+    useDdThrottle: true,
+  },
+  ecn100Lot: {
+    id: 2,
+    key: 'ecn100Lot',
+    label: 'ECN 100-Lot Cap ($20k/slot • $7/lot)',
+    fileTag: 'ECN100Lot',
+    reinvestPct: 100.0,
+    maxRiskDollars: 20000.0,
+    riskMultiplier: 1.0,
+    maxAccountSlots: 8,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 3.5,
+    useDdThrottle: true,
+  },
+  half50: {
+    id: 3,
+    key: 'half50',
+    label: 'Half-Kelly (50% Reinvest • $7/lot)',
+    fileTag: 'Half50',
+    reinvestPct: 50.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.0,
+    maxAccountSlots: 8,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 3.5,
+    useDdThrottle: true,
+  },
+  vault20: {
+    id: 4,
+    key: 'vault20',
+    label: 'Profit-Vault (20% Reinvest • $7/lot)',
+    fileTag: 'Vault20',
+    reinvestPct: 20.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.0,
+    maxAccountSlots: 8,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 3.5,
+    useDdThrottle: true,
+  },
+  fixed0: {
+    id: 5,
+    key: 'fixed0',
+    label: 'Fixed-Base (0% Linear • $7/lot)',
+    fileTag: 'Fixed0',
+    reinvestPct: 0.0,
+    maxRiskDollars: 0.0,
+    riskMultiplier: 1.0,
+    maxAccountSlots: 8,
+    maxPerCurrencySlots: 2,
+    maxDailyLossPct: 3.5,
+    useDdThrottle: true,
+  },
 };
 
 const MIME_TYPES = {
@@ -39,10 +136,11 @@ const MIME_TYPES = {
   '.zip': 'application/zip',
 };
 
-const VERSION_ORDER = ['v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0', 'v7.0', 'v6.0'];
+const VERSION_ORDER = ['v12.0', 'v11.1', 'v11.0', 'v10.1', 'v10.0', 'v9.0', 'v8.0', 'v7.0', 'v6.0'];
 
 const VERSION_META = {
-  'v11.1': { title: 'v11.1 — v8-Turbo +3,408%/d + Low-DD Vault Dual Suite', badge: 'RECOMMENDED • LATEST' },
+  'v12.0': { title: 'v12.0 — $7/Lot ECN Rules + True Daily Low-DD + Universal Symbols + Broker Time', badge: 'RECOMMENDED • LATEST' },
+  'v11.1': { title: 'v11.1 — v8-Turbo +3,408%/d + Low-DD Vault Dual Suite', badge: 'V11 DUAL SUITE' },
   'v11.0': { title: 'v11.0 — 35% Optimum Low-DD Vault & 14 Distinct TP/SL', badge: 'LOW-DD VAULT' },
   'v10.1': { title: 'v10.1 — 2-Step Capped Runner TP (+40/+50p) & Tick Parity', badge: 'STEP-TRAIL V2' },
   'v10.0': { title: 'v10.0 — 10-Pip Step Trailing SL & Continuation Re-Entry', badge: 'STEP-TRAIL V1' },
@@ -56,6 +154,12 @@ const CANON_SYMBOLS = [
   'EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD', 'AUDUSD', 'USDCAD', 'USDCHF',
   'NZDUSD', 'EURJPY', 'GBPJPY', 'AUDJPY', 'CADJPY', 'EURGBP', 'EURCHF',
 ];
+
+const PRESET_ALIASES = {
+  'ApexMTF_Tier7_v8Turbo_3408pctDay.set': 'ApexMTF_Tier7_v8Turbo_MaxCompound.set',
+  'ApexMTF_Tier6_OptimumVault_35pct.set': 'ApexMTF_Tier6_OptimumVault_LowDD.set',
+  'ApexMTF_XAUUSD.set': 'ApexMTF_XAUUSD_010pip.set',
+};
 
 // ---------- Pure Node.js Zero-Dependency PKZIP Builder ----------
 
@@ -84,7 +188,7 @@ function createZipBuffer(entries) {
   const cdParts = [];
   let localOffset = 0;
   const dosTime = (12 << 11) | (0 << 5) | 0; // 12:00:00
-  const dosDate = ((2026 - 1980) << 9) | (12 << 5) | 29; // 2026-12-29
+  const dosDate = ((2027 - 1980) << 9) | (1 << 5) | 2; // 2027-01-02
 
   for (const entry of entries) {
     const cleanPath = String(entry.path || '').replace(/\\/g, '/').replace(/^\/+/, '');
@@ -98,7 +202,7 @@ function createZipBuffer(entries) {
     const lfh = Buffer.alloc(30);
     lfh.writeUInt32LE(0x04034b50, 0);
     lfh.writeUInt16LE(20, 4);
-    lfh.writeUInt16LE(0x0800, 6); // UTF-8 filename flag
+    lfh.writeUInt16LE(0x0800, 6);
     lfh.writeUInt16LE(method, 8);
     lfh.writeUInt16LE(dosTime, 10);
     lfh.writeUInt16LE(dosDate, 12);
@@ -248,6 +352,40 @@ function readJsonBody(req, maxBytes = 65536) {
   });
 }
 
+let cachedReport = null;
+let cachedReportMtime = 0;
+
+function loadReportCached() {
+  if (!fs.existsSync(REPORT_PATH)) return null;
+  const st = fs.statSync(REPORT_PATH);
+  if (!cachedReport || st.mtimeMs !== cachedReportMtime) {
+    cachedReport = JSON.parse(fs.readFileSync(REPORT_PATH, 'utf8'));
+    cachedReportMtime = st.mtimeMs;
+  }
+  return cachedReport;
+}
+
+function getEffectiveTierConfig(tierKey) {
+  const base = TIER_CONFIGS[tierKey];
+  if (!base) return null;
+  const out = { ...base };
+  const rep = loadReportCached();
+  if (rep && rep.portfolio) {
+    const pf = rep.portfolio;
+    if (tierKey === 'optimum') {
+      if (Number.isFinite(Number(pf.reinvestPct))) out.reinvestPct = Number(pf.reinvestPct);
+      if (Number.isFinite(Number(pf.maxAccountSlots))) out.maxAccountSlots = Math.round(Number(pf.maxAccountSlots));
+      if (Number.isFinite(Number(pf.maxPerCurrencySlots))) out.maxPerCurrencySlots = Math.round(Number(pf.maxPerCurrencySlots));
+      if (Number.isFinite(Number(pf.maxDailyLossPct))) out.maxDailyLossPct = Number(pf.maxDailyLossPct);
+    } else if (tierKey !== 'propSafe' && tierKey !== 'turboV8') {
+      if (Number.isFinite(Number(pf.maxAccountSlots))) out.maxAccountSlots = Math.round(Number(pf.maxAccountSlots));
+      if (Number.isFinite(Number(pf.maxPerCurrencySlots))) out.maxPerCurrencySlots = Math.round(Number(pf.maxPerCurrencySlots));
+      if (Number.isFinite(Number(pf.maxDailyLossPct))) out.maxDailyLossPct = Number(pf.maxDailyLossPct);
+    }
+  }
+  return out;
+}
+
 function applyTierToSetText(rawText, tierObj) {
   if (!tierObj) return rawText;
   const eol = rawText.includes('\r\n') ? '\r\n' : '\n';
@@ -261,8 +399,14 @@ function applyTierToSetText(rawText, tierObj) {
   if (tierObj.maxAccountSlots) {
     updates.InpMaxAccountOpenTrades = String(Math.round(Number(tierObj.maxAccountSlots)));
   }
+  if (tierObj.maxPerCurrencySlots !== undefined) {
+    updates.InpMaxPerCurrencySlots = String(Math.round(Number(tierObj.maxPerCurrencySlots)));
+  }
   if (tierObj.maxDailyLossPct) {
     updates.InpMaxDailyLossPct = Number(tierObj.maxDailyLossPct).toFixed(1);
+  }
+  if (tierObj.useDdThrottle !== undefined) {
+    updates.InpUseDdThrottle = tierObj.useDdThrottle ? 'true' : 'false';
   }
   const seen = new Set();
   const out = lines.map((line, idx) => {
@@ -292,11 +436,19 @@ function buildPresetContent(p = {}, symbol = 'EURUSD', platform = 'MT5', tierKey
   const isGold001 = symbol === 'XAUUSD' && String(p.goldPipMode) === '0.01';
   const tierObj = tierKey && TIER_CONFIGS[tierKey] ? TIER_CONFIGS[tierKey] : null;
   let maxAcctSlots = 8;
+  let maxCcySlots = 2;
+  let repReinv = 100.0;
+  let repDailyLoss = 3.5;
   try {
     if (fs.existsSync(REPORT_PATH)) {
       const rep = JSON.parse(fs.readFileSync(REPORT_PATH, 'utf8'));
-      const slots = Number(rep && rep.portfolio && rep.portfolio.maxAccountSlots);
-      if (Number.isFinite(slots) && slots > 0) maxAcctSlots = Math.round(slots);
+      const pf = rep && rep.portfolio;
+      if (pf) {
+        if (Number.isFinite(Number(pf.maxAccountSlots)) && Number(pf.maxAccountSlots) > 0) maxAcctSlots = Math.round(Number(pf.maxAccountSlots));
+        if (Number.isFinite(Number(pf.maxPerCurrencySlots)) && Number(pf.maxPerCurrencySlots) >= 0) maxCcySlots = Math.round(Number(pf.maxPerCurrencySlots));
+        if (Number.isFinite(Number(pf.reinvestPct))) repReinv = Number(pf.reinvestPct);
+        if (Number.isFinite(Number(pf.maxDailyLossPct))) repDailyLoss = Number(pf.maxDailyLossPct);
+      }
     }
   } catch {
     maxAcctSlots = 8;
@@ -306,19 +458,29 @@ function buildPresetContent(p = {}, symbol = 'EURUSD', platform = 'MT5', tierKey
   } else if (tierObj && Number.isFinite(Number(tierObj.maxAccountSlots)) && Number(tierObj.maxAccountSlots) > 0) {
     maxAcctSlots = Math.round(Number(tierObj.maxAccountSlots));
   }
+  if (Number.isFinite(Number(p.maxPerCurrencySlots)) && Number(p.maxPerCurrencySlots) >= 0) {
+    maxCcySlots = Math.round(Number(p.maxPerCurrencySlots));
+  } else if (tierObj && Number.isFinite(Number(tierObj.maxPerCurrencySlots))) {
+    maxCcySlots = Math.round(Number(tierObj.maxPerCurrencySlots));
+  }
   const effTierId = tierObj ? tierObj.id : Math.round(Number(p.riskTier ?? 0));
-  const effReinv = tierObj ? tierObj.reinvestPct : Number(p.reinvestPct ?? 35.0);
+  const effReinv = tierObj ? (tierObj.key === 'optimum' ? repReinv : tierObj.reinvestPct) : Number(p.reinvestPct ?? repReinv);
   const effMaxRiskUsd = tierObj ? tierObj.maxRiskDollars : Number(p.maxRiskDollars ?? 0.0);
   const effRiskMult = tierObj ? Number(tierObj.riskMultiplier ?? 1.0) : Number(p.riskMultiplier ?? 1.0);
-  const effDailyLoss = tierObj && tierObj.maxDailyLossPct ? Number(tierObj.maxDailyLossPct) : Number(p.maxDailyLossPct ?? 4.0);
-  const verTag = p.versionLabel ? String(p.versionLabel) : 'v11.10';
+  const effDailyLoss = tierObj && tierObj.maxDailyLossPct
+    ? (tierObj.key === 'optimum' ? repDailyLoss : Number(tierObj.maxDailyLossPct))
+    : Number(p.maxDailyLossPct ?? repDailyLoss);
+  const effDdThrottle = p.useDdThrottle !== undefined
+    ? Boolean(Number(p.useDdThrottle))
+    : (tierObj ? Boolean(tierObj.useDdThrottle) : true);
+  const verTag = p.versionLabel ? String(p.versionLabel) : 'v12.00';
   const tierSuffix = tierObj ? ` — Tier: ${tierObj.label}` : '';
   const headerComment = p.headerComment
     ? `; ${p.headerComment}`
     : `; Apex MTF Scalper ${verTag} (${platform}) Preset — ${symbol}${tierSuffix}`;
   const subComment = p.subComment
     ? `; ${p.subComment}`
-    : `; Generated by Apex MTF Scalper Backtest Lab`;
+    : `; Generated by Apex MTF Scalper Backtest Lab ($7/lot ECN + Broker Time + Universal Symbols)`;
   const lines = [
     headerComment,
     subComment,
@@ -332,7 +494,7 @@ function buildPresetContent(p = {}, symbol = 'EURUSD', platform = 'MT5', tierKey
     `InpUseNearestTP=${Number(p.useNearestTp ?? 1) ? 'true' : 'false'}`,
     `InpNearestTPLookbackM3=${Math.round(Number(p.nearestTpLookbackM3 ?? 24))}`,
     `InpNearestTPBufferPips=${Number(p.nearestTpBufferPips ?? 1.0).toFixed(1)}`,
-    `InpNearestTPMinRatio=${Number(p.nearestTpMinRatio ?? 0.68).toFixed(2)}`,
+    `InpNearestTPMinRatio=${Number(p.nearestTpMinRatio ?? 0.74).toFixed(2)}`,
     `InpRiskPercent=${Number(p.riskPct ?? 0.80).toFixed(2)}`,
     `InpRiskMultiplier=${Number(effRiskMult).toFixed(2)}`,
     `InpFixedLots=0.00`,
@@ -380,7 +542,7 @@ function buildPresetContent(p = {}, symbol = 'EURUSD', platform = 'MT5', tierKey
     `InpM3_MaxAtrBps=${Number(p.maxAtrM3Bps ?? 0.0).toFixed(2)}`,
     `InpM3_StretchAtrM15=${Number(p.stretchAtrM15 ?? 1.4).toFixed(2)}`,
     `InpM3_MaxStretchAtrM15=${Number(p.maxStretchAtrM15 ?? 3.2).toFixed(2)}`,
-    `InpM3_OversoldRsi=${Number(p.oversoldRsiM3 ?? 34.0).toFixed(1)}`,
+    `InpM3_OversoldRsi=${Number(p.oversoldRsiM3 ?? 36.0).toFixed(1)}`,
     `InpM3_DonchianBars=${Math.round(Number(p.donchianBarsM3 ?? 20))}`,
     `InpM3_MaxBoxAtrM15=${Number(p.maxBoxAtrM15 ?? 3.5).toFixed(2)}`,
     `InpRange_MaxER=${Number(p.rangeMaxErM15 ?? 0.24).toFixed(2)}`,
@@ -393,147 +555,130 @@ function buildPresetContent(p = {}, symbol = 'EURUSD', platform = 'MT5', tierKey
     `InpPresetTargetSymbol=${p.presetTargetSymbol !== undefined ? p.presetTargetSymbol : symbol}`,
     `InpPortfolioAll14Pairs=${p.portfolioAll14Pairs ? 'true' : 'false'}`,
     `InpBrokerExecutionSelfTest=false`,
+    `InpCommissionPerLot=${Number(p.commissionPerLot ?? 7.0).toFixed(2)}`,
+    `InpCommissionAwareBE=${Number(p.commAwareBe ?? 1) ? 'true' : 'false'}`,
+    `InpMaxCostPctOfTP=${Number(p.maxCostPctOfTp ?? 22.0).toFixed(1)}`,
+    `InpUseDdThrottle=${effDdThrottle ? 'true' : 'false'}`,
+    `InpMaxPerCurrencySlots=${maxCcySlots}`,
+    `InpTimeMode=${Math.round(Number(p.timeMode ?? 0))}`,
+    `InpBrokerGMTOffsetHours=${Math.round(Number(p.brokerGmtOffsetHours ?? 2))}`,
+    `InpBrokerAutoDST=${Number(p.brokerAutoDst ?? 1) ? 'true' : 'false'}`,
+    `InpAvoidRolloverWindow=${Number(p.avoidRollover ?? 1) ? 'true' : 'false'}`,
+    `InpRolloverStartMinute=${Math.round(Number(p.rolloverStartMin ?? 1435))}`,
+    `InpRolloverEndMinute=${Math.round(Number(p.rolloverEndMin ?? 5))}`,
+    `InpAutoAdaptBrokerSettings=${Number(p.autoAdaptBrokerSettings ?? 1) ? 'true' : 'false'}`,
+    `InpUniversalSymbolMode=${Number(p.universalSymbolMode ?? 1) ? 'true' : 'false'}`,
+    `InpBrokerSymbolPrefix=${p.brokerSymbolPrefix !== undefined ? String(p.brokerSymbolPrefix) : ''}`,
+    `InpBrokerSymbolSuffix=${p.brokerSymbolSuffix !== undefined ? String(p.brokerSymbolSuffix) : ''}`,
+    `InpCustomSymbolsList=${p.customSymbolsList !== undefined ? String(p.customSymbolsList) : ''}`,
   ];
   return lines.join('\r\n') + '\r\n';
 }
 
-// ---------- Per-Version Preset Archive & Accounts Suite Builder ----------
-
-let cachedReport = null;
-let cachedReportMtime = 0;
-
-function loadReportCached() {
-  if (!fs.existsSync(REPORT_PATH)) return null;
-  const st = fs.statSync(REPORT_PATH);
-  if (!cachedReport || st.mtimeMs !== cachedReportMtime) {
-    cachedReport = JSON.parse(fs.readFileSync(REPORT_PATH, 'utf8'));
-    cachedReportMtime = st.mtimeMs;
-  }
-  return cachedReport;
-}
+// ---------- Per-Version Preset Archive & Categorized Catalog ----------
 
 function describeDiskPreset(name, rep) {
   const LABELS = {
-    'ApexMTF_Account_10K_Cent_v8Turbo.set': { category: 'account', label: '10K Cent ($100) • v8-Turbo (+3,408%/d)' },
-    'ApexMTF_Account_20K_Cent_v8Turbo.set': { category: 'account', label: '20K Cent ($200) • v8-Turbo (+3,408%/d)' },
-    'ApexMTF_Account_35K_Cent_v8Turbo.set': { category: 'account', label: '35K Cent ($350) • v8-Turbo (+3,408%/d)' },
-    'ApexMTF_Account_50K_Cent_v8Turbo.set': { category: 'account', label: '50K Cent ($500) • v8-Turbo (+3,408%/d)' },
-    'ApexMTF_Account_50K_Standard_v8Turbo.set': { category: 'account', label: '50K Standard ($50k) • v8-Turbo (+3,408%/d)' },
-    'ApexMTF_Account_10K_Cent_100USD.set': { category: 'account', label: '10K Cent ($100) • Low-DD 35% Vault (+3.18%/d)' },
-    'ApexMTF_Account_20K_Cent_200USD.set': { category: 'account', label: '20K Cent ($200) • Low-DD 35% Vault (+3.18%/d)' },
-    'ApexMTF_Account_35K_Cent_350USD.set': { category: 'account', label: '35K Cent ($350) • Low-DD 35% Vault (+3.18%/d)' },
-    'ApexMTF_Account_50K_Cent_500USD.set': { category: 'account', label: '50K Cent ($500) • Low-DD 35% Vault (+3.18%/d)' },
-    'ApexMTF_Account_50K_Standard_USD.set': { category: 'account', label: '50K Standard ($50k) • Low-DD Vault ($20k Cap)' },
-    'ApexMTF_Tier7_v8Turbo_3408pctDay.set': { category: 'master', label: 'Tier 7: v8-Turbo Compound (100% • 1.85x • +3,408%/d)' },
-    'ApexMTF_Tier6_OptimumVault_LowDD.set': { category: 'master', label: 'Tier 6: Optimum Vault (35% • +3.18%/d • 19.8% DD)' },
-    'ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set': { category: 'master', label: 'MT5 Single-Chart All 14 Pairs Portfolio' },
-    'ApexMTF_Tier1_FullCompound_100pct.set': { category: 'master', label: 'Tier 1: Full Compound (100% • +61.6%/d)' },
+    'ApexMTF_Account_10K_Cent_100USD.set': { category: 'account', label: '10K Cent ($100) • True Daily Low-DD ($7/lot)' },
+    'ApexMTF_Account_10K_Cent_100USD_PropSafe.set': { category: 'account', label: '10K Cent ($100) • Prop-Safe Ultra-Low DD' },
+    'ApexMTF_Account_10K_Cent_v8Turbo.set': { category: 'account', label: '10K Cent ($100) • v8-Turbo Max Compound' },
+    'ApexMTF_Account_20K_Cent_200USD.set': { category: 'account', label: '20K Cent ($200) • True Daily Low-DD ($7/lot)' },
+    'ApexMTF_Account_20K_Cent_v8Turbo.set': { category: 'account', label: '20K Cent ($200) • v8-Turbo Max Compound' },
+    'ApexMTF_Account_35K_Cent_350USD.set': { category: 'account', label: '35K Cent ($350) • True Daily Low-DD ($7/lot)' },
+    'ApexMTF_Account_35K_Cent_v8Turbo.set': { category: 'account', label: '35K Cent ($350) • v8-Turbo Max Compound' },
+    'ApexMTF_Account_50K_Cent_500USD.set': { category: 'account', label: '50K Cent ($500) • True Daily Low-DD ($7/lot)' },
+    'ApexMTF_Account_50K_Cent_v8Turbo.set': { category: 'account', label: '50K Cent ($500) • v8-Turbo Max Compound' },
+    'ApexMTF_Account_100K_Cent_1000USD.set': { category: 'account', label: '100K Cent ($1,000) • True Daily Low-DD' },
+    'ApexMTF_Account_500_Standard_USD_LowDD.set': { category: 'account', label: '$500 Standard USD • Prop-Safe Low-DD' },
+    'ApexMTF_Account_1K_Standard_USD_LowDD.set': { category: 'account', label: '$1K Standard USD • True Daily Low-DD' },
+    'ApexMTF_Account_5K_Standard_USD_LowDD.set': { category: 'account', label: '$5K Standard USD • True Daily Low-DD' },
+    'ApexMTF_Account_10K_Standard_USD_LowDD.set': { category: 'account', label: '$10K Standard USD • True Daily Low-DD Flagship' },
+    'ApexMTF_Account_25K_Standard_USD_PropSafe.set': { category: 'account', label: '$25K Standard USD • Prop-Firm Safe (<10% DD)' },
+    'ApexMTF_Account_50K_Standard_USD.set': { category: 'account', label: '$50K Standard USD • True Daily Low-DD ($20k Cap)' },
+    'ApexMTF_Account_50K_Standard_v8Turbo.set': { category: 'account', label: '$50K Standard USD • v8-Turbo Max Compound' },
+    'ApexMTF_Account_100K_Standard_USD_PropSafe.set': { category: 'account', label: '$100K Standard USD • Prop-Firm Safe (<10% DD)' },
+    'ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set': { category: 'master', label: 'Tier 0: MT5 Single-Chart All 14 Pairs Portfolio' },
+    'ApexMTF_Tier1_FullCompound_100pct.set': { category: 'master', label: 'Tier 1: Full Compound (100% + DD Throttle)' },
     'ApexMTF_Tier2_ECN_100LotCap_20kRisk.set': { category: 'master', label: 'Tier 2: ECN 100-Lot Cap ($20k/slot)' },
-    'ApexMTF_Tier3_HalfKelly_50pct.set': { category: 'master', label: 'Tier 3: Half-Kelly (50% • +6.92%/d)' },
-    'ApexMTF_Tier4_ProfitVault_20pct.set': { category: 'master', label: 'Tier 4: Profit-Vault (20% • +1.50%/d)' },
-    'ApexMTF_Tier5_FixedBase_0pct.set': { category: 'master', label: 'Tier 5: Fixed-Base (0% • Linear)' },
-    'ApexMTF_XAUUSD_010pip.set': { category: 'symbol', label: 'XAUUSD ($0.10/pip • 37p TP / 23p SL • Near-TP)' },
+    'ApexMTF_Tier3_HalfKelly_50pct.set': { category: 'master', label: 'Tier 3: Half-Kelly (50% Reinvest)' },
+    'ApexMTF_Tier4_ProfitVault_20pct.set': { category: 'master', label: 'Tier 4: Profit-Vault (20% Reinvest)' },
+    'ApexMTF_Tier5_FixedBase_0pct.set': { category: 'master', label: 'Tier 5: Fixed-Base (0% Linear)' },
+    'ApexMTF_Tier6_OptimumVault_LowDD.set': { category: 'master', label: 'Tier 6: Flagship True Daily Gain Low-DD Vault' },
+    'ApexMTF_Tier7_v8Turbo_MaxCompound.set': { category: 'master', label: 'Tier 7: v8-Turbo Max Compound (100% • 1.85x)' },
+    'ApexMTF_Tier8_PropSafe_UltraLowDD.set': { category: 'master', label: 'Tier 8: Prop-Firm Ultra-Low DD (<10% DD • 2.5% Day)' },
+    'ApexMTF_Universal_AutoDetect_AnySymbol.set': { category: 'universal', label: 'Universal Auto-Detect ANY Symbol & Broker Suffix' },
+    'ApexMTF_Universal_Cent_Suffix_c.set': { category: 'universal', label: 'Universal Cent Broker ("c" Suffix: EURUSDc / XAUUSDc)' },
+    'ApexMTF_Universal_Micro_Suffix_m.set': { category: 'universal', label: 'Universal Micro/Std Broker ("m" Suffix: EURUSDm)' },
+    'ApexMTF_Universal_RawECN_7USD_Lot.set': { category: 'universal', label: 'Universal Raw-ECN ($7.00/Lot • IC/Pepperstone/FP)' },
+    'ApexMTF_Universal_ZeroComm_Standard.set': { category: 'universal', label: 'Universal Zero-Commission Spread-Only Standard' },
+    'ApexMTF_Universal_Metals_XAU_XAG.set': { category: 'universal', label: 'Universal Metals Specialist (XAUUSD / GOLD / XAGUSD)' },
+    'ApexMTF_Universal_Indices_US30_NAS100.set': { category: 'universal', label: 'Universal Stock Indices (US30 / NAS100 / SPX500 / GER40)' },
+    'ApexMTF_Universal_Crypto_24_7_BTC_ETH.set': { category: 'universal', label: 'Universal 24/7 Crypto (BTCUSD / ETHUSD • No Weekend Pause)' },
+    'ApexMTF_Universal_MT4_MultiChart_Template.set': { category: 'universal', label: 'Universal MT4 Per-Chart Template (Drop on ANY M1 Chart)' },
+    'ApexMTF_Broker_AutoGMT_EET_Plus2_DST.set': { category: 'broker', label: 'Broker: NY-Close EET GMT+2/+3 Auto-DST (IC/Pepper/FTMO)' },
+    'ApexMTF_Broker_UTC_GMT0_London.set': { category: 'broker', label: 'Broker: UTC / GMT+0 Server (Exness/OANDA/LMAX)' },
+    'ApexMTF_Broker_GMT8_Asia_Malaysia.set': { category: 'broker', label: 'Broker: GMT+8 Asia / Malaysia / Singapore Server' },
+    'ApexMTF_Broker_ServerTime_Direct.set': { category: 'broker', label: 'Broker: Direct Broker Server Clock (No TZ Shift)' },
+    'ApexMTF_Broker_London_NY_Prime_Hours.set': { category: 'broker', label: 'Broker: London + NY Prime Liquidity (07–20 UTC)' },
+    'ApexMTF_Broker_LowLeverage_1to30_ESMA.set': { category: 'broker', label: 'Broker: 1:30 ESMA/UK/AU Low-Leverage Margin-Safe' },
+    'ApexMTF_XAUUSD_010pip.set': { category: 'symbol', label: 'XAUUSD ($0.10/pip • $7/lot • Near-TP)' },
     'ApexMTF_XAUUSD_001pip.set': { category: 'symbol', label: 'XAUUSD ($0.01 micro-pip comparison)' },
   };
   if (LABELS[name]) return LABELS[name];
   if (name.startsWith('ApexMTF_Account_')) return { category: 'account', label: name.slice(0, -4) };
   if (name.startsWith('ApexMTF_Tier')) return { category: 'master', label: name.slice(0, -4) };
+  if (name.startsWith('ApexMTF_Universal_')) return { category: 'universal', label: name.slice(0, -4) };
+  if (name.startsWith('ApexMTF_Broker_')) return { category: 'broker', label: name.slice(0, -4) };
   const sym = name.replace(/^ApexMTF_/, '').replace(/\.set$/, '');
   const p = rep && rep.symbols && rep.symbols[sym] && rep.symbols[sym].preset;
   if (p) {
-    return { category: 'symbol', label: `${sym} (${p.tpPips}p TP / ${p.slPips}p SL • Near-TP)` };
+    return { category: 'symbol', label: `${sym} (${p.tpPips}p TP / ${p.slPips}p SL • $7/lot • Near-TP)` };
   }
   return { category: 'symbol', label: sym };
 }
 
-function buildExtraTurboAccountFiles() {
-  const basePath = path.join(PRESETS_DIR, 'ApexMTF_Account_10K_Cent_v8Turbo.set');
-  if (!fs.existsSync(basePath)) return [];
-  const tpl = fs.readFileSync(basePath, 'utf8');
-  const specs = [
-    {
-      name: 'ApexMTF_Account_20K_Cent_v8Turbo.set',
-      cap: '20000.0',
-      maxRisk: '0.0',
-      label: '20K Cent ($200) • v8-Turbo (+3,408%/d)',
-      c0: '; Apex MTF Scalper v11.10 — 20K Cent Account v8-Turbo Edition (20,000 USC = $200 USD Start • 1.85x Risk)',
-      c1: '; 5Y Walk-Forward (2022-2026): 20,000 -> 884,852,012.60 USC ($200 -> $8,848,520.13 USD | +3,408.44%/day)',
-    },
-    {
-      name: 'ApexMTF_Account_35K_Cent_v8Turbo.set',
-      cap: '35000.0',
-      maxRisk: '0.0',
-      label: '35K Cent ($350) • v8-Turbo (+3,408%/d)',
-      c0: '; Apex MTF Scalper v11.10 — 35K Cent Account v8-Turbo Edition (35,000 USC = $350 USD Start • 1.85x Risk)',
-      c1: '; 5Y Walk-Forward (2022-2026): 35,000 -> 1,548,491,022.05 USC ($350 -> $15,484,910.22 USD | +3,408.44%/day)',
-    },
-    {
-      name: 'ApexMTF_Account_50K_Cent_v8Turbo.set',
-      cap: '50000.0',
-      maxRisk: '0.0',
-      label: '50K Cent ($500) • v8-Turbo (+3,408%/d)',
-      c0: '; Apex MTF Scalper v11.10 — 50K Cent Account v8-Turbo Edition (50,000 USC = $500 USD Start • 1.85x Risk)',
-      c1: '; 5Y Walk-Forward (2022-2026): 50,000 -> 2,212,130,031.50 USC ($500 -> $22,121,300.32 USD | +3,408.44%/day)',
-    },
-    {
-      name: 'ApexMTF_Account_50K_Standard_v8Turbo.set',
-      cap: '50000.0',
-      maxRisk: '0.0',
-      label: '50K Standard ($50k) • v8-Turbo (+3,408%/d)',
-      c0: '; Apex MTF Scalper v11.10 — 50K Standard Account v8-Turbo Edition ($50,000 USD Start • 1.85x Risk)',
-      c1: '; 5Y Walk-Forward (2022-2026): $50,000 USD Compounded w/ 1.85x IS Risk-Parity (+3,408.44%/day | MaxDD 72.76%)',
-    },
-  ];
-  return specs.map((sp) => {
-    const lines = tpl.replace(/\r\n/g, '\n').split('\n').filter(Boolean).map((l, idx) => {
-      if (idx === 0) return sp.c0;
-      if (idx === 1) return sp.c1;
-      if (l.startsWith('InpBaseCapital=')) return `InpBaseCapital=${sp.cap}`;
-      if (l.startsWith('InpMaxRiskDollars=')) return `InpMaxRiskDollars=${sp.maxRisk}`;
-      return l;
-    });
-    return {
-      name: sp.name,
-      category: 'account',
-      label: sp.label,
-      content: lines.join('\r\n') + '\r\n',
-    };
-  });
-}
-
-function buildAccountsPackFiles(rep) {
-  const names = [
-    'ApexMTF_Account_10K_Cent_100USD.set',
-    'ApexMTF_Account_20K_Cent_200USD.set',
-    'ApexMTF_Account_35K_Cent_350USD.set',
-    'ApexMTF_Account_50K_Cent_500USD.set',
-    'ApexMTF_Account_50K_Standard_USD.set',
-    'ApexMTF_Account_10K_Cent_v8Turbo.set',
-  ];
+function getDiskPresetFiles(rep, filterFn = null) {
+  if (!fs.existsSync(PRESETS_DIR)) return [];
+  const names = fs.readdirSync(PRESETS_DIR).filter((f) => f.endsWith('.set')).sort();
   const out = [];
   for (const name of names) {
-    const fp = path.join(PRESETS_DIR, name);
-    if (fs.existsSync(fp)) {
-      const meta = describeDiskPreset(name, rep);
-      out.push({ name, category: 'account', label: meta.label, content: fs.readFileSync(fp, 'utf8') });
-    }
+    if (filterFn && !filterFn(name)) continue;
+    const meta = describeDiskPreset(name, rep);
+    out.push({
+      name,
+      category: meta.category,
+      label: meta.label,
+      content: fs.readFileSync(path.join(PRESETS_DIR, name), 'utf8'),
+    });
   }
-  out.push(...buildExtraTurboAccountFiles());
-  return out;
+  return sortPresetEntries(out);
 }
 
 function sortPresetEntries(list) {
-  const catRank = { account: 0, master: 1, symbol: 2 };
+  const catRank = { account: 0, master: 1, universal: 2, broker: 3, symbol: 4 };
   const prio = {
-    'ApexMTF_Account_10K_Cent_v8Turbo.set': 0,
-    'ApexMTF_Account_10K_Cent_100USD.set': 1,
-    'ApexMTF_Account_20K_Cent_200USD.set': 2,
-    'ApexMTF_Account_35K_Cent_350USD.set': 3,
-    'ApexMTF_Account_50K_Cent_500USD.set': 4,
-    'ApexMTF_Account_50K_Standard_USD.set': 5,
-    'ApexMTF_Tier7_v8Turbo_3408pctDay.set': 0,
-    'ApexMTF_Tier6_OptimumVault_LowDD.set': 1,
-    'ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set': 2,
+    'ApexMTF_Account_10K_Cent_100USD.set': 0,
+    'ApexMTF_Account_10K_Cent_100USD_PropSafe.set': 1,
+    'ApexMTF_Account_10K_Cent_v8Turbo.set': 2,
+    'ApexMTF_Account_20K_Cent_200USD.set': 3,
+    'ApexMTF_Account_35K_Cent_350USD.set': 4,
+    'ApexMTF_Account_50K_Cent_500USD.set': 5,
+    'ApexMTF_Account_100K_Cent_1000USD.set': 6,
+    'ApexMTF_Account_10K_Standard_USD_LowDD.set': 7,
+    'ApexMTF_Account_25K_Standard_USD_PropSafe.set': 8,
+    'ApexMTF_Account_50K_Standard_USD.set': 9,
+    'ApexMTF_Account_100K_Standard_USD_PropSafe.set': 10,
+    'ApexMTF_Tier6_OptimumVault_LowDD.set': 0,
+    'ApexMTF_Tier8_PropSafe_UltraLowDD.set': 1,
+    'ApexMTF_Tier7_v8Turbo_MaxCompound.set': 2,
+    'ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set': 3,
+    'ApexMTF_Universal_AutoDetect_AnySymbol.set': 0,
+    'ApexMTF_Universal_RawECN_7USD_Lot.set': 1,
+    'ApexMTF_Universal_Cent_Suffix_c.set': 2,
+    'ApexMTF_Universal_Micro_Suffix_m.set': 3,
+    'ApexMTF_Broker_AutoGMT_EET_Plus2_DST.set': 0,
+    'ApexMTF_Broker_UTC_GMT0_London.set': 1,
+    'ApexMTF_Broker_GMT8_Asia_Malaysia.set': 2,
   };
   return list.slice().sort((a, b) => {
     const ca = catRank[a.category] ?? 9;
@@ -548,21 +693,114 @@ function sortPresetEntries(list) {
 
 function buildVersionFiles(verId, rep) {
   const legacy = (rep && rep.legacyPresets) || {};
+  if (verId === 'v12.0') {
+    return getDiskPresetFiles(rep);
+  }
+
   if (verId === 'v11.1' || verId === 'v11.0') {
-    const diskNames = fs.existsSync(PRESETS_DIR)
-      ? fs.readdirSync(PRESETS_DIR).filter((f) => f.endsWith('.set')).sort()
-      : [];
+    const srcMap = (legacy.v11 && Object.keys(legacy.v11).length) ? legacy.v11 : {};
+    const euBase = srcMap.EURUSD || (rep && rep.symbols && rep.symbols.EURUSD && rep.symbols.EURUSD.preset) || {};
+    const isV111 = verId === 'v11.1';
     const items = [];
-    for (const name of diskNames) {
-      if (verId === 'v11.0' && (name === 'ApexMTF_Tier7_v8Turbo_3408pctDay.set' || name === 'ApexMTF_Account_10K_Cent_v8Turbo.set')) {
-        continue;
-      }
-      let content = fs.readFileSync(path.join(PRESETS_DIR, name), 'utf8');
-      if (verId === 'v11.0') {
-        content = content.replace('; Apex MTF Scalper v11.10', '; Apex MTF Scalper v11.00');
-      }
-      const meta = describeDiskPreset(name, rep);
-      items.push({ name, category: meta.category, label: meta.label, content });
+    const baseCommon = {
+      versionLabel: verId,
+      commissionPerLot: 0.0,
+      commAwareBe: 0,
+      maxCostPctOfTp: 0.0,
+      useDdThrottle: 0,
+      maxPerCurrencySlots: 0,
+      avoidRollover: 0,
+      universalSymbolMode: 1,
+    };
+
+    const acctSpecs = [
+      { fn: 'ApexMTF_Account_10K_Cent_100USD.set', cap: 10000, tid: 6, reinv: 35, mult: 1.0, maxr: 0, slots: 8, dl: 4.0, label: '10K Cent ($100) • v11 Low-DD 35% Vault (+3.18%/d)' },
+      { fn: 'ApexMTF_Account_20K_Cent_200USD.set', cap: 20000, tid: 6, reinv: 35, mult: 1.0, maxr: 0, slots: 8, dl: 4.0, label: '20K Cent ($200) • v11 Low-DD 35% Vault' },
+      { fn: 'ApexMTF_Account_35K_Cent_350USD.set', cap: 35000, tid: 6, reinv: 35, mult: 1.0, maxr: 0, slots: 8, dl: 4.0, label: '35K Cent ($350) • v11 Low-DD 35% Vault' },
+      { fn: 'ApexMTF_Account_50K_Cent_500USD.set', cap: 50000, tid: 6, reinv: 35, mult: 1.0, maxr: 0, slots: 8, dl: 4.0, label: '50K Cent ($500) • v11 Low-DD 35% Vault' },
+      { fn: 'ApexMTF_Account_50K_Standard_USD.set', cap: 50000, tid: 0, reinv: 35, mult: 1.0, maxr: 20000, slots: 8, dl: 4.0, label: '50K Standard ($50k) • v11 Low-DD Vault' },
+    ];
+    if (isV111) {
+      acctSpecs.unshift({ fn: 'ApexMTF_Account_10K_Cent_v8Turbo.set', cap: 10000, tid: 7, reinv: 100, mult: 1.85, maxr: 0, slots: 10, dl: 5.5, label: '10K Cent ($100) • v11.1 v8-Turbo (+3,408%/d)' });
+    }
+    for (const ac of acctSpecs) {
+      items.push({
+        name: ac.fn,
+        category: 'account',
+        label: ac.label,
+        content: buildPresetContent({
+          ...euBase,
+          ...baseCommon,
+          headerComment: `Apex MTF Scalper ${verId} — ${ac.label}`,
+          subComment: `Historical ${verId} archive account preset (0% commission legacy parity)`,
+          autoSymbolPreset: true,
+          usePresetTpSl: true,
+          usePresetRisk: true,
+          portfolioAll14Pairs: true,
+          presetTargetSymbol: 'UNIVERSAL',
+          baseCapital: ac.cap,
+          riskTier: ac.tid,
+          reinvestPct: ac.reinv,
+          riskMultiplier: ac.mult,
+          maxRiskDollars: ac.maxr,
+          maxAccountSlots: ac.slots,
+          maxDailyLossPct: ac.dl,
+        }, 'EURUSD', 'MT5', ''),
+      });
+    }
+
+    const v11Masters = [
+      { fn: 'ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set', tid: 6, reinv: 35, mult: 1.0, maxr: 0, slots: 8, dl: 4.0, port14: true, label: `${verId} MT5 Single-Chart All 14 Pairs Portfolio` },
+      { fn: 'ApexMTF_Tier6_OptimumVault_LowDD.set', tid: 6, reinv: 35, mult: 1.0, maxr: 0, slots: 8, dl: 4.0, port14: false, label: `${verId} Tier 6: Optimum Vault (35% • 19.8% DD)` },
+    ];
+    if (isV111) {
+      v11Masters.unshift({ fn: 'ApexMTF_Tier7_v8Turbo_3408pctDay.set', tid: 7, reinv: 100, mult: 1.85, maxr: 0, slots: 10, dl: 5.5, port14: false, label: 'v11.1 Tier 7: v8-Turbo Compound (100% • 1.85x • +3,408%/d)' });
+    }
+    for (const m of v11Masters) {
+      items.push({
+        name: m.fn,
+        category: 'master',
+        label: m.label,
+        content: buildPresetContent({
+          ...euBase,
+          ...baseCommon,
+          headerComment: `Apex MTF Scalper ${verId} — ${m.label}`,
+          subComment: `Historical ${verId} master tier preset`,
+          autoSymbolPreset: true,
+          usePresetTpSl: true,
+          usePresetRisk: true,
+          portfolioAll14Pairs: m.port14,
+          presetTargetSymbol: 'UNIVERSAL',
+          riskTier: m.tid,
+          reinvestPct: m.reinv,
+          riskMultiplier: m.mult,
+          maxRiskDollars: m.maxr,
+          maxAccountSlots: m.slots,
+          maxDailyLossPct: m.dl,
+        }, 'EURUSD', 'MT5', ''),
+      });
+    }
+
+    for (const sym of CANON_SYMBOLS) {
+      const p = srcMap[sym] || (rep && rep.symbols && rep.symbols[sym] && rep.symbols[sym].preset) || euBase;
+      const suffix = sym === 'XAUUSD' ? '_010pip' : '';
+      const fname = `ApexMTF_${sym}${suffix}.set`;
+      items.push({
+        name: fname,
+        category: 'symbol',
+        label: `${sym} (${verId} • ${p.tpPips}p TP / ${p.slPips}p SL • Near-TP)`,
+        content: buildPresetContent({
+          ...p,
+          ...baseCommon,
+          headerComment: `Apex MTF Scalper ${verId} — ${sym} Frozen Preset (${p.tpPips}p TP / ${p.slPips}p SL + Near-TP)`,
+          subComment: `Historical ${verId} per-pair empirical TP/SL archive preset`,
+          riskTier: isV111 ? 7 : 6,
+          reinvestPct: isV111 ? 100.0 : 35.0,
+          riskMultiplier: isV111 ? 1.85 : 1.0,
+          maxAccountSlots: isV111 ? 10 : 8,
+          maxDailyLossPct: isV111 ? 5.5 : 4.0,
+        }, sym, 'MT5', ''),
+      });
     }
     return sortPresetEntries(items);
   }
@@ -575,14 +813,15 @@ function buildVersionFiles(verId, rep) {
     const hasFiveTiers = verId === 'v10.1' || verId === 'v10.0' || verId === 'v9.0';
     const items = [];
     const euBase = srcMap.EURUSD || {};
+    const legFlags = { commissionPerLot: 0.0, commAwareBe: 0, maxCostPctOfTp: 0.0, useDdThrottle: 0, maxPerCurrencySlots: 0, avoidRollover: 0, universalSymbolMode: 1 };
 
-    // Universal MT5 14-pair portfolio master for this historical version
     items.push({
       name: `ApexMTF_${verId}_All14Pairs_Portfolio_MT5.set`,
       category: 'master',
       label: `${verId} MT5 Single-Chart All 14 Pairs Portfolio (100% Compound • 12 Slots)`,
       content: buildPresetContent({
         ...euBase,
+        ...legFlags,
         versionLabel: verId,
         headerComment: `Apex MTF Scalper ${verId} — Single-Chart 14-Pair Portfolio Master (100% Compound • 12 Slots • 30p TP / 20p SL)`,
         subComment: `Historical ${verId} archive preset (Nearest-TP OFF, ${hasRunnerTp ? '10p Step-Trail + Runner TP ON' : (hasStepTrail ? '10p Step-Trail ON' : 'Per-Symbol Causal BE Only')})`,
@@ -590,7 +829,7 @@ function buildVersionFiles(verId, rep) {
         usePresetTpSl: false,
         usePresetRisk: false,
         portfolioAll14Pairs: true,
-        presetTargetSymbol: '',
+        presetTargetSymbol: 'UNIVERSAL',
         riskTier: 1,
         reinvestPct: 100.0,
         maxRiskDollars: 0.0,
@@ -626,6 +865,7 @@ function buildVersionFiles(verId, rep) {
           label: ht.label,
           content: buildPresetContent({
             ...euBase,
+            ...legFlags,
             versionLabel: verId,
             headerComment: `Apex MTF Scalper ${verId} — ${ht.label}`,
             subComment: `Historical ${verId} master tier preset (30p TP / 20p SL • 12 Slots)`,
@@ -633,7 +873,7 @@ function buildVersionFiles(verId, rep) {
             usePresetTpSl: false,
             usePresetRisk: false,
             portfolioAll14Pairs: false,
-            presetTargetSymbol: '',
+            presetTargetSymbol: 'UNIVERSAL',
             riskTier: ht.id,
             reinvestPct: ht.reinv,
             maxRiskDollars: ht.cap,
@@ -667,6 +907,7 @@ function buildVersionFiles(verId, rep) {
         label: `${sym} (${verId} • 30p TP / 20p SL • ${Number(p.riskPct ?? 1.0).toFixed(2)}% Risk • ${trailNote})`,
         content: buildPresetContent({
           ...p,
+          ...legFlags,
           versionLabel: verId,
           headerComment: `Apex MTF Scalper ${verId} — ${sym} Historical Frozen Preset (30p TP / 20p SL • Risk ${Number(p.riskPct ?? 1.0).toFixed(2)}%)`,
           subComment: `Reconstructed from ${verId} walk-forward benchmark (${trailNote})`,
@@ -692,12 +933,13 @@ function buildVersionFiles(verId, rep) {
     return items;
   }
 
-  // v7.0 and v6.0: 20% Profit-Vault, 30p TP / 20p SL, no BE, no trailing, no nearest-TP
+  // v7.0 and v6.0
   const v8Map = legacy.v8 || {};
   const isV7 = verId === 'v7.0';
   const slotsCap = isV7 ? 16 : 10;
   const items = [];
   const euRef = v8Map.EURUSD || {};
+  const legFlags = { commissionPerLot: 0.0, commAwareBe: 0, maxCostPctOfTp: 0.0, useDdThrottle: 0, maxPerCurrencySlots: 0, avoidRollover: 0, universalSymbolMode: 1 };
 
   items.push({
     name: `ApexMTF_${verId}_All14Pairs_ProfitVault20.set`,
@@ -705,6 +947,7 @@ function buildVersionFiles(verId, rep) {
     label: `${verId} All 14 Pairs Master (20% Profit-Vault • ${slotsCap} Slots • 30p TP / 20p SL)`,
     content: buildPresetContent({
       ...euRef,
+      ...legFlags,
       versionLabel: verId,
       headerComment: `Apex MTF Scalper ${verId} — All 14 Pairs Master (20% Profit-Vault • ${slotsCap} Slots • 30p TP / 20p SL)`,
       subComment: `Historical ${verId} archive preset (Fixed 30p TP / 20p SL, no BE, no step-trail, no Nearest-TP)`,
@@ -712,7 +955,7 @@ function buildVersionFiles(verId, rep) {
       usePresetTpSl: false,
       usePresetRisk: false,
       portfolioAll14Pairs: true,
-      presetTargetSymbol: '',
+      presetTargetSymbol: 'UNIVERSAL',
       riskTier: 4,
       reinvestPct: 20.0,
       maxRiskDollars: 0.0,
@@ -743,6 +986,7 @@ function buildVersionFiles(verId, rep) {
       label: `${sym} (${verId} • 20% Profit-Vault • 30p TP / 20p SL)`,
       content: buildPresetContent({
         ...baseP,
+        ...legFlags,
         entryMode,
         versionLabel: verId,
         headerComment: `Apex MTF Scalper ${verId} — ${sym} Historical Preset (20% Profit-Vault • 30p TP / 20p SL)`,
@@ -786,19 +1030,24 @@ function buildVersionsCatalog() {
       badge: meta.badge,
       sizing: row.sizing || '',
       slotsCap: row.slotsCap || 8,
-      pairs5yIsOos: row.pairs5yIsOos || '14/14 · 14/14 · 9/14',
+      pairs5yIsOos: row.pairs5yIsOos || '14/14 · 14/14 · 11/14',
       trades: row.trades || 0,
       winRate: row.winRate || 0,
       profitFactor: row.profitFactor || 0,
       netPips: row.netPips || 0,
       finalBalance: row.finalBalance || 0,
       avgDailyProfitPct: row.avgDailyProfitPct || 0,
+      geoDailyReturnPct: row.geoDailyReturnPct ?? null,
+      profitableActiveDaysPct: row.profitableActiveDaysPct ?? null,
+      profitableMonthsPct: row.profitableMonthsPct ?? null,
+      calmarRatio: row.calmarRatio ?? null,
+      worstDayPct: row.worstDayPct ?? null,
       maxDdPct: row.maxDdPct || 0,
       oos2025ReturnPct: row.oos2025ReturnPct ?? 0,
       oos2026ReturnPct: row.oos2026ReturnPct ?? 0,
       keyUpgrade: row.keyUpgrade || '',
       bundleUrl: `/api/bundle/${id}`,
-      supportsTierZip: id === 'v11.1' || id === 'v11.0',
+      supportsTierZip: id === 'v12.0' || id === 'v11.1' || id === 'v11.0',
       files: rawFiles.map((f) => ({
         name: f.name,
         category: f.category,
@@ -809,18 +1058,25 @@ function buildVersionsCatalog() {
   });
 
   return {
-    defaultVersion: 'v11.1',
+    defaultVersion: 'v12.0',
     masterBundleUrl: '/api/bundle/all',
     accountsBundleUrl: '/api/bundle/accounts',
-    tiers: Object.values(TIER_CONFIGS),
+    universalBundleUrl: '/api/bundle/universal',
+    brokersBundleUrl: '/api/bundle/brokers',
+    tiers: Object.keys(TIER_CONFIGS).map((k) => getEffectiveTierConfig(k)),
     versions,
   };
 }
 
 function buildInstallReadme(scopeTitle, folderSummary) {
+  const rep = loadReportCached() || {};
+  const pf = rep.portfolio || {};
+  const opt = (pf.tiers && pf.tiers.optimum) || pf;
+  const prop = (pf.tiers && pf.tiers.propSafe) || {};
+  const turbo = (pf.tiers && pf.tiers.turboV8) || {};
   const lines = [
     '========================================================================',
-    `  APEX MTF SCALPER v11.10 — READY-TO-EXTRACT METATRADER PACKAGE`,
+    '  APEX MTF SCALPER v12.00 — READY-TO-EXTRACT METATRADER PACKAGE',
     `  Bundle: ${scopeTitle}`,
     '========================================================================',
     '',
@@ -831,22 +1087,29 @@ function buildInstallReadme(scopeTitle, folderSummary) {
     '   - Open MetaEditor (F4), compile ApexMTF_Scalper.mq5 / .mq4 (F7), and verify 0 errors.',
     '',
     '2. INCLUDED FOLDERS IN THIS ARCHIVE',
-    '   - MQL5/Experts/ApexMTF_Scalper.mq5   (v11.10 Production MT5 Multi-Symbol & Per-Chart EA)',
-    '   - MQL4/Experts/ApexMTF_Scalper.mq4   (v11.10 Production MT4 Synthetic-M3 EA)',
+    '   - MQL5/Experts/ApexMTF_Scalper.mq5   (v12.00 Production MT5 EA — 87 Matched Inputs)',
+    '   - MQL4/Experts/ApexMTF_Scalper.mq4   (v12.00 Production MT4 EA — Synthetic M3 + 87 Inputs)',
     ...folderSummary.map((s) => `   - ${s}`),
     '',
-    '3. CHOOSING YOUR RISK EDITION (71 MATCHED INPUTS)',
-    '   - Low-DD Optimum Vault (Tier 6 • 35% Reinvest • 1.00x Risk):',
-    '     +3.179%/day avg daily profit ($10k -> $422.7k), 19.77% MaxDD, OOS 2025 +47.7% / 2026 +28.1%.',
-    '   - v8-Turbo Compound (Tier 7 • 100% Reinvest • 1.85x IS-Calibrated Risk • 10 Slots):',
-    '     +3,408.44%/day avg daily profit ($10k -> $442.43M), 72.76% MaxDD (< v8.0 77.76%),',
-    '     OOS 2025 +166.52% & OOS 2026 +42.96% (beats v8.0 +2,588.72%/d and eliminates -7.48% OOS 2026).',
+    '3. $7.00/LOT RAW-ECN COMMISSION RULES & LOW-DD ENGINE (v12.00)',
+    '   - Rule 1 (Commission-Inclusive Sizing): lots = riskMoney / (slLossPerLot + $7.00)',
+    '     so hitting SL loses exactly -1.00R AFTER commission (auto-scales to 7.0 USC on Cent lots).',
+    '   - Rule 2 (Comm-Aware BE & Trail): Adds $7/lot commission pips to BE & Trailing SL lock floors.',
+    '   - Rule 3 (22% Cost-to-TP Guard): Skips entries when (spread + commission) > 22% of effective TP.',
+    '   - Rule 4 (True Daily Low-DD): Currency-Exposure Cap + Drawdown-Adaptive Throttle (3/5/8% DD)',
+    '     + Broker Midnight Rollover Blackout (23:55-00:05 broker time) + Auto-GMT/DST Broker Sync.',
     '',
-    '4. CENT & STANDARD ACCOUNT USAGE',
-    '   - Always attach the EA to a PERIOD_M1 chart (enable Algo Trading / AutoTrading).',
-    '   - On Cent accounts (10K/20K/35K/50K USC = $100-$500 USD), attach to a Cent symbol',
-    '     such as EURUSDc or XAUUSDc. MT5 single-chart 14-pair mode auto-resolves all 14 Cent symbols.',
-    '   - Always run Gold (XAUUSD) with InpGoldPipMode = GOLD_PIP_010 ($0.10/pip institutional scale).',
+    '4. VERIFIED 5-YEAR PORTFOLIO TIERS NET OF $7.00/LOT (2022-01-01 to 2026-12-26)',
+    `   - Tier 6 Flagship True Daily Low-DD Vault: GeoDaily ${Number(opt.geoDailyReturnPct || 0).toFixed(4)}%/d | MaxDD ${Number(opt.maxDdPct || 0).toFixed(2)}% | Calmar ${Number(opt.calmarRatio || 0).toFixed(2)} | GreenDays ${Number(opt.profitableActiveDaysPct || 0).toFixed(1)}%`,
+    `   - Tier 8 Prop-Firm Ultra-Low DD Safe:      GeoDaily ${Number(prop.geoDailyReturnPct || 0).toFixed(4)}%/d | MaxDD ${Number(prop.maxDdPct || 0).toFixed(2)}% | WorstDay ${Number(prop.worstDayPct || 0).toFixed(2)}%`,
+    `   - Tier 7 v8-Turbo Max Compound (1.85x):    Arith ${Number(turbo.avgDailyProfitPct || 0).toFixed(2)}%/d | GeoDaily ${Number(turbo.geoDailyReturnPct || 0).toFixed(4)}%/d | MaxDD ${Number(turbo.maxDdPct || 0).toFixed(2)}%`,
+    '',
+    '5. UNIVERSAL SYMBOLS & BROKER TIME USAGE',
+    '   - Universal sets use InpUniversalSymbolMode=true & InpPresetTargetSymbol=UNIVERSAL.',
+    '   - Works automatically with ANY broker suffix (.raw, .pro, .r, c, m, #, GOLD) and auto-calibrates',
+    '     unlisted FX crosses, Metals (XAGUSD), Indices (US30/NAS100), and 24/7 Crypto (BTCUSD/ETHUSD).',
+    '   - Broker Time auto-detects live GMT offset via TimeCurrent()-TimeGMT(), applies Auto-DST in',
+    '     Strategy Tester, checks MT5 SymbolInfoSessionTrade, and pauses during broker rollover.',
     '',
     'Disclaimer: Historical walk-forward backtests (2022-01-01 to 2026-12-26) are for quantitative',
     'research only and do not guarantee future performance. Validate on a demo account before live use.',
@@ -874,6 +1137,7 @@ function buildBundleArchive(scope) {
   };
 
   const VERSION_FOLDER_MAP = {
+    'v12.0': 'v12.0_7USD_LowDD_Universal',
     'v11.1': 'v11.1_v8Turbo',
     'v11.0': 'v11.0_OptimumVault',
   };
@@ -887,26 +1151,56 @@ function buildBundleArchive(scope) {
       addPresetFolder(folderName, vFiles);
       summary.push(`MQL5/Presets/${folderName}/ & MQL4/Presets/${folderName}/ (${vFiles.length} .set files)`);
     }
-    const acctFiles = buildAccountsPackFiles(rep);
-    addPresetFolder('10K_to_50K_Accounts', acctFiles);
-    summary.push(`MQL5/Presets/10K_to_50K_Accounts/ & MQL4/Presets/10K_to_50K_Accounts/ (${acctFiles.length} Low-DD & v8-Turbo account .set files)`);
+    const acctFiles = getDiskPresetFiles(rep, (n) => n.startsWith('ApexMTF_Account_'));
+    const univFiles = getDiskPresetFiles(rep, (n) => n.startsWith('ApexMTF_Universal_'));
+    const brkFiles = getDiskPresetFiles(rep, (n) => n.startsWith('ApexMTF_Broker_'));
+    addPresetFolder('Starting_Accounts_10K_to_100K', acctFiles);
+    addPresetFolder('Universal_Symbols', univFiles);
+    addPresetFolder('Broker_Time_Profiles', brkFiles);
+    summary.push(`MQL5/Presets/Starting_Accounts_10K_to_100K/ (${acctFiles.length} Cent & Standard USD account .set files)`);
+    summary.push(`MQL5/Presets/Universal_Symbols/ (${univFiles.length} universal broker & multi-asset .set files)`);
+    summary.push(`MQL5/Presets/Broker_Time_Profiles/ (${brkFiles.length} broker timezone & leverage .set files)`);
     entries.push({
       path: 'README_INSTALL.txt',
-      data: buildInstallReadme('Complete All-Versions Master Suite (v11.1 down to v6.0 + 10K-50K Accounts)', summary),
+      data: buildInstallReadme('Complete All-Versions Master Suite (v12.0 down to v6.0 + Accounts + Universal + Broker Profiles)', summary),
     });
-    return { filename: 'ApexMTF_Complete_AllVersions_Suite.zip', zip: createZipBuffer(entries) };
+    return { filename: 'ApexMTF_v12_Complete_AllVersions_Suite.zip', zip: createZipBuffer(entries) };
   }
 
   if (scope === 'accounts') {
-    const acctFiles = buildAccountsPackFiles(rep);
-    addPresetFolder('10K_to_50K_Accounts', acctFiles);
+    const acctFiles = getDiskPresetFiles(rep, (n) => n.startsWith('ApexMTF_Account_'));
+    addPresetFolder('Starting_Accounts_10K_to_100K', acctFiles);
     entries.push({
       path: 'README_INSTALL.txt',
-      data: buildInstallReadme('v11.1 10K to 50K Cent & Standard Accounts Pack (Low-DD Vault + v8-Turbo Editions)', [
-        `MQL5/Presets/10K_to_50K_Accounts/ & MQL4/Presets/10K_to_50K_Accounts/ (${acctFiles.length} ready .set files)`,
+      data: buildInstallReadme('v12.0 Starting Accounts Pack (10K–100K Cent & $500–$100K Standard USD • Low-DD, Prop-Safe & v8-Turbo)', [
+        `MQL5/Presets/Starting_Accounts_10K_to_100K/ & MQL4/Presets/Starting_Accounts_10K_to_100K/ (${acctFiles.length} ready .set files)`,
       ]),
     });
-    return { filename: 'ApexMTF_v11_10K_to_50K_Accounts_Pack.zip', zip: createZipBuffer(entries) };
+    return { filename: 'ApexMTF_v12_Starting_Accounts_Pack.zip', zip: createZipBuffer(entries) };
+  }
+
+  if (scope === 'universal') {
+    const univFiles = getDiskPresetFiles(rep, (n) => n.startsWith('ApexMTF_Universal_'));
+    addPresetFolder('Universal_Symbols', univFiles);
+    entries.push({
+      path: 'README_INSTALL.txt',
+      data: buildInstallReadme('v12.0 Universal Symbols & Multi-Asset Pack (Any Broker Suffix, Raw-ECN $7/lot, Cent, Metals, Indices, Crypto)', [
+        `MQL5/Presets/Universal_Symbols/ & MQL4/Presets/Universal_Symbols/ (${univFiles.length} ready .set files)`,
+      ]),
+    });
+    return { filename: 'ApexMTF_v12_Universal_Symbols_Pack.zip', zip: createZipBuffer(entries) };
+  }
+
+  if (scope === 'brokers') {
+    const brkFiles = getDiskPresetFiles(rep, (n) => n.startsWith('ApexMTF_Broker_'));
+    addPresetFolder('Broker_Time_Profiles', brkFiles);
+    entries.push({
+      path: 'README_INSTALL.txt',
+      data: buildInstallReadme('v12.0 Broker Time & Execution Profiles Pack (Auto-GMT EET+2/DST, UTC, GMT+8 Malaysia, Server Direct, London/NY, 1:30 ESMA)', [
+        `MQL5/Presets/Broker_Time_Profiles/ & MQL4/Presets/Broker_Time_Profiles/ (${brkFiles.length} ready .set files)`,
+      ]),
+    });
+    return { filename: 'ApexMTF_v12_Broker_Time_Profiles_Pack.zip', zip: createZipBuffer(entries) };
   }
 
   const normVer = VERSION_ORDER.includes(scope)
@@ -928,12 +1222,16 @@ function buildBundleArchive(scope) {
 
   if (scope.startsWith('tier-')) {
     const tierKey = scope.slice('tier-'.length);
-    const tierObj = TIER_CONFIGS[tierKey];
+    const tierObj = getEffectiveTierConfig(tierKey);
     if (!tierObj) return null;
-    const baseV11 = buildVersionFiles('v11.1', rep);
+    const baseV12 = buildVersionFiles('v12.0', rep);
     const patchedFiles = [];
-    for (const f of baseV11) {
-      if (f.category === 'symbol' || f.name === 'ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set') {
+    for (const f of baseV12) {
+      if (
+        f.category === 'symbol' ||
+        f.name === 'ApexMTF_Tier0_All14Pairs_Portfolio_MT5.set' ||
+        f.name === 'ApexMTF_Universal_AutoDetect_AnySymbol.set'
+      ) {
         const dlName = `${f.name.slice(0, -4)}_${tierObj.fileTag}.set`;
         patchedFiles.push({
           name: dlName,
@@ -941,15 +1239,15 @@ function buildBundleArchive(scope) {
         });
       }
     }
-    const folderName = `v11.1_${tierObj.fileTag}`;
+    const folderName = `v12.0_${tierObj.fileTag}`;
     addPresetFolder(folderName, patchedFiles);
     entries.push({
       path: 'README_INSTALL.txt',
-      data: buildInstallReadme(`v11.1 All 15 Symbols + Portfolio Master — ${tierObj.label}`, [
+      data: buildInstallReadme(`v12.0 All 15 Symbols + Portfolio & Universal Master — ${tierObj.label}`, [
         `MQL5/Presets/${folderName}/ & MQL4/Presets/${folderName}/ (${patchedFiles.length} tier-configured .set files)`,
       ]),
     });
-    return { filename: `ApexMTF_v11_All15Symbols_${tierObj.fileTag}.zip`, zip: createZipBuffer(entries) };
+    return { filename: `ApexMTF_v12_AllSymbols_${tierObj.fileTag}.zip`, zip: createZipBuffer(entries) };
   }
 
   return null;
@@ -963,7 +1261,7 @@ const server = http.createServer(async (req, res) => {
     const pathname = reqUrl.pathname;
 
     if (req.method === 'GET' && pathname === '/api/health') {
-      sendJson(req, res, 200, { ok: true, memMB: Number((process.memoryUsage().rss / 1048576).toFixed(1)) });
+      sendJson(req, res, 200, { ok: true, version: '12.0', memMB: Number((process.memoryUsage().rss / 1048576).toFixed(1)) });
       return;
     }
 
@@ -1010,8 +1308,10 @@ const server = http.createServer(async (req, res) => {
           if (symInfo && symInfo.preset) {
             mergedBody = {
               ...symInfo.preset,
-              spreadPips: symInfo.defaultSpreadPips,
+              spreadPips: symInfo.rawSpreadPips ?? symInfo.defaultSpreadPips,
               slippagePips: symInfo.slippagePips,
+              commissionPerLot: symInfo.commissionPerLotUsd ?? 7.0,
+              pipValuePerLotUsd: symInfo.pipValuePerLotUsd ?? 10.0,
               startUtc: '2022-01-01',
               endUtc: '2026-12-26',
               ...body,
@@ -1046,8 +1346,10 @@ const server = http.createServer(async (req, res) => {
           if (symInfo && symInfo.preset) {
             mergedBody = {
               ...symInfo.preset,
-              spreadPips: symInfo.defaultSpreadPips,
+              spreadPips: symInfo.rawSpreadPips ?? symInfo.defaultSpreadPips,
               slippagePips: symInfo.slippagePips,
+              commissionPerLot: symInfo.commissionPerLotUsd ?? 7.0,
+              pipValuePerLotUsd: symInfo.pipValuePerLotUsd ?? 10.0,
               ...body,
             };
           }
@@ -1100,33 +1402,33 @@ const server = http.createServer(async (req, res) => {
       const verId = VERSION_ORDER.includes(rawVer)
         ? rawVer
         : (VERSION_ORDER.includes(`v${rawVer}`) ? `v${rawVer}` : '');
-      const name = decodeURIComponent(rest.slice(slashIdx + 1));
+      const rawName = decodeURIComponent(rest.slice(slashIdx + 1));
       if (!verId) {
         sendJson(req, res, 404, { error: 'Unknown version' });
         return;
       }
-      if (!/^[A-Za-z0-9_.-]+\.set$/.test(name) || name.includes('..')) {
+      if (!/^[A-Za-z0-9_.-]+\.set$/.test(rawName) || rawName.includes('..')) {
         sendJson(req, res, 400, { error: 'Invalid preset filename' });
         return;
       }
       const rep = loadReportCached() || {};
       const vFiles = buildVersionFiles(verId, rep);
-      let found = vFiles.find((f) => f.name === name);
+      let found = vFiles.find((f) => f.name === rawName);
+      if (!found && PRESET_ALIASES[rawName]) {
+        found = vFiles.find((f) => f.name === PRESET_ALIASES[rawName]);
+      }
       if (!found) {
-        const stripped = name.replace(`ApexMTF_${verId}_`, 'ApexMTF_');
+        const stripped = rawName.replace(`ApexMTF_${verId}_`, 'ApexMTF_');
         found = vFiles.find((f) => f.name === stripped)
           || (stripped === 'ApexMTF_XAUUSD.set' ? vFiles.find((f) => f.name === 'ApexMTF_XAUUSD_010pip.set') : null);
-      }
-      if (!found && verId === 'v11.1') {
-        found = buildExtraTurboAccountFiles().find((f) => f.name === name);
       }
       if (!found) {
         sendJson(req, res, 404, { error: 'Preset file not found for version' });
         return;
       }
       const tierParam = reqUrl.searchParams.get('tier') || '';
-      const tierObj = TIER_CONFIGS[tierParam] || null;
-      if (tierObj && (found.category === 'symbol' || found.name.includes('All14Pairs_Portfolio'))) {
+      const tierObj = getEffectiveTierConfig(tierParam);
+      if (tierObj && (found.category === 'symbol' || found.name.includes('All14Pairs_Portfolio') || found.name.includes('Universal_AutoDetect'))) {
         const patched = applyTierToSetText(found.content, tierObj);
         const dlName = `${found.name.slice(0, -4)}_${tierObj.fileTag}.set`;
         sendTextContent(req, res, patched, dlName);
@@ -1157,37 +1459,50 @@ const server = http.createServer(async (req, res) => {
         : [];
       const accountPresets = files.filter((f) => f.startsWith('ApexMTF_Account_'));
       const masterTiers = files.filter((f) => f.startsWith('ApexMTF_Tier'));
-      const symbolPresets = files.filter((f) => !f.startsWith('ApexMTF_Tier') && !f.startsWith('ApexMTF_Account_'));
-      sendJson(req, res, 200, { presets: files, accountPresets, masterTiers, symbolPresets, tiers: Object.values(TIER_CONFIGS) });
+      const universalPresets = files.filter((f) => f.startsWith('ApexMTF_Universal_'));
+      const brokerPresets = files.filter((f) => f.startsWith('ApexMTF_Broker_'));
+      const symbolPresets = files.filter(
+        (f) => !f.startsWith('ApexMTF_Tier') && !f.startsWith('ApexMTF_Account_') && !f.startsWith('ApexMTF_Universal_') && !f.startsWith('ApexMTF_Broker_')
+      );
+      sendJson(req, res, 200, {
+        totalCount: files.length,
+        presets: files,
+        accountPresets,
+        masterTiers,
+        universalPresets,
+        brokerPresets,
+        symbolPresets,
+        tiers: Object.keys(TIER_CONFIGS).map((k) => getEffectiveTierConfig(k)),
+      });
       return;
     }
 
     if (req.method === 'GET' && pathname.startsWith('/api/preset/')) {
-      const name = decodeURIComponent(pathname.slice('/api/preset/'.length));
-      if (!/^[A-Za-z0-9_.-]+\.set$/.test(name) || name.includes('..')) {
+      const rawName = decodeURIComponent(pathname.slice('/api/preset/'.length));
+      if (!/^[A-Za-z0-9_.-]+\.set$/.test(rawName) || rawName.includes('..')) {
         sendJson(req, res, 400, { error: 'Invalid preset filename' });
         return;
       }
-      const filePath = path.join(PRESETS_DIR, name);
+      let resolvedName = rawName;
+      let filePath = path.join(PRESETS_DIR, resolvedName);
+      if (!fs.existsSync(filePath) && PRESET_ALIASES[rawName]) {
+        resolvedName = PRESET_ALIASES[rawName];
+        filePath = path.join(PRESETS_DIR, resolvedName);
+      }
       if (!fs.existsSync(filePath)) {
-        const extraTurbo = buildExtraTurboAccountFiles().find((f) => f.name === name);
-        if (extraTurbo) {
-          sendTextContent(req, res, extraTurbo.content, extraTurbo.name);
-          return;
-        }
         sendJson(req, res, 404, { error: 'File not found' });
         return;
       }
       const tierParam = reqUrl.searchParams.get('tier') || '';
-      const tierObj = TIER_CONFIGS[tierParam] || null;
-      if (tierObj && (!name.startsWith('ApexMTF_Tier') || name.startsWith('ApexMTF_Tier0_'))) {
+      const tierObj = getEffectiveTierConfig(tierParam);
+      if (tierObj && (!resolvedName.startsWith('ApexMTF_Tier') || resolvedName.startsWith('ApexMTF_Tier0_'))) {
         const raw = fs.readFileSync(filePath, 'utf8');
         const patched = applyTierToSetText(raw, tierObj);
-        const dlName = `${name.slice(0, -4)}_${tierObj.fileTag}.set`;
+        const dlName = `${resolvedName.slice(0, -4)}_${tierObj.fileTag}.set`;
         sendTextContent(req, res, patched, dlName);
         return;
       }
-      sendTextFile(req, res, filePath, name);
+      sendTextFile(req, res, filePath, resolvedName);
       return;
     }
 
@@ -1196,7 +1511,7 @@ const server = http.createServer(async (req, res) => {
       const sym = String(body.symbol || 'EURUSD').toUpperCase().replace(/[^A-Z0-9]/g, '');
       const platform = body.platform === 'MT4' ? 'MT4' : 'MT5';
       const tierKey = String(body.tier || '');
-      const tierObj = TIER_CONFIGS[tierKey] || null;
+      const tierObj = getEffectiveTierConfig(tierKey);
       const setText = buildPresetContent(body.params || body, sym, platform, tierKey);
       const fileName = `ApexMTF_${sym}_${platform}${tierObj ? `_${tierObj.fileTag}` : '_custom'}.set`;
       sendTextContent(req, res, setText, fileName);
@@ -1248,5 +1563,5 @@ const server = http.createServer(async (req, res) => {
 const port = Number(process.env.PORT) || 8080;
 const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 server.listen(port, host, () => {
-  console.log(`Apex MTF Scalper listening on http://localhost:${port}`);
+  console.log(`Apex MTF Scalper v12.0 terminal listening on http://${host}:${port}`);
 });
